@@ -66,7 +66,9 @@ Nie rób wydania, tagu ani merge do `main`.
 - ✅ v0.4.0 (tarball z wydania) uruchomiona na istniejących danych: modele widoczne, język przestawiony na English, transkrypcja OK.
 - ✅ SiloWhisper AppImage na tych samych danych działa (modele i ustawienia zostały).
 - ❌→🔧 Użytkownik widział starą nazwę (prawdopodobnie nazwa pliku programu `ai-transkrypt` na pasku zadań). Poprawka: `mainBinaryName: silowhisper`.
-  Po przebudowie: `/usr/bin/silowhisper`, `.desktop`: `Name=SiloWhisper`, `Exec=silowhisper`. Do potwierdzenia przez użytkownika.
+  Po przebudowie: `/usr/bin/silowhisper`, `.desktop`: `Name=SiloWhisper`, `Exec=silowhisper`. ✅ Użytkownik potwierdził: pasek zadań KDE pokazuje „SiloWhisper”.
+- ✅ Raport diagnostyczny z AppImage: modele i Bielik widoczne, llama-server na Vulkan (RX 5500 XT). Nagłówek raportu poprawiony na SiloWhisper (`d248386`).
+- ✅ **Linux: test aktualizacji zakończony 2026-12-10.**
 - 🔧 Paczka .deb nazywa się teraz `silo-whisper`, a stara `ai-transkrypt`. Obie miały `/usr/bin/ai-transkrypt-llama-server`, więc apt by odmówił.
   Dodano `Provides/Conflicts/Replaces: ai-transkrypt` (deb) i `Provides/Obsoletes: ai-transkrypt` (rpm). Sprawdzone w zbudowanych paczkach.
 
@@ -84,7 +86,7 @@ Nie rób wydania, tagu ani merge do `main`.
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
 | Windows | nic do zrobienia. Czeka jak macOS. Zaległe: test mikrofonu i Windows 11 (`docs/WINDOWS.md`) |
 
