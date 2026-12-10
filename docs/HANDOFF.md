@@ -124,6 +124,10 @@ Nie rób wydania, tagu ani merge do `main`.
   Raport diagnostyczny pokazał „mikrofon: brak”, bo powstał przy odłączonych słuchawkach (raport pokazuje domyślne
   urządzenie wejściowe w chwili generowania). Notka w README zmieniona na „działa”.
 - ✅ Słuchawki z mikrofonem na Bluetooth: nagrywanie z mikrofonu i transkrypcja działają (użytkownik).
+  Raport z podłączonymi słuchawkami: „wyjście: Słuchawki (JBL TUNE510BT Stereo); mikrofon: Zestaw słuchawkowy
+  (JBL TUNE510BT Hands-Free AG Audio)”, czyli raport poprawnie pokazuje mikrofon, gdy jest podłączony.
+- Decyzja użytkownika (2026-12-10): Windows 11 testujemy później (skoro działa 10, powinien działać 11).
+  Teraz wracamy na Linuksa i rozwijamy funkcje 0.4.5.
 - ⚠️ W Zainstalowanych aplikacjach były **dwie** pozycje (ai-transkrypt 0.4.0 i SiloWhisper 0.4.0), bo to dwa osobne katalogi instalacji.
   Stara odinstalowana (bez usuwania danych aplikacji). Potem SiloWhisper startuje i widzi modele ✅.
   Dopisano ostrzeżenie w README (EN i PL, sekcja Windows) i punkt w zasadach wydania w `docs/PLAN.md`.
@@ -144,13 +148,13 @@ Nie rób wydania, tagu ani merge do `main`.
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
-| Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony (wyniki wyżej). Zaległe: Windows 11 nadal nietestowany |
+| Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
 ## Znane problemy
 - Windows: za długa ścieżka przy budowaniu. Rozwiązanie: `CARGO_TARGET_DIR=C:\t`.
-- Windows 11 nie był jeszcze testowany (mikrofon na Windows 10 działa od 2026-12-10).
+- Windows 11 nie był jeszcze testowany (odłożone na później; mikrofon na Windows 10 działa od 2026-12-10).
 - macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg.
   Ponowienie `npm run tauri build -- --bundles dmg` pomogło.
 - macOS: przy aktualizacji z v0.4.0 stara `ai-transkrypt.app` zostaje obok `SiloWhisper.app` i macOS może otworzyć starą

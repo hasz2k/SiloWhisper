@@ -29,7 +29,7 @@ i przechodzą `npm run build` oraz `cargo test`.
 - **macOS**: po synchronizacji testuje kroki oznaczone na Linuxie jako ✅ i odhacza je w kolumnie macOS.
   Krok 6 wymaga kodu w `capture_macos.rs` (ScreenCaptureKit + mikrofon). Paczka: dmg, jak w `docs/MAC.md`.
 - **Windows**: jak macOS. Krok 6 wymaga kodu w `capture_windows.rs` (WASAPI loopback + mikrofon).
-  Przy okazji: zaległe testy mikrofonu i Windows 11 z `docs/WINDOWS.md`.
+  Przy okazji: zaległy test Windows 11 z `docs/WINDOWS.md` (mikrofon na Windows 10 ✅ 2026-12-10; Windows 11 odłożony na później).
 - Jeśli na Macu lub Windows krok nie działa, popraw go na tej gałęzi albo opisz problem w `docs/HANDOFF.md`.
   Nie zaczynaj kroków, których Linux jeszcze nie oznaczył jako ✅, chyba że użytkownik tak zdecyduje.
 
