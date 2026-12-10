@@ -84,6 +84,35 @@ Nie rób wydania, tagu ani merge do `main`.
 - 🔧 Paczka .deb nazywa się teraz `silo-whisper`, a stara `ai-transkrypt`. Obie miały `/usr/bin/ai-transkrypt-llama-server`, więc apt by odmówił.
   Dodano `Provides/Conflicts/Replaces: ai-transkrypt` (deb) i `Provides/Obsoletes: ai-transkrypt` (rpm). Sprawdzone w zbudowanych paczkach.
 
+### Windows: co zrobić (Claude na Windows prowadzi, użytkownik klika) — NOWE 2026-12-10
+Sytuacja: **nowy Windows 10 Pro N 22H2 na SSD** (USB, BIOSTAR 120 GB). Stary Windows z v0.4.0 jest na HDD (Hitachi), podłączonym jako drugi dysk.
+Użytkownik nie zna Windowsa: dawaj polecenia do wklejenia, po jednym kroku, i mów, w którym PowerShellu (zwykły czy administratora).
+Środowisko i dane przeniósł skrypt `migruj.ps1` z pendrive'a TRANSKRYPT (`SiloWhisper-migracja-windows\POLECENIA-WINDOWS.txt`).
+Folder `CARGO_TARGET_DIR` to `C:\t` (krótka ścieżka, inaczej whisper.cpp się nie zbuduje). Lokalny helper: Ollama `qwen3.5:9b`.
+Nie rób wydania, tagu ani merge do `main`.
+
+1. Sprawdź: `git status` (gałąź `feat/v0.4.5`), `npm ci`, `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1`,
+   `npm run build`, `cd src-tauri; cargo test; cd ..`. Muszą przejść.
+2. **Stara wersja:** zainstaluj `ai-transkrypt_0.4.0_x64-setup.exe` z pendrive'a (SmartScreen: „Więcej informacji” → „Uruchom mimo to”).
+   Uruchom. Dane z HDD są już skopiowane do `%APPDATA%\pl.hasz2k.ai-transkrypt` i `%LOCALAPPDATA%\pl.hasz2k.ai-transkrypt`.
+   - [ ] Modele (`small`, Qwen 2.5 3B, Bielik) są widoczne bez pobierania. Kreatora nie ma albo jest z gotowymi modelami.
+   - [ ] Transkrypcja krótkiego pliku działa (Vulkan). Zamknij aplikację.
+3. **Nowa wersja:** `npm run tauri build`. Oczekiwany instalator: `C:\t\release\bundle\nsis\SiloWhisper_0.4.0_x64-setup.exe`
+   (zapisz dokładną nazwę i SHA-256: `Get-FileHash <plik>`). Zainstaluj go i uruchom. Sprawdź:
+   - [ ] „SiloWhisper” w tytule okna, na pasku zadań i w menu Start.
+   - [ ] Modele i ustawienia z kroku 2 zostały (bez kreatora, ten sam model i język).
+   - [ ] Transkrypcja działa. Nagrywanie dźwięku systemowego (WASAPI) działa.
+   - [ ] **Mikrofon** (zaległy test z v0.4.0): nagranie z mikrofonu i transkrypcja.
+   - [ ] Ustawienia → Aplikacje → Zainstalowane aplikacje: czy są **dwie** pozycje (ai-transkrypt i SiloWhisper)?
+         Jeśli tak: odinstaluj starą ai-transkrypt i sprawdź, że SiloWhisper nadal startuje i widzi modele.
+         Wtedy dopisz w README (EN i PL, sekcja Windows) ostrzeżenie jak dla macOS i punkt w `docs/PLAN.md` do opisu wydania.
+   - [ ] Raport diagnostyczny zaczyna się od „=== SiloWhisper — Raport diagnostyczny ===”.
+4. Wyniki (✅/❌ + uwagi) zapisz tu pod „Windows: wyniki”, commit `docs: Windows SiloWhisper upgrade test results`, `git push`.
+   Jeśli coś nie działa, nie poprawiaj kodu sam: opisz objaw i wróć do użytkownika.
+
+### Windows: wyniki
+- (do uzupełnienia)
+
 ## Gdzie jesteśmy (2026-12-05)
 - v0.4.0 wydane (tag `v0.4.0`, `main`). Gałąź `feat/v0.4.0` usunięta.
 - Gałąź robocza: `feat/v0.4.5`, utworzona z `main`.
@@ -100,7 +129,7 @@ Nie rób wydania, tagu ani merge do `main`.
 |---|---|
 | Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
-| Windows | nic do zrobienia. Czeka jak macOS. Zaległe: test mikrofonu i Windows 11 (`docs/WINDOWS.md`) |
+| Windows | test aktualizacji do SiloWhisper na nowym SSD (sekcja „Windows: co zrobić” wyżej). Zaległe: mikrofon; Windows 11 nadal nietestowany |
 
 ## Znane problemy
 - Windows: za długa ścieżka przy budowaniu. Rozwiązanie: `CARGO_TARGET_DIR=C:\t`.
