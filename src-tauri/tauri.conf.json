@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ai-transkrypt",
+  "productName": "SiloWhisper",
   "version": "0.4.0",
   "identifier": "pl.hasz2k.ai-transkrypt",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "AI Transkrypt",
+        "title": "SiloWhisper",
         "width": 1200,
         "height": 800,
         "minWidth": 1000,

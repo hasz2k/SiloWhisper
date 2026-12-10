@@ -2,7 +2,7 @@ export type Lang = "pl" | "en";
 
 export const translations = {
   pl: {
-    appTitle: "AI Transkrypt",
+    appTitle: "SiloWhisper",
     appSubtitle: "Lokalna transkrypcja audio → tekst → PDF",
     beta: "BETA",
     betaMessage: "Wersja {version}. Zgłoś problem lub sugestię na GitHubie.",
@@ -30,7 +30,7 @@ export const translations = {
     langEnglish: "Angielski",
     langAuto: "Auto-detekcja",
     uiLanguage: "Język interfejsu",
-    modelTitle: "AI Transkrypt",
+    modelTitle: "SiloWhisper",
     modelDescription:
     "Wybierz i pobierz lokalny model Whisper. Po pobraniu aplikacja działa w 100% offline.",
     modelDownload: "Pobierz wybrany model",
@@ -98,7 +98,7 @@ export const translations = {
     fitUnknown: "Brak danych",
   },
   en: {
-    appTitle: "AI Transkrypt",
+    appTitle: "SiloWhisper",
     appSubtitle: "Local audio → text → PDF transcription",
     beta: "BETA",
     betaMessage: "Version {version}. Report issues or feedback on GitHub.",
@@ -126,7 +126,7 @@ export const translations = {
     langEnglish: "English",
     langAuto: "Auto-detect",
     uiLanguage: "Interface language",
-    modelTitle: "AI Transkrypt",
+    modelTitle: "SiloWhisper",
     modelDescription:
     "Choose and download a local Whisper model. Once downloaded, the app runs 100% offline.",
     modelDownload: "Download selected model",

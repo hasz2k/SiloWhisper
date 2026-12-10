@@ -29,7 +29,7 @@ export function TesterTools({ lang }: TesterToolsProps) {
   }
 
   function handleOpenFeedback() {
-    openUrl("https://github.com/hasz2k/AI-transkrypt/issues/new/choose");
+    openUrl("https://github.com/hasz2k/SiloWhisper/issues/new/choose");
   }
 
   function handleOpenSupport() {
