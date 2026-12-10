@@ -148,18 +148,21 @@ Nie rób wydania, tagu ani merge do `main`.
 ## Gdzie jesteśmy (2026-12-05)
 - v0.4.0 wydane (tag `v0.4.0`, `main`). Gałąź `feat/v0.4.0` usunięta.
 - Gałąź robocza: `feat/v0.4.5`, utworzona z `main`.
-- Etap: krok 1 (znaczniki czasu słów), Linux 🔨.
+- Etap: krok 1 (znaczniki czasu słów), Linux ✅ 2026-12-10.
   - Zrobione 2026-12-05: `TranscriptSegment.words` (`TranscriptWord`: start_ms, end_ms, text, p) w `transcribe.rs`,
     składanie tokenów w słowa (`group_words`, bajty łączone przed UTF-8) i `collect_segments`.
   - Napisy SRT/VTT: segmenty dłuższe niż 84 znaki są dzielone według czasów słów (`subtitle_cues` w `export.rs`).
   - Testy: `cargo test` 36 OK. Test na prawdziwym modelu (`small`, polskie nagranie) jest oznaczony `#[ignore]`:
     `AI_TRANSKRYPT_TEST_MODEL=<ggml-small.bin> AI_TRANSKRYPT_TEST_WAV=<plik.wav> cargo test real_model -- --ignored --nocapture`
-  - Zostało na Linuxie: test w `npm run tauri dev` (transkrypcja, eksport SRT/VTT długiego nagrania), potem ✅ w `docs/PLAN.md`.
+  - ✅ 2026-12-10 test w `npm run tauri dev`: nagranie 3 min (dźwięk systemowy), eksport SRT i VTT. 34 napisy po 4–8 s,
+    najdłuższy 80 znaków (limit 84), czasy w SRT i VTT identyczne. Krok 1 na Linuxie zrobiony.
+  - Na macOS i Windows: przetranskrybuj kilkuminutowe nagranie, wyeksportuj SRT/VTT i sprawdź, że napisy są krótkie
+    (do 84 znaków) i zgrane z mową; potem ✅ w `docs/PLAN.md`.
 
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Dalej: krok 2 (słownik nazw) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 

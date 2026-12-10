@@ -13,7 +13,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 
 | # | Funkcja | Linux | macOS | Windows | Uwagi |
 |---|---|---|---|---|---|
-| 1 | Znaczniki czasu dla pojedynczych słów | 🔨 | ⬜ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 7. Linux: kod i testy gotowe, czeka na test w aplikacji |
+| 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ⬜ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 7. Linux: test w aplikacji 2026-12-10 |
 | 2 | Słownik nazw i terminów (initial prompt) | ⬜ | ⬜ | ⬜ | pole w ustawieniach, zapamiętywane |
 | 3 | Eksport DOCX | ⬜ | ⬜ | ⬜ | obok TXT/SRT/VTT/PDF, polskie znaki |
 | 4 | Historia transkrypcji z wyszukiwaniem | ⬜ | ⬜ | ⬜ | lokalny SQLite z wyszukiwaniem pełnotekstowym (FTS) |
