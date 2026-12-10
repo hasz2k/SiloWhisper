@@ -36,16 +36,37 @@ i przechodzą `npm run build` oraz `cargo test`.
 - Jeśli na Macu lub Windows krok nie działa, popraw go na tej gałęzi albo opisz problem w `docs/HANDOFF.md`.
   Nie zaczynaj kroków, których Linux jeszcze nie oznaczył jako ✅, chyba że użytkownik tak zdecyduje.
 
-## Później (kolejność nieustalona)
-- Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
+## Po v0.4.5: kierunek rozwoju (dopisane 2026-12-10)
+
+Najważniejsze funkcje z planu rozwoju użytkownika. Sam plan, z cenami i modelem sprzedaży, jest celowo poza repozytorium.
+Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwierdza zakres.
+
+**Jakość i dostępność (najpierw):**
+- **Wycinanie ciszy (Silero VAD)** przed Whisperem: mniej halucynacji na ciszy, szybsza transkrypcja długich nagrań.
+  Kandydat do dołączenia jeszcze do v0.4.5, jeśli użytkownik tak zdecyduje.
+- Test Windows 11 i karty NVIDIA (Vulkan), potem usunięcie ostrzeżeń z README.
+- Paczka w AUR (Arch, CachyOS, Manjaro).
+
+**Funkcje dla wersji Pro:**
+- Rozpoznawanie mówców (krok 7 z v0.4.5) i asystent spotkań AI (Bielik / Qwen): podsumowanie, lista zadań, protokół.
 - Szablony asystenta AI: protokół ze spotkania, wywiad, notatki z wykładu.
+- Napisy na żywo (transkrypcja w trakcie nagrywania).
+- Dyktowanie globalne Push-to-Talk: skrót klawiszowy, podyktowany tekst trafia do aktywnego okna
+  (`tauri-plugin-global-shortcut`).
+- Eksport gotowych raportów PDF/DOCX, eksport do Markdown (Obsidian) i Notion, przetwarzanie wsadowe.
+- Podpisane paczki: Apple Developer ID (macOS, notaryzacja), podpis kodu dla Windows.
+
+**Model Open Core:**
+- Wersja darmowa: bez limitów transkrypcja plików, nagrywanie, eksport TXT/SRT/VTT, wycinanie ciszy.
+- Funkcje Pro w osobnym, prywatnym module (crate `pro-engine` za cechą w Ruście). Bez licencji działają jako podgląd
+  pierwszych 3 minut nagrania; limit egzekwuje kod w Ruście, nie interfejs.
+- Licencja sprawdzana offline (podpisany token Ed25519 po jednorazowej aktywacji).
+- Rdzeń na AGPL. W prywatnym module tylko zależności MIT/Apache/BSD. Przed przyjęciem cudzego kodu ustalić zgodę autorów (CLA).
+
+**Inne (kolejność nieustalona):**
+- Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
 - Pytania do transkrypcji (czat z nagraniem).
-- Eksport do Markdown (np. Obsidian).
-- Podpisane paczki: Apple Developer ID (macOS), certyfikat dla Windows.
-- Transkrypcja na żywo w trakcie nagrywania.
 - Własna ikona aplikacji (teraz jest domyślna ikona Tauri).
-- Wersja Pro w modelu Open Core: rdzeń na AGPL, funkcje Pro w osobnym, prywatnym module.
-  Przed przyjęciem cudzego kodu ustalić zgodę autorów (CLA).
 
 ## Zasady wydania
 - Wydanie dopiero, gdy wszystkie kroki działają na trzech systemach albo użytkownik zdecyduje inaczej.

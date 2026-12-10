@@ -3,6 +3,11 @@
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
 Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
+## NOWE 2026-12-10: kierunek rozwoju po v0.4.5
+
+W `docs/PLAN.md` jest nowa sekcja „Po v0.4.5: kierunek rozwoju”: wycinanie ciszy (Silero VAD), AUR, Push-to-Talk,
+napisy na żywo, asystent spotkań, model Open Core. Nic z tego jeszcze nie zaczynaj, dalej obowiązują kroki v0.4.5.
+
 ## NOWE 2026-12-10: v0.4.0 kompletne na wszystkich systemach
 
 Na macOS działa już nagrywanie z mikrofonu (cpal / CoreAudio, commit `1cee7ef`, test na iMacu M1: wbudowany mikrofon
