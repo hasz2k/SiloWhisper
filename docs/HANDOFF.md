@@ -160,16 +160,19 @@ Nie rób wydania, tagu ani merge do `main`.
   - Na macOS i Windows: przetranskrybuj kilkuminutowe nagranie, wyeksportuj SRT/VTT i sprawdź, że napisy są krótkie
     (do 84 znaków) i zgrane z mową; potem ✅ w `docs/PLAN.md`.
 
-- Krok 2 (słownik nazw), Linux 🔨, 2026-12-10:
+- Krok 2 (słownik nazw), Linux ✅ 2026-12-10:
   - `build_initial_prompt` w `transcribe.rs`: pozycje rozdzielone przecinkiem, średnikiem lub nową linią, bez powtórzeń
     i znaków NUL, do 400 znaków; trafia do Whispera jako `initial_prompt`. Pusty słownik = bez zmian w transkrypcji.
   - Interfejs: przycisk „📖 Słownik” obok wyboru języka, pole tekstowe, klucz `ai-transkrypt.vocabulary` w `localStorage`.
-  - `cargo test` 40 OK. Zostało: test w `npm run tauri dev` (nagranie z nazwami, raz bez słownika, raz ze słownikiem).
+  - `cargo test` 40 OK. ✅ Test w `npm run tauri dev` (użytkownik): nazwisko „Grzegorz Brzęczyszczykiewicz-Żółkiewski”
+    poprawne ze słownikiem, słownik został po ponownym uruchomieniu; w logu Whispera słownik widać jako `[_PREV_]`.
+  - Na macOS i Windows: wpisz w słownik trudne nazwisko z nagrania, przetranskrybuj, uruchom aplikację ponownie
+    i sprawdź, że słownik został; potem ✅ w `docs/PLAN.md`.
 
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 (słownik nazw) 🔨: kod gotowy, czeka na test w aplikacji |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Dalej: krok 3 (eksport DOCX) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
