@@ -123,6 +123,7 @@ Nie rób wydania, tagu ani merge do `main`.
 - ✅ Mikrofon (zaległy test z v0.4.0): słuchawki USB, źródło „Mikrofon”, nagranie przetranskrybowane (użytkownik).
   Raport diagnostyczny pokazał „mikrofon: brak”, bo powstał przy odłączonych słuchawkach (raport pokazuje domyślne
   urządzenie wejściowe w chwili generowania). Notka w README zmieniona na „działa”.
+- ✅ Słuchawki z mikrofonem na Bluetooth: nagrywanie z mikrofonu i transkrypcja działają (użytkownik).
 - ⚠️ W Zainstalowanych aplikacjach były **dwie** pozycje (ai-transkrypt 0.4.0 i SiloWhisper 0.4.0), bo to dwa osobne katalogi instalacji.
   Stara odinstalowana (bez usuwania danych aplikacji). Potem SiloWhisper startuje i widzi modele ✅.
   Dopisano ostrzeżenie w README (EN i PL, sekcja Windows) i punkt w zasadach wydania w `docs/PLAN.md`.
