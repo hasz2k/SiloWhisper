@@ -159,6 +159,7 @@ Nie rób wydania, tagu ani merge do `main`.
   w `capture_macos.rs`: źródła „domyślny mikrofon” + urządzenia wejściowe; dźwięk systemowy dalej przez ScreenCaptureKit.
   Test na iMacu M1 (paczka `.app`, `npm run tauri build -- --bundles app`): macOS pyta o zgodę, nagranie z wbudowanego
   mikrofonu przetranskrybowane (mowa i dźwięk z głośników innego komputera) (użytkownik).
+  Dźwięk systemowy (ScreenCaptureKit) po zmianie też działa (użytkownik).
 - macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg.
   Ponowienie `npm run tauri build -- --bundles dmg` pomogło.
 - macOS: przy aktualizacji z v0.4.0 stara `ai-transkrypt.app` zostaje obok `SiloWhisper.app` i macOS może otworzyć starą
