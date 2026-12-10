@@ -51,4 +51,7 @@ i przechodzą `npm run build` oraz `cargo test`.
   oraz `ai-transkrypt-<wersja>-src.tar.gz` z tagu.
 - Tarball dla Linuxa musi zawierać: `ai-transkrypt`, `ai-transkrypt-llama-server`,
   `resources/fonts/`, `resources/llama-libs/`.
+- Opis wydania (macOS): na początku ostrzeżenie „przed instalacją zamknij i usuń `/Applications/ai-transkrypt.app`;
+  modele i ustawienia zostaną; uprawnienie do nagrywania dźwięku systemowego może trzeba nadać od nowa”.
+  Powód: test z 2026-12-10, obie aplikacje mają ten sam identifier i macOS otwiera starą (`docs/HANDOFF.md`).
 - Bez tagu, wydania ani merge do `main` bez polecenia użytkownika.

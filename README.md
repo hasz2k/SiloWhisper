@@ -140,6 +140,8 @@ xattr -cr /Applications/ai-transkrypt.app
 
 > ℹ️ Because the release binary is ad-hoc signed, removing the Gatekeeper quarantine attribute (`xattr -cr`) is required before the first launch. To capture system audio, grant **Screen & System Audio Recording** permission in *System Settings → Privacy & Security*.
 
+> ⚠️ **Upgrading from ai-transkrypt (v0.4.0 or older):** quit the app and delete `/Applications/ai-transkrypt.app` before you install SiloWhisper. Your models and settings stay, because they are stored outside the app. If both apps are in `/Applications`, macOS can open the old one instead of SiloWhisper, for example from the Dock or after granting a permission. You may need to grant the **Screen & System Audio Recording** permission again.
+
 #### 🪟 Windows (x64)
 
 Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 has not been tested yet.
@@ -382,6 +384,8 @@ xattr -cr /Applications/ai-transkrypt.app
 ```
 
 > ℹ️ Ponieważ paczka nie jest podpisana płatnym certyfikatem Apple Developer ID, przed pierwszym uruchomieniem należy zdjąć atrybut kwarantanny (`xattr -cr`). Aby nagrywać dźwięk systemowy, zezwól na dostęp w *Ustawienia systemowe → Prywatność i ochrona → Nagrywanie ekranu i dźwięku systemowego*.
+
+> ⚠️ **Aktualizacja z ai-transkrypt (v0.4.0 lub starszej):** zamknij aplikację i usuń `/Applications/ai-transkrypt.app` przed instalacją SiloWhisper. Modele i ustawienia zostaną, bo są zapisane poza aplikacją. Jeśli w `/Applications` są obie aplikacje, macOS może otworzyć starą zamiast SiloWhisper, np. z Docka albo po nadaniu uprawnienia. Uprawnienie **Nagrywanie ekranu i dźwięku systemowego** może trzeba nadać od nowa.
 
 #### 🪟 Windows (x64)
 

@@ -49,7 +49,7 @@ Nie rób wydania, tagu ani merge do `main`.
   `pl.hasz2k.ai-transkrypt` mylą macOS. Ikona w Docku, Spotlight i przycisk „Zakończ i otwórz ponownie” w oknie uprawnień
   otwierały **starą** `ai-transkrypt.app` (macOS otwiera aplikację po identifierze, nie po ścieżce). Gdy jedna kopia działa,
   otwarcie drugiej tylko przełącza na tę pierwszą. Po zamknięciu starej i otwarciu `SiloWhisper.app` po ścieżce wszystko działało.
-  Kodu nie zmieniono. Do decyzji użytkownika: (a) w README i opisie wydania napisać „najpierw usuń starą ai-transkrypt.app”,
+  Kodu nie zmieniono. Użytkownik wybrał (a), zrobione: ostrzeżenie w README (EN i PL) i punkt w zasadach wydania w `docs/PLAN.md`. Opcje były: (a) w README i opisie wydania napisać „najpierw usuń starą ai-transkrypt.app”,
   albo (b) zostawić nazwę pliku `.app` jak dawniej, a „SiloWhisper” pokazywać tylko w interfejsie.
 - ✅ Stara `ai-transkrypt.app` usunięta (przez użytkownika). Potem `open -b pl.hasz2k.ai-transkrypt` otwiera
   `SiloWhisper.app`, a modele (`small`, `medium`, `qwen2.5-3b`) są nadal w `~/Library/Application Support/pl.hasz2k.ai-transkrypt/models`.
@@ -73,7 +73,7 @@ Nie rób wydania, tagu ani merge do `main`.
 | System | Co teraz |
 |---|---|
 | Linux | krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
-| macOS | test aktualizacji do SiloWhisper zrobiony 2026-12-10 (wyniki wyżej). Problem: dwie kopie `.app` z tym samym identifierem. Czeka na decyzję (a) lub (b) |
+| macOS | test aktualizacji do SiloWhisper zrobiony 2026-12-10 (wyniki wyżej). Problem dwóch kopii `.app`: użytkownik wybrał (a), ostrzeżenie jest w README i w zasadach wydania (`docs/PLAN.md`) |
 | Windows | nic do zrobienia. Czeka jak macOS. Zaległe: test mikrofonu i Windows 11 (`docs/WINDOWS.md`) |
 
 ## Znane problemy
