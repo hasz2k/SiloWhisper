@@ -17,13 +17,13 @@ Stan (2026-12-05): aplikacja działa na Windows 10 Pro 22H2 z kartą RX 5500 XT.
 Zainstaluj też sterownik karty ze strony producenta. Po instalacji otwórz nowy terminal.
 Jeśli build nie widzi `libclang`, ustaw `LIBCLANG_PATH=C:\Program Files\LLVM\bin`.
 Zmienna `VULKAN_SDK` musi być ustawiona.
-Użyj krótkiej ścieżki, np. `C:\dev\AI-transkrypt`. Długie ścieżki psują build whisper.cpp.
+Użyj krótkiej ścieżki, np. `C:\dev\SiloWhisper`. Długie ścieżki psują build whisper.cpp.
 Ustaw też krótki folder budowania (raz, potem otwórz nowy terminal): `setx CARGO_TARGET_DIR C:\t`
 
 ## Pierwsze uruchomienie
 ```powershell
-git clone https://github.com/hasz2k/AI-transkrypt.git C:\dev\AI-transkrypt
-cd C:\dev\AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git C:\dev\SiloWhisper
+cd C:\dev\SiloWhisper
 git switch feat/v0.4.5
 npm ci
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
