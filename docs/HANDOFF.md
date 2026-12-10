@@ -62,6 +62,17 @@ Nie rób wydania, tagu ani merge do `main`.
   `SiloWhisper.app`, a modele (`small`, `medium`, `qwen2.5-3b`) są nadal w `~/Library/Application Support/pl.hasz2k.ai-transkrypt/models`.
   Czyli po usunięciu starej kopii aktualizacja działa w pełni.
 
+### macOS: ponowne sprawdzenie po zmianie `mainBinaryName` (2026-12-10, po commitach Linuxa `c90debf`, `d248386`)
+- ✅ dmg przebudowany: `SiloWhisper_0.4.0_aarch64.dmg`,
+  SHA-256 `61959107ff9b3547a5d84a144a75b8adb44ce63a6ec38acd8395aaf5bd34a524`.
+  W `.app`: `Contents/MacOS/silowhisper` i `ai-transkrypt-llama-server`; `CFBundleExecutable=silowhisper`, identifier bez zmian.
+- ✅ Aplikacja startuje, modele są na liście (potwierdził użytkownik).
+- ✅ macOS znowu poprosił o uprawnienie „Nagrywanie ekranu i dźwięku” (zmienił się plik programu). Po nadaniu
+  „Zakończ i otwórz ponownie” otworzyło `SiloWhisper.app` (stara `ai-transkrypt.app` była już usunięta).
+- ✅ Nagrywanie dźwięku systemowego i transkrypcja działają (użytkownik; nagranie z 11:16).
+- Teksty próśb o uprawnienia w `Info.plist` to „SiloWhisper wymaga…”. Przed wydaniem na macOS nie trzeba już nic sprawdzać
+  w tej sprawie, chyba że znowu zmieni się `mainBinaryName`, identifier albo `Info.plist`.
+
 ### Linux: wyniki (2026-12-10)
 - ✅ v0.4.0 (tarball z wydania) uruchomiona na istniejących danych: modele widoczne, język przestawiony na English, transkrypcja OK.
 - ✅ SiloWhisper AppImage na tych samych danych działa (modele i ustawienia zostały).
