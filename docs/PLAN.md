@@ -6,6 +6,9 @@ Stan bieżący i to, kto co robi teraz, jest w `docs/HANDOFF.md`.
 
 ## v0.4.5: wszystko, czego brakowało w v0.4.0
 
+Zaległość z v0.4.0 zamknięta 2026-12-10: nagrywanie z mikrofonu na macOS (cpal / CoreAudio, commit `1cee7ef`).
+Teraz każdy system ma to, co miało działać w v0.4.0: dźwięk systemowy i mikrofon (osobno) na Linuxie, macOS i Windows.
+
 Kolejność kroków wynika z zależności: najpierw to, na czym opierają się kolejne funkcje.
 
 | # | Funkcja | Linux | macOS | Windows | Uwagi |

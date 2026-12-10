@@ -3,6 +3,12 @@
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
 Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
+## NOWE 2026-12-10: v0.4.0 kompletne na wszystkich systemach
+
+Na macOS działa już nagrywanie z mikrofonu (cpal / CoreAudio, commit `1cee7ef`, test na iMacu M1: wbudowany mikrofon
+i dźwięk systemowy ✅). Tego brakowało z v0.4.0. Teraz Linux, macOS i Windows nagrywają dźwięk systemowy i mikrofon
+(osobno). Na Linuxie nic z tym nie trzeba robić: dalej krok 1 z `docs/PLAN.md`.
+
 ## NOWE 2026-12-10: zmiana nazwy na SiloWhisper — test aktualizacji (Linux, potem macOS)
 
 Aplikacja nazywa się teraz **SiloWhisper** (dawniej AI-transkrypt). Projekt: `docs/superpowers/specs/2026-12-10-rename-silowhisper-design.md`,

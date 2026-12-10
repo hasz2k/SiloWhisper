@@ -267,6 +267,7 @@ SiloWhisper follows an **Open Core** model: the core desktop app stays free and 
 - [x] **Phase 4 — v0.4.0: Windows**
   - [x] Official Windows (x64) installer with Vulkan acceleration
   - [x] System audio and microphone capture via WASAPI
+  - [x] Microphone capture on macOS (CoreAudio)
 - [ ] **Phase 5 — v0.4.5: Meetings & library** *(in progress)*
   - [ ] Record microphone and system audio at the same time
   - [ ] Speaker diarization
@@ -514,6 +515,7 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
 - [x] **Faza 4 — v0.4.0: Windows**
   - [x] Oficjalny instalator dla Windows (x64) z akceleracją Vulkan
   - [x] Nagrywanie dźwięku systemowego i mikrofonu przez WASAPI
+  - [x] Nagrywanie z mikrofonu na macOS (CoreAudio)
 - [ ] **Faza 5 — v0.4.5: spotkania i biblioteka** *(w trakcie)*
   - [ ] Nagrywanie mikrofonu i dźwięku systemowego naraz
   - [ ] Rozpoznawanie mówców (diaryzacja)
