@@ -1,17 +1,19 @@
 <div align="center">
 
-# AI Transkrypt
+# SiloWhisper
 
-**Local, private desktop transcription for audio, video, system sound and microphone — no cloud, no uploads.**
+**Local AI Transcription & Meeting Notes — 100% offline, private, on Windows, macOS and Linux**
 
-[![Version](https://img.shields.io/badge/version-0.4.0-orange.svg)](https://github.com/hasz2k/AI-transkrypt/releases)
+*(formerly AI-transkrypt)*
+
+[![Version](https://img.shields.io/badge/version-0.4.0-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
 [![PayPal](https://img.shields.io/badge/PayPal-Support%20the%20project-00457C?logo=paypal&logoColor=white)](https://paypal.me/hasz2k)
 
 [English](#-english) · [Polski](#-polski)
 
-<!-- Add a screenshot or GIF here, e.g.: ![AI Transkrypt](docs/screenshot.png) -->
+<!-- Add a screenshot or GIF here, e.g.: ![SiloWhisper](docs/screenshot.png) -->
 
 </div>
 
@@ -21,8 +23,10 @@
 
 ### Table of contents
 
-- [Why AI Transkrypt?](#why-ai-transkrypt)
+- [Why SiloWhisper?](#why-silowhisper)
 - [Features](#-features)
+- [How does it compare?](#how-does-it-compare)
+- [FAQ](#faq)
 - [Installation](#-installation)
 - [Usage](#-usage)
 - [Building from source](#%EF%B8%8F-building-from-source)
@@ -32,9 +36,11 @@
 - [Support the project](#-support-the-project)
 - [License](#-license)
 
-### Why AI Transkrypt?
+### Why SiloWhisper?
 
-Most transcription tools send your recordings to someone else's server. AI Transkrypt runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for native hardware acceleration — no CUDA, Python, PyTorch, subscriptions or API keys required. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
+SiloWhisper is a free, open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items: **no cloud**, no accounts, no uploads. A private, offline alternative to Otter.ai, MacWhisper and Granola.
+
+Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for native hardware acceleration — no CUDA, Python, PyTorch, subscriptions or API keys required. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
 
 ### ✨ Features
 
@@ -51,11 +57,36 @@ Most transcription tools send your recordings to someone else's server. AI Trans
 | 🛑 **Task cancellation** | Stop a running transcription at any time. |
 | 🧪 **Opt-in diagnostics** | Copy an environment report (no recording content) to the clipboard and open a GitHub issue in one click. |
 
+### How does it compare?
+
+| | SiloWhisper | Otter.ai | MacWhisper | Granola |
+|---|---|---|---|---|
+| Transcription works offline | ✅ | ❌ (cloud) | ✅ | ❌ (cloud) |
+| AI summaries without the cloud | ✅ (llama.cpp / Ollama) | ❌ | ❌ (cloud AI providers) | ❌ |
+| Native app on Windows, macOS and Linux | ✅ all three | ❌ (web and mobile) | ❌ macOS only | ❌ no Linux |
+| Open source | ✅ AGPL-3.0 | ❌ | ❌ | ❌ |
+
+<sub>Based on each product's public pages, December 2026. Something out of date? Please open an issue.</sub>
+
+### FAQ
+
+**Does SiloWhisper send my audio to the cloud?**
+No. Transcription (whisper.cpp) and the AI assistant (llama.cpp or your local Ollama) run on your computer. The internet is used only to download the app and the models you choose.
+
+**Which languages does it support?**
+The interface is in English and Polish. Speech recognition is set to Polish, English or Auto.
+
+**Does it work on Windows 11, Apple Silicon and Linux?**
+Linux (x86_64) and macOS 13+ on Apple Silicon are supported. Windows 10 and 11 (x64) are supported; so far it has been tested on Windows 10, and Windows 11 tests are pending.
+
+**Is it free?**
+Yes. The app is free and open source under AGPL-3.0.
+
 ### 📦 Installation
 
 > Available for **Linux**, **macOS (Apple Silicon)** and, from **v0.4.0**, **Windows (x64)**.
 
-Download the latest release (**v0.4.0**) from **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+Download the latest release (**v0.4.0**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -67,7 +98,7 @@ Tested on CachyOS / Arch, Debian and Fedora.
 - **`webkit2gtk-4.1`**
 - **Vulkan drivers**, e.g. `vulkan-radeon` / `vulkan-intel` (Arch) or `mesa-vulkan-drivers` (Debian/Fedora) for AMD/Intel — without them the app falls back to CPU
 
-> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run AI Transkrypt on an NVIDIA card, please share your results (working or not) in [GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues), ideally with the built-in diagnostics report.
+> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run SiloWhisper on an NVIDIA card, please share your results (working or not) in [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues), ideally with the built-in diagnostics report.
 
 **Tarball (x86_64, any distro):**
 
@@ -101,7 +132,7 @@ sudo dnf install ./ai-transkrypt-0.4.0-1.x86_64.rpm
 **Requirements:**
 - **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**
 
-Download `ai-transkrypt_0.4.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**, drag **ai-transkrypt.app** to `/Applications`, and run:
+Download `ai-transkrypt_0.4.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **ai-transkrypt.app** to `/Applications`, and run:
 
 ```bash
 xattr -cr /Applications/ai-transkrypt.app
@@ -126,7 +157,7 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 ha
 
 **Installation:**
 
-1. Download `ai-transkrypt_0.4.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+1. Download `ai-transkrypt_0.4.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
 3. Start **ai-transkrypt** from the Start menu.
 
@@ -166,8 +197,8 @@ sudo pacman -S --needed base-devel webkit2gtk-4.1 openssl libappindicator-gtk3 l
 #### Run in development mode
 
 ```bash
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 npm install
 ./scripts/fetch-llama.sh   # llama-server sidecar for the AI assistant (Vulkan / Metal)
 npm run tauri dev
@@ -179,8 +210,8 @@ npm run tauri dev
 
 ```powershell
 winget install Kitware.CMake LLVM.LLVM
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 $env:CARGO_TARGET_DIR = "C:\t"   # short path: MSVC fails on paths longer than about 260 characters
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
@@ -210,7 +241,7 @@ The packages are written to `src-tauri/target/release/bundle/`. On Windows, with
 
 ### 🗺️ Roadmap
 
-AI Transkrypt follows an **Open Core** model: the core desktop app stays free and open source under AGPL-3.0.
+SiloWhisper follows an **Open Core** model: the core desktop app stays free and open source under AGPL-3.0.
 
 - [x] **Phase 1 — v0.1.x-beta: Core MVP & stabilization**
   - [x] Local transcription of audio/video files (whisper.cpp + Vulkan / Metal)
@@ -244,11 +275,11 @@ AI Transkrypt follows an **Open Core** model: the core desktop app stays free an
 
 ### 🐛 Reporting bugs
 
-Please open an issue on **[GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues)**. Use the built-in **diagnostics** button to copy your environment report (OS, kernel, desktop session, GPU, audio server, model status) and paste it into the issue. The report never includes your recordings or transcripts.
+Please open an issue on **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Use the built-in **diagnostics** button to copy your environment report (OS, kernel, desktop session, GPU, audio server, model status) and paste it into the issue. The report never includes your recordings or transcripts.
 
 ### ☕ Support the project
 
-If AI Transkrypt saves you time and you'd like to support its open-source development :
+If SiloWhisper saves you time and you'd like to support its open-source development :
 
 👉 **[Donate via PayPal](https://paypal.me/hasz2k)**
 
@@ -260,9 +291,11 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 
 ## 🇵🇱 Polski
 
+*(wcześniej AI-transkrypt)*
+
 ### Spis treści
 
-- [Dlaczego AI Transkrypt?](#dlaczego-ai-transkrypt)
+- [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
 - [Funkcje](#-funkcje)
 - [Instalacja](#-instalacja)
 - [Jak używać](#%EF%B8%8F-jak-używać)
@@ -273,9 +306,9 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 - [Wsparcie projektu](#-wsparcie-projektu)
 - [Licencja](#-licencja)
 
-### Dlaczego AI Transkrypt?
+### Dlaczego SiloWhisper?
 
-Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. AI Transkrypt uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
+Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
 
 ### ✨ Funkcje
 
@@ -296,7 +329,7 @@ Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. AI Tran
 
 > Dostępne dla systemów **Linux**, **macOS (Apple Silicon)** oraz, od wersji **v0.4.0**, **Windows (x64)**.
 
-Pobierz najnowsze wydanie (**v0.4.0**) z zakładki **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+Pobierz najnowsze wydanie (**v0.4.0**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -308,7 +341,7 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 - **`webkit2gtk-4.1`**
 - **Sterowniki Vulkan**, np. `vulkan-radeon` / `vulkan-intel` (Arch) lub `mesa-vulkan-drivers` (Debian/Fedora) dla AMD/Intel — bez nich aplikacja przełącza się na CPU
 
-> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz AI Transkrypt na karcie NVIDIA, podziel się wynikiem (działa czy nie) w [GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues), najlepiej z dołączonym raportem diagnostycznym.
+> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz SiloWhisper na karcie NVIDIA, podziel się wynikiem (działa czy nie) w [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues), najlepiej z dołączonym raportem diagnostycznym.
 
 **Archiwum (x86_64, dowolna dystrybucja):**
 
@@ -342,7 +375,7 @@ sudo dnf install ./ai-transkrypt-0.4.0-1.x86_64.rpm
 **Wymagania:**
 - **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**
 
-Pobierz plik `ai-transkrypt_0.4.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**, przeciągnij **ai-transkrypt.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
+Pobierz plik `ai-transkrypt_0.4.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **ai-transkrypt.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
 ```bash
 xattr -cr /Applications/ai-transkrypt.app
@@ -367,7 +400,7 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 1
 
 **Instalacja:**
 
-1. Pobierz plik `ai-transkrypt_0.4.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+1. Pobierz plik `ai-transkrypt_0.4.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
 3. Uruchom **ai-transkrypt** z menu Start.
 
@@ -407,8 +440,8 @@ sudo pacman -S --needed base-devel webkit2gtk-4.1 openssl libappindicator-gtk3 l
 #### Uruchomienie w trybie deweloperskim
 
 ```bash
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 npm install
 ./scripts/fetch-llama.sh   # sidecar llama-server dla asystenta AI (Vulkan / Metal)
 npm run tauri dev
@@ -420,8 +453,8 @@ npm run tauri dev
 
 ```powershell
 winget install Kitware.CMake LLVM.LLVM
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 $env:CARGO_TARGET_DIR = "C:\t"   # krótka ścieżka: MSVC nie radzi sobie ze ścieżkami dłuższymi niż ok. 260 znaków
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
@@ -485,7 +518,7 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
 
 ### 🐛 Zgłaszanie błędów
 
-Zgłoś problem w **[GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues)**. Użyj wbudowanego przycisku **diagnostyki**, żeby skopiować raport środowiska (system, jądro, sesja graficzna, GPU, serwer audio, stan modelu), i wklej go do zgłoszenia. Raport nigdy nie zawiera nagrań ani transkrypcji.
+Zgłoś problem w **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Użyj wbudowanego przycisku **diagnostyki**, żeby skopiować raport środowiska (system, jądro, sesja graficzna, GPU, serwer audio, stan modelu), i wklej go do zgłoszenia. Raport nigdy nie zawiera nagrań ani transkrypcji.
 
 ### ☕ Wsparcie projektu
 
