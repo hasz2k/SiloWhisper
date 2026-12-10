@@ -16,6 +16,7 @@ import {
   exportSrt,
   exportVtt,
   exportPdf,
+  exportDocx,
   listModels,
   captureSupported,
   listAudioSources,
@@ -306,6 +307,15 @@ export default function App() {
     }
   }
 
+  async function handleExportDocx() {
+    try {
+      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
+      await exportDocx(text, `${baseName}.docx`);
+    } catch (e: any) {
+      setError(e?.message ?? String(e));
+    }
+  }
+
   if (modelReady === null) {
     return <div style={{ padding: 32 }}>{t("modelChecking")}</div>;
   }
@@ -566,10 +576,12 @@ export default function App() {
     onExportSrt={handleExportSrt}
     onExportVtt={handleExportVtt}
     onExportPdf={handleExportPdf}
+    onExportDocx={handleExportDocx}
     exportTxtLabel={t("exportTxt")}
     exportSrtLabel={t("exportSrt")}
     exportVttLabel={t("exportVtt")}
     exportPdfLabel={t("exportPdf")}
+    exportDocxLabel={t("exportDocx")}
     />
 
     {text && status === "done" && (

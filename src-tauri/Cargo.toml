@@ -34,6 +34,7 @@ sha2 = "0.10"
 libc = "0.2.191"
 tauri-plugin-shell = "2.6.0"
 tauri-plugin-clipboard-manager = "2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 whisper-rs = { version = "0.16.0", features = ["vulkan"] }

@@ -124,6 +124,13 @@ export async function exportPdf(
   return invoke<string>("export_pdf", { content, defaultName });
 }
 
+export async function exportDocx(
+  content: string,
+  defaultName: string
+): Promise<string> {
+  return invoke<string>("export_docx", { content, defaultName });
+}
+
 export async function checkModel(): Promise<boolean> {
   return invoke<boolean>("check_model");
 }

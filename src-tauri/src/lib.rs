@@ -30,6 +30,7 @@ pub fn run() {
             commands::export::export_srt,
             commands::export::export_vtt,
             commands::export_pdf::export_pdf,
+            commands::export_docx::export_docx,
             commands::model::check_model,
             commands::model::list_models,
             commands::model::list_llm_models,

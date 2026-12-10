@@ -4,10 +4,12 @@ type Props = {
   onExportSrt: () => void;
   onExportVtt: () => void;
   onExportPdf: () => void;
+  onExportDocx: () => void;
   exportTxtLabel: string;
   exportSrtLabel: string;
   exportVttLabel: string;
   exportPdfLabel: string;
+  exportDocxLabel: string;
 };
 
 export function ExportButtons({
@@ -16,10 +18,12 @@ export function ExportButtons({
   onExportSrt,
   onExportVtt,
   onExportPdf,
+  onExportDocx,
   exportTxtLabel,
   exportSrtLabel,
   exportVttLabel,
   exportPdfLabel,
+  exportDocxLabel,
 }: Props) {
   return (
     <div className="actions">
@@ -31,6 +35,9 @@ export function ExportButtons({
     </button>
     <button className="btn" disabled={disabled} onClick={onExportVtt}>
     {exportVttLabel}
+    </button>
+    <button className="btn" disabled={disabled} onClick={onExportDocx}>
+    {exportDocxLabel}
     </button>
     <button className="btn btn--primary" disabled={disabled} onClick={onExportPdf}>
     {exportPdfLabel}

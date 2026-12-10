@@ -169,10 +169,17 @@ Nie rób wydania, tagu ani merge do `main`.
   - Na macOS i Windows: wpisz w słownik trudne nazwisko z nagrania, przetranskrybuj, uruchom aplikację ponownie
     i sprawdź, że słownik został; potem ✅ w `docs/PLAN.md`.
 
+- Krok 3 (eksport DOCX), Linux 🔨, 2026-12-10:
+  - `export_docx.rs`: plik budowany ręcznie (ZIP z `[Content_Types].xml`, `.rels`, `styles.xml`, `document.xml`),
+    A4, Calibri 11 pt, język pl-PL, jedna linia tekstu = jeden akapit. Nowa zależność: `zip` (tylko `deflate`).
+  - Przycisk „Eksport DOCX” obok PDF. `cargo test` 44 OK.
+  - Przykładowy plik bez aplikacji: `AI_TRANSKRYPT_DOCX_OUT=/tmp/test.docx cargo test write_sample_docx -- --ignored`.
+  - Zostało: test w `npm run tauri dev` i otwarcie pliku w edytorze (LibreOffice / OnlyOffice / Word): polskie znaki, akapity.
+
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Dalej: krok 3 (eksport DOCX) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 (eksport DOCX) 🔨: kod gotowy, czeka na test w aplikacji |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
