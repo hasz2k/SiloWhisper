@@ -1,6 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SiloWhisper",
+  "mainBinaryName": "silowhisper",
   "version": "0.4.0",
   "identifier": "pl.hasz2k.ai-transkrypt",
   "build": {
@@ -45,6 +46,29 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "shortDescription": "Local AI Transcription & Meeting Notes",
+    "longDescription": "SiloWhisper (formerly AI-transkrypt) transcribes audio, video, system sound and microphone offline with Whisper and writes summaries and action items with a local LLM. No cloud, no uploads.",
+    "linux": {
+      "deb": {
+        "provides": [
+          "ai-transkrypt"
+        ],
+        "conflicts": [
+          "ai-transkrypt"
+        ],
+        "replaces": [
+          "ai-transkrypt"
+        ]
+      },
+      "rpm": {
+        "provides": [
+          "ai-transkrypt"
+        ],
+        "obsoletes": [
+          "ai-transkrypt"
+        ]
+      }
+    }
   }
 }

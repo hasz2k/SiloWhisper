@@ -12,6 +12,10 @@ Zmieniono tylko to, co widać: `productName` i tytuł okna (`tauri.conf.json`), 
 Dzięki temu modele i ustawienia z v0.4.0 mają zostać. To trzeba teraz potwierdzić na prawdziwej instalacji.
 Repozytorium na GitHubie nadal nazywa się `AI-transkrypt`. Zmiana nazwy repozytorium czeka na zgodę użytkownika, więc nie rób jej.
 
+**Po teście Maca (2026-12-10, Linux):** zmieniono jeszcze plik programu na `silowhisper` (`mainBinaryName`, w `.app`: `Contents/MacOS/silowhisper`)
+i teksty próśb o uprawnienia w `Info.plist` (były „AI-transkrypt wymaga…”). Nie trzeba powtarzać testu teraz. Przy budowie dmg przed wydaniem
+sprawdź tylko, że aplikacja startuje, okno uprawnień mówi „SiloWhisper” i nagrywanie działa.
+
 ### macOS: ✅ SKOŃCZONE 2026-12-10. Nic tu już nie rób
 Instrukcja zostaje tylko dla porządku. Wyniki są niżej, w sekcji „macOS: wyniki”.
 
@@ -58,8 +62,13 @@ Nie rób wydania, tagu ani merge do `main`.
   `SiloWhisper.app`, a modele (`small`, `medium`, `qwen2.5-3b`) są nadal w `~/Library/Application Support/pl.hasz2k.ai-transkrypt/models`.
   Czyli po usunięciu starej kopii aktualizacja działa w pełni.
 
-### Linux: wyniki
-- (do uzupełnienia)
+### Linux: wyniki (2026-12-10)
+- ✅ v0.4.0 (tarball z wydania) uruchomiona na istniejących danych: modele widoczne, język przestawiony na English, transkrypcja OK.
+- ✅ SiloWhisper AppImage na tych samych danych działa (modele i ustawienia zostały).
+- ❌→🔧 Użytkownik widział starą nazwę (prawdopodobnie nazwa pliku programu `ai-transkrypt` na pasku zadań). Poprawka: `mainBinaryName: silowhisper`.
+  Po przebudowie: `/usr/bin/silowhisper`, `.desktop`: `Name=SiloWhisper`, `Exec=silowhisper`. Do potwierdzenia przez użytkownika.
+- 🔧 Paczka .deb nazywa się teraz `silo-whisper`, a stara `ai-transkrypt`. Obie miały `/usr/bin/ai-transkrypt-llama-server`, więc apt by odmówił.
+  Dodano `Provides/Conflicts/Replaces: ai-transkrypt` (deb) i `Provides/Obsoletes: ai-transkrypt` (rpm). Sprawdzone w zbudowanych paczkach.
 
 ## Gdzie jesteśmy (2026-12-05)
 - v0.4.0 wydane (tag `v0.4.0`, `main`). Gałąź `feat/v0.4.0` usunięta.
