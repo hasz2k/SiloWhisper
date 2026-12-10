@@ -110,8 +110,23 @@ Nie rób wydania, tagu ani merge do `main`.
 4. Wyniki (✅/❌ + uwagi) zapisz tu pod „Windows: wyniki”, commit `docs: Windows SiloWhisper upgrade test results`, `git push`.
    Jeśli coś nie działa, nie poprawiaj kodu sam: opisz objaw i wróć do użytkownika.
 
-### Windows: wyniki
-- (do uzupełnienia)
+### Windows: wyniki (2026-12-10, nowy Windows 10 Pro N 22H2 na SSD, Claude + użytkownik)
+- ✅ Krok 1: `npm ci`, `fetch-llama.ps1` (llama b12843, Vulkan0: RX 5500 XT), `npm run build` OK, `cargo test` 36 OK (1 ignored).
+  Na świeżym systemie brakowało CMake w PATH (winget zainstalował go jako paczkę przenośną; nowe okno PowerShell go widzi).
+- ✅ Krok 2: ai-transkrypt v0.4.0 z pendrive'a na danych skopiowanych z HDD: modele widoczne bez pobierania, transkrypcja działa.
+- ✅ Krok 3: `C:\t\release\bundle\nsis\SiloWhisper_0.4.0_x64-setup.exe` (24,51 MiB,
+  SHA-256 `07F95A38903B0E11C2C18E97A088EDB1FAD2670DDAFB29205B897A758BAA86C5`). Instaluje się do `%LOCALAPPDATA%\SiloWhisper`
+  (stara: `%LOCALAPPDATA%\ai-transkrypt`).
+- ✅ „SiloWhisper” w tytule okna, na pasku zadań i w menu Start (użytkownik).
+- ✅ Modele i ustawienia zostały, bez kreatora (użytkownik).
+- ✅ Transkrypcja pliku i nagrywanie dźwięku systemowego (WASAPI) działają (użytkownik).
+- ⚠️ Mikrofon: użytkownik zgłosił, że działa, ale raport diagnostyczny pokazał „mikrofon: brak”. Do wyjaśnienia
+  przed zmianą notki w README („nie było jeszcze testowane”).
+- ⚠️ W Zainstalowanych aplikacjach były **dwie** pozycje (ai-transkrypt 0.4.0 i SiloWhisper 0.4.0), bo to dwa osobne katalogi instalacji.
+  Stara odinstalowana (bez usuwania danych aplikacji). Potem SiloWhisper startuje i widzi modele ✅.
+  Dopisano ostrzeżenie w README (EN i PL, sekcja Windows) i punkt w zasadach wydania w `docs/PLAN.md`.
+- ✅ Raport diagnostyczny zaczyna się od „=== SiloWhisper — Raport diagnostyczny ===”. Vulkan na RX 5500 XT, modele small, Qwen 2.5 3B, Bielik.
+- ✅ **Windows: test aktualizacji zakończony 2026-12-10** (poza wyjaśnieniem mikrofonu).
 
 ## Gdzie jesteśmy (2026-12-05)
 - v0.4.0 wydane (tag `v0.4.0`, `main`). Gałąź `feat/v0.4.0` usunięta.
@@ -129,7 +144,7 @@ Nie rób wydania, tagu ani merge do `main`.
 |---|---|
 | Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
-| Windows | test aktualizacji do SiloWhisper na nowym SSD (sekcja „Windows: co zrobić” wyżej). Zaległe: mikrofon; Windows 11 nadal nietestowany |
+| Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony (wyniki wyżej). Zaległe: wyjaśnić mikrofon (raport: „brak”); Windows 11 nadal nietestowany |
 
 ## Znane problemy
 - Windows: za długa ścieżka przy budowaniu. Rozwiązanie: `CARGO_TARGET_DIR=C:\t`.

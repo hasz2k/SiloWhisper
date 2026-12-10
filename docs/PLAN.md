@@ -54,4 +54,6 @@ i przechodzą `npm run build` oraz `cargo test`.
 - Opis wydania (macOS): na początku ostrzeżenie „przed instalacją zamknij i usuń `/Applications/ai-transkrypt.app`;
   modele i ustawienia zostaną; uprawnienie do nagrywania dźwięku systemowego może trzeba nadać od nowa”.
   Powód: test z 2026-12-10, obie aplikacje mają ten sam identifier i macOS otwiera starą (`docs/HANDOFF.md`).
+- Opis wydania (Windows): ostrzeżenie „po instalacji SiloWhisper odinstaluj ai-transkrypt w Zainstalowanych aplikacjach;
+  nie zaznaczaj usuwania danych aplikacji”. Powód: test z 2026-12-10, instalator nie usuwa starej wersji (`docs/HANDOFF.md`).
 - Bez tagu, wydania ani merge do `main` bez polecenia użytkownika.

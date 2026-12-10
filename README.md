@@ -165,6 +165,8 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 ha
 
 To uninstall, use *Settings → Apps → Installed apps → ai-transkrypt*.
 
+> ⚠️ **Upgrading from ai-transkrypt (v0.4.0 or older):** the SiloWhisper installer does not remove the old app, so *Installed apps* lists both. After you install SiloWhisper, uninstall **ai-transkrypt** there. If the uninstaller offers to delete the application data, leave that box **unchecked**: SiloWhisper uses the same models and settings.
+
 > ℹ️ The **first transcription can take a few minutes**, because the graphics driver prepares the GPU code once. Later transcriptions are much faster.
 >
 > ℹ️ Recording **system audio** works with any output device. **Microphone recording** is available, but it has not been tested on Windows yet.
@@ -409,6 +411,8 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 1
 3. Uruchom **ai-transkrypt** z menu Start.
 
 Odinstalowanie: *Ustawienia → Aplikacje → Zainstalowane aplikacje → ai-transkrypt*.
+
+> ⚠️ **Aktualizacja z ai-transkrypt (v0.4.0 lub starszej):** instalator SiloWhisper nie usuwa starej aplikacji, więc w *Zainstalowanych aplikacjach* widać obie. Po instalacji SiloWhisper odinstaluj tam **ai-transkrypt**. Jeśli deinstalator zaproponuje usunięcie danych aplikacji, **nie zaznaczaj** tego pola: SiloWhisper korzysta z tych samych modeli i ustawień.
 
 > ℹ️ **Pierwsza transkrypcja może potrwać kilka minut**, bo sterownik karty graficznej jednorazowo przygotowuje kod dla GPU. Kolejne transkrypcje są dużo szybsze.
 >
