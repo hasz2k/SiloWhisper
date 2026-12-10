@@ -13,14 +13,15 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 
 | # | Funkcja | Linux | macOS | Windows | Uwagi |
 |---|---|---|---|---|---|
-| 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ⬜ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 7. Linux: test w aplikacji 2026-12-10 |
+| 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ⬜ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 8. Linux: test w aplikacji 2026-12-10 |
 | 2 | Słownik nazw i terminów (initial prompt) | ⬜ | ⬜ | ⬜ | pole w ustawieniach, zapamiętywane |
 | 3 | Eksport DOCX | ⬜ | ⬜ | ⬜ | obok TXT/SRT/VTT/PDF, polskie znaki |
 | 4 | Historia transkrypcji z wyszukiwaniem | ⬜ | ⬜ | ⬜ | lokalny SQLite z wyszukiwaniem pełnotekstowym (FTS) |
 | 5 | Kolejka wielu plików | ⬜ | ⬜ | ⬜ | dodanie wielu plików lub folderu, przerwanie kolejki |
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ⬜ | ⬜ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
-| 7 | Rozpoznawanie mówców (diaryzacja) | ⬜ | ⬜ | ⬜ | lokalnie, bez Pythona; kandydat: sherpa-onnx |
-| 8 | Auto-aktualizacje | ⬜ | ⬜ | ⬜ | Tauri updater z własną, darmową parą kluczy; na koniec |
+| 7 | Wycinanie ciszy (Silero VAD) | ⬜ | ⬜ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy |
+| 8 | Rozpoznawanie mówców (diaryzacja) | ⬜ | ⬜ | ⬜ | lokalnie, bez Pythona; kandydat: sherpa-onnx |
+| 9 | Auto-aktualizacje | ⬜ | ⬜ | ⬜ | Tauri updater z własną, darmową parą kluczy; na koniec |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.
 
@@ -42,13 +43,12 @@ Najważniejsze funkcje z planu rozwoju użytkownika. Sam plan, z cenami i modele
 Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwierdza zakres.
 
 **Jakość i dostępność (najpierw):**
-- **Wycinanie ciszy (Silero VAD)** przed Whisperem: mniej halucynacji na ciszy, szybsza transkrypcja długich nagrań.
-  Kandydat do dołączenia jeszcze do v0.4.5, jeśli użytkownik tak zdecyduje.
+- **Wycinanie ciszy (Silero VAD)**: przeniesione do v0.4.5 jako krok 7 (decyzja użytkownika 2026-12-10).
 - Test Windows 11 i karty NVIDIA (Vulkan), potem usunięcie ostrzeżeń z README.
 - Paczka w AUR (Arch, CachyOS, Manjaro).
 
 **Funkcje dla wersji Pro:**
-- Rozpoznawanie mówców (krok 7 z v0.4.5) i asystent spotkań AI (Bielik / Qwen): podsumowanie, lista zadań, protokół.
+- Rozpoznawanie mówców (krok 8 z v0.4.5) i asystent spotkań AI (Bielik / Qwen): podsumowanie, lista zadań, protokół.
 - Szablony asystenta AI: protokół ze spotkania, wywiad, notatki z wykładu.
 - Napisy na żywo (transkrypcja w trakcie nagrywania).
 - Dyktowanie globalne Push-to-Talk: skrót klawiszowy, podyktowany tekst trafia do aktywnego okna
