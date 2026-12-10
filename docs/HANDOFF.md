@@ -12,7 +12,10 @@ Zmieniono tylko to, co widać: `productName` i tytuł okna (`tauri.conf.json`), 
 Dzięki temu modele i ustawienia z v0.4.0 mają zostać. To trzeba teraz potwierdzić na prawdziwej instalacji.
 Repozytorium na GitHubie nadal nazywa się `AI-transkrypt`. Zmiana nazwy repozytorium czeka na zgodę użytkownika, więc nie rób jej.
 
-### macOS: co zrobić (Claude na Macu prowadzi, użytkownik klika)
+### macOS: ✅ SKOŃCZONE 2026-12-10. Nic tu już nie rób
+Instrukcja zostaje tylko dla porządku. Wyniki są niżej, w sekcji „macOS: wyniki”.
+
+#### macOS: co było do zrobienia (Claude na Macu prowadzi, użytkownik klika)
 Nie rób wydania, tagu ani merge do `main`.
 1. Kod: `git fetch && git switch feat/v0.4.5 && git pull --ff-only && npm ci && bash scripts/fetch-llama.sh`.
 2. Sprawdzenie: `npm run build` oraz `cd src-tauri && cargo test && cd ..`. Oba muszą przejść.
@@ -73,7 +76,7 @@ Nie rób wydania, tagu ani merge do `main`.
 | System | Co teraz |
 |---|---|
 | Linux | krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
-| macOS | test aktualizacji do SiloWhisper zrobiony 2026-12-10 (wyniki wyżej). Problem dwóch kopii `.app`: użytkownik wybrał (a), ostrzeżenie jest w README i w zasadach wydania (`docs/PLAN.md`) |
+| macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
 | Windows | nic do zrobienia. Czeka jak macOS. Zaległe: test mikrofonu i Windows 11 (`docs/WINDOWS.md`) |
 
 ## Znane problemy
@@ -81,6 +84,8 @@ Nie rób wydania, tagu ani merge do `main`.
 - Windows: mikrofon i Windows 11 nie były jeszcze testowane.
 - macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg.
   Ponowienie `npm run tauri build -- --bundles dmg` pomogło.
+- macOS: przy aktualizacji z v0.4.0 stara `ai-transkrypt.app` zostaje obok `SiloWhisper.app` i macOS może otworzyć starą
+  (ten sam identifier). Rozwiązanie: usunąć starą. Ostrzeżenie jest w README, a w `docs/PLAN.md` jest punkt do opisu wydania.
 - Workflow `build-macos.yml` w GitHub Actions nie działa od 2026-11-30. dmg budujemy lokalnie na Macu.
 
 ## Historia
