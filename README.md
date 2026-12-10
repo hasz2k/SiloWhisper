@@ -169,7 +169,7 @@ To uninstall, use *Settings → Apps → Installed apps → ai-transkrypt*.
 
 > ℹ️ The **first transcription can take a few minutes**, because the graphics driver prepares the GPU code once. Later transcriptions are much faster.
 >
-> ℹ️ Recording **system audio** works with any output device. **Microphone recording** is available, but it has not been tested on Windows yet.
+> ℹ️ Recording **system audio** works with any output device. **Microphone recording** works too (tested with a USB headset).
 
 Whisper and AI models are downloaded through the built-in model manager into your user data directory (`models/` subfolder). Only the download needs an internet connection; after that, transcription and the AI assistant run fully offline.
 
@@ -416,7 +416,7 @@ Odinstalowanie: *Ustawienia → Aplikacje → Zainstalowane aplikacje → ai-tra
 
 > ℹ️ **Pierwsza transkrypcja może potrwać kilka minut**, bo sterownik karty graficznej jednorazowo przygotowuje kod dla GPU. Kolejne transkrypcje są dużo szybsze.
 >
-> ℹ️ Nagrywanie **dźwięku systemowego** działa z każdym urządzeniem wyjściowym. **Nagrywanie z mikrofonu** jest dostępne, ale nie było jeszcze testowane na Windows.
+> ℹ️ Nagrywanie **dźwięku systemowego** działa z każdym urządzeniem wyjściowym. **Nagrywanie z mikrofonu** też działa (testowane ze słuchawkami USB).
 
 Modele Whisper i modele AI pobierasz przez wbudowany menedżer modeli do katalogu danych użytkownika (podfolder `models/`). Internet jest potrzebny tylko do pobrania modelu. Potem transkrypcja i asystent AI działają w pełni offline.
 

@@ -120,13 +120,14 @@ Nie rób wydania, tagu ani merge do `main`.
 - ✅ „SiloWhisper” w tytule okna, na pasku zadań i w menu Start (użytkownik).
 - ✅ Modele i ustawienia zostały, bez kreatora (użytkownik).
 - ✅ Transkrypcja pliku i nagrywanie dźwięku systemowego (WASAPI) działają (użytkownik).
-- ⚠️ Mikrofon: użytkownik zgłosił, że działa, ale raport diagnostyczny pokazał „mikrofon: brak”. Do wyjaśnienia
-  przed zmianą notki w README („nie było jeszcze testowane”).
+- ✅ Mikrofon (zaległy test z v0.4.0): słuchawki USB, źródło „Mikrofon”, nagranie przetranskrybowane (użytkownik).
+  Raport diagnostyczny pokazał „mikrofon: brak”, bo powstał przy odłączonych słuchawkach (raport pokazuje domyślne
+  urządzenie wejściowe w chwili generowania). Notka w README zmieniona na „działa”.
 - ⚠️ W Zainstalowanych aplikacjach były **dwie** pozycje (ai-transkrypt 0.4.0 i SiloWhisper 0.4.0), bo to dwa osobne katalogi instalacji.
   Stara odinstalowana (bez usuwania danych aplikacji). Potem SiloWhisper startuje i widzi modele ✅.
   Dopisano ostrzeżenie w README (EN i PL, sekcja Windows) i punkt w zasadach wydania w `docs/PLAN.md`.
 - ✅ Raport diagnostyczny zaczyna się od „=== SiloWhisper — Raport diagnostyczny ===”. Vulkan na RX 5500 XT, modele small, Qwen 2.5 3B, Bielik.
-- ✅ **Windows: test aktualizacji zakończony 2026-12-10** (poza wyjaśnieniem mikrofonu).
+- ✅ **Windows: test aktualizacji zakończony 2026-12-10** (razem z mikrofonem).
 
 ## Gdzie jesteśmy (2026-12-05)
 - v0.4.0 wydane (tag `v0.4.0`, `main`). Gałąź `feat/v0.4.0` usunięta.
@@ -144,11 +145,11 @@ Nie rób wydania, tagu ani merge do `main`.
 |---|---|
 | Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
-| Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony (wyniki wyżej). Zaległe: wyjaśnić mikrofon (raport: „brak”); Windows 11 nadal nietestowany |
+| Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony (wyniki wyżej). Zaległe: Windows 11 nadal nietestowany |
 
 ## Znane problemy
 - Windows: za długa ścieżka przy budowaniu. Rozwiązanie: `CARGO_TARGET_DIR=C:\t`.
-- Windows: mikrofon i Windows 11 nie były jeszcze testowane.
+- Windows 11 nie był jeszcze testowany (mikrofon na Windows 10 działa od 2026-12-10).
 - macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg.
   Ponowienie `npm run tauri build -- --bundles dmg` pomogło.
 - macOS: przy aktualizacji z v0.4.0 stara `ai-transkrypt.app` zostaje obok `SiloWhisper.app` i macOS może otworzyć starą
