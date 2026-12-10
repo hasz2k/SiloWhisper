@@ -131,6 +131,53 @@ export async function exportDocx(
   return invoke<string>("export_docx", { content, defaultName });
 }
 
+export type HistorySummary = {
+  id: number;
+  /** Milisekundy od 1970-01-01 (UTC). */
+  created_at: number;
+  file_name: string;
+  language: string;
+  model_id: string;
+  duration_ms: number;
+  snippet: string;
+};
+
+export type HistoryEntry = {
+  id: number;
+  created_at: number;
+  file_name: string;
+  language: string;
+  model_id: string;
+  text: string;
+  segments: TranscriptSegment[];
+};
+
+export async function historyAdd(entry: {
+  file_name: string;
+  language: string;
+  model_id: string;
+  text: string;
+  segments: TranscriptSegment[];
+}): Promise<number> {
+  return invoke<number>("history_add", { entry });
+}
+
+export async function historyList(query?: string, limit?: number): Promise<HistorySummary[]> {
+  return invoke<HistorySummary[]>("history_list", { query, limit });
+}
+
+export async function historyGet(id: number): Promise<HistoryEntry> {
+  return invoke<HistoryEntry>("history_get", { id });
+}
+
+export async function historyDelete(id: number): Promise<boolean> {
+  return invoke<boolean>("history_delete", { id });
+}
+
+export async function historyClear(): Promise<void> {
+  return invoke("history_clear");
+}
+
 export async function checkModel(): Promise<boolean> {
   return invoke<boolean>("check_model");
 }

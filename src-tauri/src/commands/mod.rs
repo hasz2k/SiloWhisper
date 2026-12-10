@@ -3,6 +3,7 @@ pub mod diagnostics;
 pub mod export;
 pub mod export_docx;
 pub mod export_pdf;
+pub mod history;
 pub mod model;
 pub mod summarize;
 pub mod system;

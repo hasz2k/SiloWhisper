@@ -7,6 +7,7 @@ import { TranscriptionView } from "./components/TranscriptionView";
 import { ExportButtons } from "./components/ExportButtons";
 import { SetupWizard } from "./components/SetupWizard";
 import { ModelManager } from "./components/ModelManager";
+import { HistoryPanel } from "./components/HistoryPanel";
 import { TesterTools } from "./components/TesterTools";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
 import {
@@ -17,6 +18,8 @@ import {
   exportVtt,
   exportPdf,
   exportDocx,
+  historyAdd,
+  historyGet,
   listModels,
   captureSupported,
   listAudioSources,
@@ -42,6 +45,7 @@ const SETUP_DONE_STORAGE_KEY = "ai-transkrypt.setup-done";
 // Pierwsza transkrypcja na karcie trwa dłużej: sterownik przygotowuje shadery i zapamiętuje je na później.
 const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
+const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 
 export default function App() {
   const { t, lang, setLang } = useLanguage();
@@ -61,6 +65,18 @@ export default function App() {
     }
   });
   const [showVocabulary, setShowVocabulary] = useState(false);
+  const [historyEnabled, setHistoryEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(HISTORY_ENABLED_STORAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [showHistory, setShowHistory] = useState(false);
+  /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
+  const [historyName, setHistoryName] = useState<string | null>(null);
+  /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
+  const [viewKey, setViewKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [canRecord, setCanRecord] = useState(true);
 
@@ -200,6 +216,7 @@ export default function App() {
         Object.defineProperty(recordedFile, "path", { value: wavPath });
 
         setFile(recordedFile);
+        setHistoryName(null);
         setText("");
         setSegments([]);
         setStatus("idle");
@@ -210,6 +227,39 @@ export default function App() {
     } catch (e: any) {
       setIsRecording(false);
       setError(e?.message ?? String(e));
+    }
+  }
+
+  function exportBaseName(): string {
+    const name = file?.name ?? historyName ?? "";
+    return name.replace(/\.[^.]+$/, "") || "transcription";
+  }
+
+  function updateHistoryEnabled(value: boolean) {
+    setHistoryEnabled(value);
+    try {
+      localStorage.setItem(HISTORY_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
+  async function openHistoryEntry(id: number) {
+    try {
+      const entry = await historyGet(id);
+      currentTaskId.current++;
+      setFile(null);
+      setHistoryName(entry.file_name);
+      setViewKey((k) => k + 1);
+      setText(entry.text);
+      setSegments(entry.segments);
+      setProgress(0);
+      setError(null);
+      setStatus("done");
+      setShowHistory(false);
+    } catch (e: any) {
+      setError(e?.message ?? String(e));
+      setShowHistory(false);
     }
   }
 
@@ -245,6 +295,18 @@ export default function App() {
       setText(result.text);
       setSegments(result.segments);
       setStatus("done");
+      if (historyEnabled && result.text.trim()) {
+        historyAdd({
+          file_name: file.name,
+          language: language || "auto",
+          model_id: activeModelId,
+          text: result.text,
+          segments: result.segments,
+        }).catch((e: any) => {
+          // Błąd zapisu historii nie psuje transkrypcji: tylko komunikat.
+          setError(`${t("historySaveError")}: ${e?.message ?? String(e)}`);
+        });
+      }
       if (!firstTranscriptionDone) {
         setFirstTranscriptionDone(true);
         try {
@@ -273,7 +335,7 @@ export default function App() {
 
   async function handleExportTxt() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
+      const baseName = exportBaseName();
       await exportTxt(text, `${baseName}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -282,7 +344,7 @@ export default function App() {
 
   async function handleExportSrt() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
+      const baseName = exportBaseName();
       await exportSrt(segments, `${baseName}.srt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -291,7 +353,7 @@ export default function App() {
 
   async function handleExportVtt() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
+      const baseName = exportBaseName();
       await exportVtt(segments, `${baseName}.vtt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -300,7 +362,7 @@ export default function App() {
 
   async function handleExportPdf() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
+      const baseName = exportBaseName();
       await exportPdf(text, `${baseName}.pdf`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -309,7 +371,7 @@ export default function App() {
 
   async function handleExportDocx() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
+      const baseName = exportBaseName();
       await exportDocx(text, `${baseName}.docx`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -374,6 +436,13 @@ export default function App() {
     <button
     className="btn"
     disabled={isBusy || isRecording}
+    onClick={() => setShowHistory(true)}
+    >
+    {t("historyButton")}
+    </button>
+    <button
+    className="btn"
+    disabled={isBusy || isRecording}
     onClick={() => setShowModelManager(true)}
     >
     {t("modelsButton")}
@@ -397,6 +466,7 @@ export default function App() {
     file={file}
     onFile={(f) => {
       setFile(f);
+      setHistoryName(null);
       setText("");
       setSegments([]);
       setStatus("idle");
@@ -500,11 +570,12 @@ export default function App() {
       </button>
     )}
 
-    {file && !isBusy && !isRecording && (
+    {(file || historyName) && !isBusy && !isRecording && (
       <button
       className="btn btn--danger"
       onClick={() => {
         setFile(null);
+        setHistoryName(null);
         setText("");
         setSegments([]);
         setStatus("idle");
@@ -586,9 +657,10 @@ export default function App() {
 
     {text && status === "done" && (
       <AiSummaryPanel
+      key={viewKey}
       text={text}
       language={language}
-      baseName={file?.name.replace(/\.[^.]+$/, "") || "transcription"}
+      baseName={exportBaseName()}
       disabled={isBusy || isRecording}
       backend={llmBackend}
       activeLlmId={activeLlmId}
@@ -597,6 +669,15 @@ export default function App() {
       />
     )}
     </main>
+
+    {showHistory && (
+      <HistoryPanel
+      enabled={historyEnabled}
+      onEnabledChange={updateHistoryEnabled}
+      onOpen={openHistoryEntry}
+      onClose={() => setShowHistory(false)}
+      />
+    )}
 
     {showModelManager && (
       <ModelManager

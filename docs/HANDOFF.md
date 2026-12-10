@@ -177,10 +177,20 @@ Nie rób wydania, tagu ani merge do `main`.
   - ✅ Test w `npm run tauri dev` (użytkownik): plik otwiera się, wygląda dobrze, polskie znaki i akapity OK.
   - Na macOS i Windows: eksport DOCX po transkrypcji i otwarcie w Pages / Wordzie; potem ✅ w `docs/PLAN.md`.
 
+- Krok 4 (historia transkrypcji), Linux 🔨, 2026-12-10:
+  - `history.rs`: baza `history.sqlite3` w katalogu danych aplikacji (obok `models/`), tabela `transcripts`
+    + indeks FTS5 `transcripts_fts` ze „złożonym” tekstem (małe litery, ą→a, ł→l…), schemat w `PRAGMA user_version`.
+    Komendy `history_add/list/get/delete/clear`. Nowa zależność: `rusqlite` (`bundled`, SQLite wkompilowany).
+  - Interfejs: przycisk „🕘 Historia” w nagłówku, wyszukiwanie, otwieranie wpisu, usuwanie i czyszczenie z potwierdzeniem
+    w oknie (bez `window.confirm`), przełącznik „zapisuj historię” (domyślnie włączony, klucz `ai-transkrypt.history-enabled`).
+  - Każda udana transkrypcja zapisuje się sama. `cargo test` 56 OK.
+  - Zostało: test w `npm run tauri dev`: 2–3 transkrypcje, wyszukanie bez polskich znaków, otwarcie wpisu i eksport,
+    usunięcie wpisu, wyłączenie zapisu, wyczyszczenie historii, ponowne uruchomienie (wpisy zostają).
+
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Dalej: krok 4 (historia transkrypcji z wyszukiwaniem) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 (historia) 🔨: kod gotowy, czeka na test w aplikacji |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
