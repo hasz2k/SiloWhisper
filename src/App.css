@@ -235,6 +235,31 @@ body {
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.vocabulary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vocabulary__label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.vocabulary__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+.vocabulary__hint {
+  font-size: 12px;
+  color: var(--text-dim);
+}
 .btn {
   padding: 8px 16px;
   border-radius: var(--radius);

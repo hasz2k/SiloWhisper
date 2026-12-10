@@ -105,14 +105,57 @@ pub fn cancel_transcription(state: tauri::State<AppState>) {
     state.cancel_flag.store(true, Ordering::Relaxed);
 }
 
+/// Najdłuższa podpowiedź dla Whispera (w znakach). Whisper bierze do ~224 tokenów,
+/// a polskie litery zajmują po kilka tokenów, więc limit jest ostrożny.
+const MAX_PROMPT_CHARS: usize = 400;
+
+/// Zamienia słownik użytkownika (przecinki, średniki lub osobne linie) na podpowiedź
+/// dla Whispera: "Kowalski, SiloWhisper, Bielik." Usuwa puste pozycje, powtórzenia
+/// (bez względu na wielkość liter) i znaki NUL (whisper-rs na nich panikuje).
+/// Dodaje całe pozycje, dopóki mieszczą się w limicie.
+pub fn build_initial_prompt(raw: &str) -> Option<String> {
+    let mut seen = std::collections::HashSet::new();
+    let items: Vec<String> = raw
+        .split(|c| matches!(c, ',' | ';' | '\n' | '\r'))
+        .map(|item| {
+            item.split(|c: char| c.is_whitespace() || c == '\0')
+                .filter(|w| !w.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|item| !item.is_empty() && seen.insert(item.to_lowercase()))
+        .collect();
+
+    let first = items.first()?;
+    if first.chars().count() + 1 > MAX_PROMPT_CHARS {
+        let cut: String = first.chars().take(MAX_PROMPT_CHARS - 1).collect();
+        return Some(format!("{}.", cut.trim_end()));
+    }
+
+    let mut prompt = first.clone();
+    let mut len = prompt.chars().count();
+    for item in &items[1..] {
+        let add = 2 + item.chars().count();
+        if len + add + 1 > MAX_PROMPT_CHARS {
+            break;
+        }
+        prompt.push_str(", ");
+        prompt.push_str(item);
+        len += add;
+    }
+    prompt.push('.');
+    Some(prompt)
+}
+
 #[tauri::command]
 pub async fn transcribe_file(
     app: AppHandle,
     path: String,
     language: String,
     model_id: Option<String>,
+    vocabulary: Option<String>,
 ) -> Result<TranscriptionResult, String> {
-    transcribe_inner(app, path, language, model_id)
+    transcribe_inner(app, path, language, model_id, vocabulary)
     .await
     .map_err(|e| e.to_string())
 }
@@ -122,6 +165,7 @@ async fn transcribe_inner(
     path: String,
     language: String,
     model_id: Option<String>,
+    vocabulary: Option<String>,
 ) -> Result<TranscriptionResult> {
     let file_path = PathBuf::from(&path);
     if !file_path.exists() {
@@ -195,6 +239,11 @@ async fn transcribe_inner(
         params.set_translate(false);
         // Znaczniki czasu dla pojedynczych tokenów, z których składamy słowa.
         params.set_token_timestamps(true);
+        // Słownik nazw i terminów jako podpowiedź (initial prompt).
+        let initial_prompt = vocabulary.as_deref().and_then(build_initial_prompt);
+        if let Some(prompt) = initial_prompt.as_deref() {
+            params.set_initial_prompt(prompt);
+        }
 
         // Callback progresu
         let app_for_cb = app_clone2.clone();
@@ -354,6 +403,41 @@ mod tests {
     fn segment_without_words_deserializes() {
         let s: TranscriptSegment = serde_json::from_str(r#"{"start_ms":0,"end_ms":10,"text":"x"}"#).unwrap();
         assert!(s.words.is_empty());
+    }
+
+    #[test]
+    fn initial_prompt_empty_is_none() {
+        assert_eq!(build_initial_prompt(""), None);
+        assert_eq!(build_initial_prompt("  ,\n ; \r\n "), None);
+    }
+
+    #[test]
+    fn initial_prompt_joins_items() {
+        assert_eq!(
+            build_initial_prompt("Kowalski, SiloWhisper\nBielik;RODO").as_deref(),
+            Some("Kowalski, SiloWhisper, Bielik, RODO.")
+        );
+    }
+
+    #[test]
+    fn initial_prompt_cleans_items() {
+        assert_eq!(build_initial_prompt("Bielik, bielik, BIELIK").as_deref(), Some("Bielik."));
+        assert_eq!(build_initial_prompt("Jan \t  Kowalski\0").as_deref(), Some("Jan Kowalski."));
+        assert_eq!(build_initial_prompt("Ko\0walski").as_deref(), Some("Ko walski."));
+    }
+
+    #[test]
+    fn initial_prompt_respects_limit() {
+        let raw: Vec<String> = (0..200).map(|i| format!("Żółć{i}")).collect();
+        let p = build_initial_prompt(&raw.join(", ")).unwrap();
+        assert!(p.chars().count() <= MAX_PROMPT_CHARS);
+        assert!(p.ends_with("."));
+        assert!(!p.contains(", ."));
+
+        let long = "ą".repeat(1000);
+        let p = build_initial_prompt(&long).unwrap();
+        assert_eq!(p.chars().count(), MAX_PROMPT_CHARS);
+        assert!(p.ends_with('.'));
     }
 
     /// Prawdziwy model i nagranie. Uruchom: AI_TRANSKRYPT_TEST_MODEL=... AI_TRANSKRYPT_TEST_WAV=... cargo test -- --ignored

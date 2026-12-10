@@ -86,9 +86,10 @@ export type AudioSource = {
 export async function transcribeFile(
   path: string,
   language: string = "pl",
-  modelId?: string
+  modelId?: string,
+  vocabulary?: string
 ): Promise<TranscriptionResult> {
-  return invoke<TranscriptionResult>("transcribe_file", { path, language, modelId });
+  return invoke<TranscriptionResult>("transcribe_file", { path, language, modelId, vocabulary });
 }
 
 export async function cancelTranscription(): Promise<void> {

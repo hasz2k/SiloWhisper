@@ -14,7 +14,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | # | Funkcja | Linux | macOS | Windows | Uwagi |
 |---|---|---|---|---|---|
 | 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ⬜ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 8. Linux: test w aplikacji 2026-12-10 |
-| 2 | Słownik nazw i terminów (initial prompt) | ⬜ | ⬜ | ⬜ | pole w ustawieniach, zapamiętywane |
+| 2 | Słownik nazw i terminów (initial prompt) | 🔨 | ⬜ | ⬜ | przycisk „📖 Słownik” obok języka, zapamiętywany w `localStorage`. Linux: kod i testy gotowe, czeka na test w aplikacji |
 | 3 | Eksport DOCX | ⬜ | ⬜ | ⬜ | obok TXT/SRT/VTT/PDF, polskie znaki |
 | 4 | Historia transkrypcji z wyszukiwaniem | ⬜ | ⬜ | ⬜ | lokalny SQLite z wyszukiwaniem pełnotekstowym (FTS) |
 | 5 | Kolejka wielu plików | ⬜ | ⬜ | ⬜ | dodanie wielu plików lub folderu, przerwanie kolejki |

@@ -29,6 +29,10 @@ export const translations = {
     langPolish: "Polski",
     langEnglish: "Angielski",
     langAuto: "Auto-detekcja",
+    vocabularyButton: "📖 Słownik",
+    vocabularyLabel: "Słownik nazw i terminów",
+    vocabularyHint: "Nazwiska, nazwy firm i terminy, oddzielone przecinkami lub w osobnych liniach. Whisper częściej zapisze je poprawnie. Zapisuje się automatycznie.",
+    vocabularyPlaceholder: "np. Kowalski, SiloWhisper, Bielik, RODO",
     uiLanguage: "Język interfejsu",
     modelTitle: "SiloWhisper",
     modelDescription:
@@ -125,6 +129,10 @@ export const translations = {
     langPolish: "Polish",
     langEnglish: "English",
     langAuto: "Auto-detect",
+    vocabularyButton: "📖 Vocabulary",
+    vocabularyLabel: "Names and terms",
+    vocabularyHint: "Names, company names and terms, separated by commas or on separate lines. Whisper is more likely to spell them right. Saved automatically.",
+    vocabularyPlaceholder: "e.g. Smith, SiloWhisper, Bielik, GDPR",
     uiLanguage: "Interface language",
     modelTitle: "SiloWhisper",
     modelDescription:

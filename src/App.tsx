@@ -40,6 +40,7 @@ const ACTIVE_LLM_STORAGE_KEY = "ai-transkrypt.active-llm-model";
 const SETUP_DONE_STORAGE_KEY = "ai-transkrypt.setup-done";
 // Pierwsza transkrypcja na karcie trwa dłużej: sterownik przygotowuje shadery i zapamiętuje je na później.
 const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
+const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 
 export default function App() {
   const { t, lang, setLang } = useLanguage();
@@ -51,6 +52,14 @@ export default function App() {
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>(() => (lang === "pl" ? "pl" : ""));
+  const [vocabulary, setVocabulary] = useState<string>(() => {
+    try {
+      return localStorage.getItem(VOCABULARY_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [showVocabulary, setShowVocabulary] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [canRecord, setCanRecord] = useState(true);
 
@@ -203,6 +212,15 @@ export default function App() {
     }
   }
 
+  function updateVocabulary(value: string) {
+    setVocabulary(value);
+    try {
+      localStorage.setItem(VOCABULARY_STORAGE_KEY, value);
+    } catch {
+      // brak localStorage: słownik działa do zamknięcia aplikacji
+    }
+  }
+
   async function handleTranscribe() {
     if (!file) return;
 
@@ -216,7 +234,7 @@ export default function App() {
 
     try {
       const path = (file as any).path ?? file.name;
-      const result = await transcribeFile(path, language, activeModelId);
+      const result = await transcribeFile(path, language, activeModelId, vocabulary);
 
       if (currentTaskId.current !== taskId) {
         return;
@@ -446,6 +464,15 @@ export default function App() {
     <option value="">{t("langAuto")}</option>
     </select>
 
+    <button
+    className="btn"
+    aria-expanded={showVocabulary}
+    onClick={() => setShowVocabulary((v) => !v)}
+    disabled={isBusy || isRecording}
+    >
+    {t("vocabularyButton")}{vocabulary.trim() ? " •" : ""}
+    </button>
+
     {!isBusy ? (
       <button
       className="btn btn--primary"
@@ -480,6 +507,25 @@ export default function App() {
       </button>
     )}
     </div>
+
+    {showVocabulary && (
+      <div className="vocabulary">
+      <label className="vocabulary__label" htmlFor="vocabulary-input">
+      {t("vocabularyLabel")}
+      </label>
+      <textarea
+      id="vocabulary-input"
+      className="vocabulary__input"
+      rows={3}
+      maxLength={2000}
+      value={vocabulary}
+      placeholder={t("vocabularyPlaceholder")}
+      onChange={(e) => updateVocabulary(e.target.value)}
+      disabled={isBusy || isRecording}
+      />
+      <div className="vocabulary__hint">{t("vocabularyHint")}</div>
+      </div>
+    )}
 
     {isBusy && (
       <ProgressBar
