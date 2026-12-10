@@ -149,12 +149,16 @@ Nie rób wydania, tagu ani merge do `main`.
 | System | Co teraz |
 |---|---|
 | Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Dalej: krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
-| macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem |
+| macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
 ## Znane problemy
 - Windows: za długa ścieżka przy budowaniu. Rozwiązanie: `CARGO_TARGET_DIR=C:\t`.
 - Windows 11 nie był jeszcze testowany (odłożone na później; mikrofon na Windows 10 działa od 2026-12-10).
+- macOS: ✅ ROZWIĄZANE 2026-12-10. Brakowało nagrywania z mikrofonu (wbudowany w iMac). Dodane przez cpal (CoreAudio)
+  w `capture_macos.rs`: źródła „domyślny mikrofon” + urządzenia wejściowe; dźwięk systemowy dalej przez ScreenCaptureKit.
+  Test na iMacu M1 (paczka `.app`, `npm run tauri build -- --bundles app`): macOS pyta o zgodę, nagranie z wbudowanego
+  mikrofonu przetranskrybowane (mowa i dźwięk z głośników innego komputera) (użytkownik).
 - macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg.
   Ponowienie `npm run tauri build -- --bundles dmg` pomogło.
 - macOS: przy aktualizacji z v0.4.0 stara `ai-transkrypt.app` zostaje obok `SiloWhisper.app` i macOS może otworzyć starą
