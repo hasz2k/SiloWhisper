@@ -15,7 +15,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 |---|---|---|---|---|---|
 | 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ⬜ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 8. Linux: test w aplikacji 2026-12-10 |
 | 2 | Słownik nazw i terminów (initial prompt) | ✅ | ⬜ | ⬜ | przycisk „📖 Słownik” obok języka, zapamiętywany w `localStorage`. Linux: test w aplikacji 2026-12-10 |
-| 3 | Eksport DOCX | 🔨 | ⬜ | ⬜ | obok TXT/SRT/VTT/PDF, polskie znaki; własny zapis Office Open XML przez crate `zip`. Linux: kod i testy gotowe, czeka na test w aplikacji |
+| 3 | Eksport DOCX | ✅ | ⬜ | ⬜ | obok TXT/SRT/VTT/PDF, polskie znaki; własny zapis Office Open XML przez crate `zip`. Linux: test w aplikacji 2026-12-10 |
 | 4 | Historia transkrypcji z wyszukiwaniem | ⬜ | ⬜ | ⬜ | lokalny SQLite z wyszukiwaniem pełnotekstowym (FTS) |
 | 5 | Kolejka wielu plików | ⬜ | ⬜ | ⬜ | dodanie wielu plików lub folderu, przerwanie kolejki |
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ⬜ | ⬜ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
