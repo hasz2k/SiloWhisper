@@ -33,6 +33,28 @@ Nie rób wydania, tagu ani merge do `main`.
 6. Wyniki zapisz w tej sekcji (✅/❌ przy każdym punkcie plus uwagi), zrób commit `docs: macOS SiloWhisper upgrade test results` i `git push`.
    Jeśli coś nie działa, nie poprawiaj kodu sam: opisz objaw i wróć do użytkownika.
 
+### macOS: wyniki (2026-12-10, iMac M1, Claude + użytkownik)
+- ✅ Kroki 1–2: `npm run build` OK, `cargo test` 36 OK (1 ignored).
+- ✅ Krok 3: `SiloWhisper_0.4.0_aarch64.dmg` (18,7 MiB,
+  SHA-256 `a246433caee5cf4063f04d2411d7afc0f06f5d5e5e922513052f920d398cd02b`), w środku `SiloWhisper.app`.
+  `CFBundleName`/`CFBundleDisplayName` = SiloWhisper, `CFBundleExecutable` = `ai-transkrypt`, identifier bez zmian.
+- ✅ Krok 4: stara `ai-transkrypt.app` 0.4.0 w `/Applications`, modele `small`, `medium`, `qwen2.5-3b` pobrane.
+- ✅ Nazwa „SiloWhisper” w Docku, na pasku menu i w tytule okna (potwierdził użytkownik).
+- ✅ Modele widoczne bez ponownego pobierania, kreator się nie pokazał, model i język zostały
+  (użytkownik; klucze `localStorage` z v0.4.0 nietknięte).
+- ✅ Transkrypcja działa (potwierdził użytkownik).
+- ✅ Nagrywanie dźwięku systemowego działa (nagranie 35 s z 10:56). Uprawnienie „Nagrywanie ekranu i dźwięku”
+  trzeba było nadać od nowa.
+- ❌ / ⚠️ **Dwie aplikacje w `/Applications`** (`ai-transkrypt.app` i `SiloWhisper.app`) z tym samym identifierem
+  `pl.hasz2k.ai-transkrypt` mylą macOS. Ikona w Docku, Spotlight i przycisk „Zakończ i otwórz ponownie” w oknie uprawnień
+  otwierały **starą** `ai-transkrypt.app` (macOS otwiera aplikację po identifierze, nie po ścieżce). Gdy jedna kopia działa,
+  otwarcie drugiej tylko przełącza na tę pierwszą. Po zamknięciu starej i otwarciu `SiloWhisper.app` po ścieżce wszystko działało.
+  Kodu nie zmieniono. Do decyzji użytkownika: (a) w README i opisie wydania napisać „najpierw usuń starą ai-transkrypt.app”,
+  albo (b) zostawić nazwę pliku `.app` jak dawniej, a „SiloWhisper” pokazywać tylko w interfejsie.
+- ✅ Stara `ai-transkrypt.app` usunięta (przez użytkownika). Potem `open -b pl.hasz2k.ai-transkrypt` otwiera
+  `SiloWhisper.app`, a modele (`small`, `medium`, `qwen2.5-3b`) są nadal w `~/Library/Application Support/pl.hasz2k.ai-transkrypt/models`.
+  Czyli po usunięciu starej kopii aktualizacja działa w pełni.
+
 ### Linux: wyniki
 - (do uzupełnienia)
 
@@ -51,7 +73,7 @@ Nie rób wydania, tagu ani merge do `main`.
 | System | Co teraz |
 |---|---|
 | Linux | krok 1: test w aplikacji, potem krok 2 (słownik nazw) |
-| macOS | test aktualizacji do SiloWhisper (sekcja „NOWE 2026-12-10” wyżej), po teście Linuxa |
+| macOS | test aktualizacji do SiloWhisper zrobiony 2026-12-10 (wyniki wyżej). Problem: dwie kopie `.app` z tym samym identifierem. Czeka na decyzję (a) lub (b) |
 | Windows | nic do zrobienia. Czeka jak macOS. Zaległe: test mikrofonu i Windows 11 (`docs/WINDOWS.md`) |
 
 ## Znane problemy
