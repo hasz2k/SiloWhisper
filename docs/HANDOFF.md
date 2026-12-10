@@ -10,7 +10,8 @@ plan: `docs/superpowers/plans/2026-12-10-rename-silowhisper.md` (to jest zadanie
 Zmieniono tylko to, co widać: `productName` i tytuł okna (`tauri.conf.json`), nagłówki (`i18n.ts`), README i linki.
 **Celowo NIE zmieniono** `identifier` (`pl.hasz2k.ai-transkrypt`), kluczy `localStorage`, nazw crate'ów ani sidecara.
 Dzięki temu modele i ustawienia z v0.4.0 mają zostać. To trzeba teraz potwierdzić na prawdziwej instalacji.
-Repozytorium na GitHubie nadal nazywa się `AI-transkrypt`. Zmiana nazwy repozytorium czeka na zgodę użytkownika, więc nie rób jej.
+Repozytorium na GitHubie nazywa się od 2026-12-10 `hasz2k/SiloWhisper` (stare adresy przekierowują). Na Macu i Windows raz wykonaj:
+`git remote set-url origin https://github.com/hasz2k/SiloWhisper.git`
 
 **Po teście Maca (2026-12-10, Linux):** zmieniono jeszcze plik programu na `silowhisper` (`mainBinaryName`, w `.app`: `Contents/MacOS/silowhisper`)
 i teksty próśb o uprawnienia w `Info.plist` (były „AI-transkrypt wymaga…”). Nie trzeba powtarzać testu teraz. Przy budowie dmg przed wydaniem
