@@ -77,7 +77,29 @@ export type TranscriptSegment = {
 export type TranscriptionResult = {
   text: string;
   segments: TranscriptSegment[];
+  /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms). */
+  speakers_limit_ms?: number;
 };
+
+/** Licencja Pro (dane z podpisanego klucza). */
+export type LicenseInfo = {
+  id: string;
+  name: string;
+  email: string;
+  issued: string;
+};
+
+export async function licenseStatus(): Promise<LicenseInfo | null> {
+  return invoke<LicenseInfo | null>("license_status");
+}
+
+export async function licenseActivate(text: string): Promise<LicenseInfo> {
+  return invoke<LicenseInfo>("license_activate", { text });
+}
+
+export async function licenseRemove(): Promise<void> {
+  return invoke("license_remove");
+}
 
 export type AudioSource = {
   id: string;

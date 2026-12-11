@@ -1,5 +1,5 @@
 use crate::audio::decode::decode_to_16k_mono;
-use crate::commands::diarize;
+use crate::commands::{diarize, license};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
 use crate::AppState;
@@ -94,6 +94,9 @@ pub(crate) fn group_words(tokens: &[RawToken], seg_start: u64, seg_end: u64) -> 
 pub struct TranscriptionResult {
     pub text: String,
     pub segments: Vec<TranscriptSegment>,
+    /// Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms); brak = całe nagranie albo bez diaryzacji.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speakers_limit_ms: Option<u64>,
 }
 
 // Funkcja trampoliny – wywoływana przez Whisper w trakcie obliczeń
@@ -313,6 +316,7 @@ async fn transcribe_inner(
         Ok(TranscriptionResult {
             text: full_text,
             segments,
+            speakers_limit_ms: None,
         })
     })
     .await
@@ -321,8 +325,10 @@ async fn transcribe_inner(
     let (Some(num_speakers), Some(original)) = (speakers, original) else {
         return Ok(result);
     };
+    let limit_ms = diarize::limit_ms(license::current(&app).is_some());
+    let audio_ms = original.len() as u64 / 16;
     let app_progress = app.clone();
-    let turns = diarize::run(&app, &models_dir, &original, num_speakers, &diarize_cancel, move |percent| {
+    let turns = diarize::run(&app, &models_dir, &original, num_speakers, limit_ms, &diarize_cancel, move |percent| {
         let _ = app_progress.emit("diarization-progress", ProgressPayload { percent });
     })
     .await?;
@@ -331,6 +337,7 @@ async fn transcribe_inner(
     Ok(TranscriptionResult {
         text: result.text,
         segments: diarize::split_by_speaker(result.segments, &turns),
+        speakers_limit_ms: limit_ms.filter(|l| audio_ms > *l),
     })
 }
 

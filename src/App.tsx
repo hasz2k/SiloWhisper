@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { BetaBanner } from "./components/BetaBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
+import { LicensePanel } from "./components/LicensePanel";
 import { DropZone } from "./components/DropZone";
 import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
@@ -25,6 +26,8 @@ import {
   expandMediaPaths,
   listModels,
   listDiarizationModels,
+  licenseStatus,
+  LicenseInfo,
   downloadModel,
   captureSupported,
   captureMixSupported,
@@ -109,6 +112,11 @@ export default function App() {
   const [diarizeDownload, setDiarizeDownload] = useState<number | null>(null);
   /** Etap pracy: transkrypcja albo rozpoznawanie mówców (do etykiety paska postępu). */
   const [stage, setStage] = useState<"transcribe" | "diarize">("transcribe");
+  /** Licencja Pro (null = wersja darmowa). */
+  const [license, setLicense] = useState<LicenseInfo | null>(null);
+  const [showLicense, setShowLicense] = useState(false);
+  /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms) w bieżącym wyniku. */
+  const [speakersLimitMs, setSpeakersLimitMs] = useState<number | null>(null);
   /** Nazwy mówców nadane przez użytkownika (klucz: numer mówcy). */
   const [speakerNames, setSpeakerNames] = useState<Record<number, string>>({});
   /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
@@ -267,6 +275,12 @@ export default function App() {
     setSpeakerNames({});
   }, [segments]);
 
+  useEffect(() => {
+    licenseStatus()
+      .then(setLicense)
+      .catch(() => {});
+  }, []);
+
   const speakers = useMemo(() => speakerIds(segments), [segments]);
   function speakerName(id: number): string {
     return speakerNames[id]?.trim() || t("speakerDefault").replace("{n}", String(id + 1));
@@ -365,6 +379,7 @@ export default function App() {
     setViewKey((k) => k + 1);
     setText(item.text ?? "");
     setSegments(item.segments ?? []);
+    setSpeakersLimitMs(null);
     setStatus("done");
     setError(null);
   }
@@ -375,6 +390,7 @@ export default function App() {
       setSelectedId(null);
       setText("");
       setSegments([]);
+      setSpeakersLimitMs(null);
       setStatus("idle");
     }
   }
@@ -385,6 +401,7 @@ export default function App() {
     setHistoryName(null);
     setText("");
     setSegments([]);
+    setSpeakersLimitMs(null);
     setStatus("idle");
     setProgress(0);
     setError(null);
@@ -414,6 +431,7 @@ export default function App() {
       setViewKey((k) => k + 1);
       setText(entry.text);
       setSegments(entry.segments);
+      setSpeakersLimitMs(null);
       setProgress(0);
       setError(null);
       setStatus("done");
@@ -486,6 +504,7 @@ export default function App() {
     setProgress(0);
     setText("");
     setSegments([]);
+    setSpeakersLimitMs(null);
     setSelectedId(null);
     setHistoryName(null);
     setError(null);
@@ -521,6 +540,7 @@ export default function App() {
         setViewKey((k) => k + 1);
         setText(result.text);
         setSegments(result.segments);
+        setSpeakersLimitMs(result.speakers_limit_ms ?? null);
         if (historyEnabled && result.text.trim()) {
           historyAdd({
             file_name: item.name,
@@ -685,6 +705,13 @@ export default function App() {
     onClick={() => setShowModelManager(true)}
     >
     {t("modelsButton")}
+    </button>
+    <button
+    className="btn"
+    disabled={isBusy || isRecording}
+    onClick={() => setShowLicense(true)}
+    >
+    {license ? t("licenseButtonPro") : t("licenseButton")}
     </button>
     <TesterTools lang={lang} />
     <select
@@ -970,6 +997,17 @@ export default function App() {
       </div>
     )}
 
+    {speakers.length > 0 && speakersLimitMs !== null && (
+      <div className="progress__hint">
+      {t("speakersLimited").replace("{min}", String(Math.round(speakersLimitMs / 60000)))}{" "}
+      {!license && (
+        <button className="btn" onClick={() => setShowLicense(true)}>
+        {t("licenseButton")}
+        </button>
+      )}
+      </div>
+    )}
+
     <TranscriptionView
     text={displayText}
     segments={segments}
@@ -1013,6 +1051,14 @@ export default function App() {
       onEnabledChange={updateHistoryEnabled}
       onOpen={openHistoryEntry}
       onClose={() => setShowHistory(false)}
+      />
+    )}
+
+    {showLicense && (
+      <LicensePanel
+      license={license}
+      onChange={setLicense}
+      onClose={() => setShowLicense(false)}
       />
     )}
 

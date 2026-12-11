@@ -227,6 +227,15 @@ Nie rób wydania, tagu ani merge do `main`.
        powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
     Głos i film nagrywają się dobrze, gdy mówi się w przerwach; dwa głosy naraz Whisper sprowadza do jednego.
 
+- Licencje Pro (po v0.4.5, pierwszy krok Open Core), Linux ✅ 2026-12-11:
+  - Klucz `SW1.<base64url(JSON)>.<base64url(Ed25519)>`; JSON: v, id, name, email, edition "pro", issued. Dożywotnia,
+    bez przypięcia do komputera, sprawdzana offline (`src-tauri/src/commands/license.rs`, `PUBLIC_KEY_HEX`).
+  - Narzędzie właściciela `tools/license` (`keygen`, `pubkey`, `issue --name --email`, `verify`); klucz prywatny
+    `~/.silowhisper/license-signing.key` tylko u właściciela (kopia zapasowa!).
+  - Bez licencji rozpoznawanie mówców obejmuje 180 s (`diarize::FREE_LIMIT_SECS`); aplikacja to pokazuje.
+  - Okno „🔑 Licencja” (`LicensePanel.tsx`): status, aktywacja, usunięcie. Licencja w `license.txt` w katalogu danych.
+  - Sędzia Claude (Sonnet): brak błędów (podrobienie, panika, klucz w keygen). Test użytkownika: darmowa, Pro, podróbka odrzucona.
+
 - Krok 9 (auto-aktualizacja), Linux ✅ 2026-12-11:
   - `tauri-plugin-updater` + `tauri-plugin-process`; `createUpdaterArtifacts: true`; endpoint
     `https://github.com/hasz2k/SiloWhisper/releases/latest/download/latest.json`; klucz publiczny w `tauri.conf.json`.

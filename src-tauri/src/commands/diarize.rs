@@ -29,10 +29,12 @@ pub struct SpeakerTurn {
 /// Ile ms od najbliższej wypowiedzi wolno szukać mówcy dla słowa, które nie trafiło w żadną.
 pub const NEAREST_MAX_MS: u64 = 1000;
 
-/// PRO: limit wersji darmowej (sekundy nagrania objęte diaryzacją). `None` = bez limitu.
-/// Tu włączymy podgląd pierwszych 3 minut, gdy powstanie system licencji (Open Core po v0.4.5).
-pub fn free_limit_secs() -> Option<f32> {
-    None
+/// Wersja darmowa: rozpoznawanie mówców obejmuje tyle początkowych sekund nagrania (podgląd funkcji Pro).
+pub const FREE_LIMIT_SECS: u64 = 180;
+
+/// Limit nagrania objętego diaryzacją w ms: `None` z licencją Pro, inaczej `FREE_LIMIT_SECS`.
+pub fn limit_ms(pro: bool) -> Option<u64> {
+    (!pro).then_some(FREE_LIMIT_SECS * 1000)
 }
 
 /// Ścieżki obu modeli (segmentacja, głos) w katalogu modeli; `None`, gdy któregoś brakuje lub jest uszkodzony.
@@ -101,14 +103,15 @@ pub async fn run(
     models_dir: &Path,
     samples: &[f32],
     num_speakers: Option<u32>,
+    limit_ms: Option<u64>,
     cancel: &AtomicBool,
     progress: impl Fn(u8),
 ) -> Result<Vec<SpeakerTurn>> {
     let (seg, emb) = model_paths(models_dir)
         .ok_or_else(|| anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w oknie „Modele”."))?;
-    // PRO: w wersji darmowej tylko początek nagrania (gdy free_limit_secs() zwróci limit).
-    let samples = match free_limit_secs() {
-        Some(secs) => &samples[..samples.len().min((secs * 16_000.0) as usize)],
+    // Wersja darmowa: tylko początek nagrania (16 próbek na ms).
+    let samples = match limit_ms {
+        Some(ms) => &samples[..samples.len().min((ms as usize).saturating_mul(16))],
         None => samples,
     };
 

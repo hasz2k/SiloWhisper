@@ -3,6 +3,7 @@ pub mod capture_mix;
 pub mod diagnostics;
 pub mod diarize;
 pub mod export;
+pub mod license;
 pub mod export_docx;
 pub mod export_pdf;
 pub mod history;
