@@ -87,9 +87,10 @@ export async function transcribeFile(
   path: string,
   language: string = "pl",
   modelId?: string,
-  vocabulary?: string
+  vocabulary?: string,
+  vad: boolean = true
 ): Promise<TranscriptionResult> {
-  return invoke<TranscriptionResult>("transcribe_file", { path, language, modelId, vocabulary });
+  return invoke<TranscriptionResult>("transcribe_file", { path, language, modelId, vocabulary, vad });
 }
 
 export async function cancelTranscription(): Promise<void> {

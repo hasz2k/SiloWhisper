@@ -49,6 +49,7 @@ const SETUP_DONE_STORAGE_KEY = "ai-transkrypt.setup-done";
 const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
+const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
 
 export default function App() {
   const { t, lang, setLang } = useLanguage();
@@ -81,6 +82,14 @@ export default function App() {
     }
   });
   const [showHistory, setShowHistory] = useState(false);
+  /** Wycinanie ciszy przed transkrypcją (Silero VAD), domyślnie włączone. */
+  const [vadEnabled, setVadEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(VAD_ENABLED_STORAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
   /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
   const [historyName, setHistoryName] = useState<string | null>(null);
   /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
@@ -356,6 +365,16 @@ export default function App() {
     }
   }
 
+  function toggleVad() {
+    const value = !vadEnabled;
+    setVadEnabled(value);
+    try {
+      localStorage.setItem(VAD_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
   function updateVocabulary(value: string) {
     setVocabulary(value);
     try {
@@ -396,7 +415,7 @@ export default function App() {
       patchQueueItem(item.id, { status: "running", error: undefined });
 
       try {
-        const result = await transcribeFile(item.path, language, activeModelId, vocabulary);
+        const result = await transcribeFile(item.path, language, activeModelId, vocabulary, vadEnabled);
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
 
@@ -711,6 +730,16 @@ export default function App() {
     disabled={isBusy || isRecording}
     >
     {t("vocabularyButton")}{vocabulary.trim() ? " •" : ""}
+    </button>
+
+    <button
+    className="btn"
+    aria-pressed={vadEnabled}
+    title={t("vadHint")}
+    onClick={toggleVad}
+    disabled={isBusy || isRecording}
+    >
+    {vadEnabled ? t("vadOn") : t("vadOff")}
     </button>
 
     {!isBusy ? (

@@ -33,7 +33,8 @@
     ],
     "resources": [
       "resources/fonts/Inter-Regular.ttf",
-      "resources/llama-libs/*"
+      "resources/llama-libs/*",
+      "resources/vad/*"
     ],
     "macOS": {
       "minimumSystemVersion": "13.0",

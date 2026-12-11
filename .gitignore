@@ -108,3 +108,6 @@ src-tauri/binaries/llama-server-*
 src-tauri/binaries/ai-transkrypt-llama-server-*
 src-tauri/resources/llama-libs/
 src-tauri/resources/vcruntime/
+
+# Model Silero VAD (0,9 MB) jest częścią aplikacji (krok 7 v0.4.5)
+!src-tauri/resources/vad/*.bin

@@ -1,4 +1,5 @@
 use crate::audio::decode::decode_to_16k_mono;
+use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
 use crate::AppState;
 use anyhow::{anyhow, Result};
@@ -154,8 +155,9 @@ pub async fn transcribe_file(
     language: String,
     model_id: Option<String>,
     vocabulary: Option<String>,
+    vad: Option<bool>,
 ) -> Result<TranscriptionResult, String> {
-    transcribe_inner(app, path, language, model_id, vocabulary)
+    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true))
     .await
     .map_err(|e| e.to_string())
 }
@@ -166,6 +168,7 @@ async fn transcribe_inner(
     language: String,
     model_id: Option<String>,
     vocabulary: Option<String>,
+    use_vad: bool,
 ) -> Result<TranscriptionResult> {
     let file_path = PathBuf::from(&path);
     if !file_path.exists() {
@@ -211,6 +214,16 @@ async fn transcribe_inner(
     if cancel_flag.load(Ordering::Relaxed) {
         return Err(anyhow!("Transkrypcja anulowana"));
     }
+
+    // Wycinanie ciszy (Silero VAD): Whisper dostaje tylko mowę, czasy przeliczamy z powrotem.
+    // Błąd VAD nie psuje transkrypcji: wtedy idzie całe nagranie.
+    let vad_model = app.path().resource_dir().ok().map(|d| d.join(vad::MODEL_FILE));
+    let (audio_samples, spans): (Vec<f32>, Vec<Span>) = match vad_model.filter(|p| use_vad && p.exists()) {
+        Some(model) => tokio::task::spawn_blocking(move || apply_vad(&model, audio_samples))
+            .await
+            .map_err(|e| anyhow!("Błąd zadania VAD: {e}"))??,
+        None => (audio_samples, Vec::new()),
+    };
 
     // Transkrypcja
     let app_clone2 = app_clone.clone();
@@ -273,7 +286,7 @@ async fn transcribe_inner(
 
         full_res.map_err(|e| anyhow!("Błąd transkrypcji: {e}"))?;
 
-        let (full_text, segments) = collect_segments(&ctx, &state);
+        let (full_text, segments) = collect_segments(&ctx, &state, &spans);
 
         let _ = app_clone2.emit(
             "transcription-progress",
@@ -292,7 +305,45 @@ async fn transcribe_inner(
 }
 
 /// Zbiera tekst i segmenty (ze słowami) z zakończonego przebiegu whispera.
-fn collect_segments(ctx: &WhisperContext, state: &WhisperState) -> (String, Vec<TranscriptSegment>) {
+/// Najmniejsza część nagrania, której wycięcie się opłaca: poniżej 5% ciszy zostawiamy całość
+/// (sklejanie dodaje przerwy między fragmentami, a nic nie zyskujemy).
+const MIN_VAD_CUT: f64 = 0.05;
+
+/// Wykrywa mowę i wycina ciszę. Zwraca nagranie do transkrypcji i fragmenty do przeliczenia czasów
+/// (pusta lista: nagranie bez zmian). Bez wykrytej mowy zwraca błąd.
+fn apply_vad(model: &std::path::Path, audio: Vec<f32>) -> Result<(Vec<f32>, Vec<Span>)> {
+    let speech = match vad::detect_speech(model, &audio) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("[vad] pominięty: {e}");
+            return Ok((audio, Vec::new()));
+        }
+    };
+    if speech.is_empty() {
+        return Err(anyhow!("Nie wykryto mowy w nagraniu. Wyłącz „Wycinaj ciszę”, jeśli to pomyłka."));
+    }
+    let (compacted, spans) = vad::compact(&audio, &speech, vad::GAP_SAMPLES);
+    let speech_len: usize = spans.iter().map(|s| s.len).sum();
+    let total = audio.len().max(1);
+    eprintln!(
+        "[vad] mowa {:.1} s z {:.1} s ({} fragmentów)",
+        speech_len as f64 / vad::RATE as f64,
+        total as f64 / vad::RATE as f64,
+        spans.len()
+    );
+    if (total - speech_len.min(total)) as f64 / (total as f64) < MIN_VAD_CUT {
+        return Ok((audio, Vec::new()));
+    }
+    Ok((compacted, spans))
+}
+
+fn collect_segments(
+    ctx: &WhisperContext,
+    state: &WhisperState,
+    spans: &[Span],
+) -> (String, Vec<TranscriptSegment>) {
+    // Czasy z Whispera są na osi nagrania bez ciszy: przeliczamy na oryginał.
+    let map = |t_ms: u64| vad::map_ms(t_ms, spans);
     let mut full_text = String::new();
     let mut segments = Vec::new();
     // Tokeny o id >= token_eot to tokeny specjalne (początek, koniec, znaczniki czasu).
@@ -302,8 +353,8 @@ fn collect_segments(ctx: &WhisperContext, state: &WhisperState) -> (String, Vec<
         if let Ok(raw) = seg.to_str() {
             let cleaned = raw.trim().to_string();
             if !cleaned.is_empty() {
-                let start_ms = (seg.start_timestamp().max(0) as u64) * 10;
-                let end_ms = (seg.end_timestamp().max(0) as u64) * 10;
+                let start_ms = map((seg.start_timestamp().max(0) as u64) * 10);
+                let end_ms = map((seg.end_timestamp().max(0) as u64) * 10);
 
                 let mut raw_tokens = Vec::new();
                 for i in 0..seg.n_tokens() {
@@ -315,8 +366,8 @@ fn collect_segments(ctx: &WhisperContext, state: &WhisperState) -> (String, Vec<
                     let data = tok.token_data();
                     raw_tokens.push(RawToken {
                         bytes,
-                        start_ms: (data.t0.max(0) as u64) * 10,
-                        end_ms: (data.t1.max(0) as u64) * 10,
+                        start_ms: map((data.t0.max(0) as u64) * 10),
+                        end_ms: map((data.t1.max(0) as u64) * 10),
                         p: data.p,
                     });
                 }
@@ -440,6 +491,75 @@ mod tests {
         assert!(p.ends_with('.'));
     }
 
+    /// Cały plik z VAD przez prawdziwy model: wypisuje segmenty i słowa z czasami.
+    /// Uruchom: AI_TRANSKRYPT_TEST_MODEL=... AI_TRANSKRYPT_TEST_WAV=... cargo test real_model_file_with_vad -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_model_file_with_vad() {
+        let model = std::env::var("AI_TRANSKRYPT_TEST_MODEL").expect("AI_TRANSKRYPT_TEST_MODEL");
+        let wav = std::env::var("AI_TRANSKRYPT_TEST_WAV").expect("AI_TRANSKRYPT_TEST_WAV");
+        let audio = decode_to_16k_mono(std::path::Path::new(&wav)).unwrap();
+        let vad_model = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
+        let (compacted, spans) = apply_vad(&vad_model, audio).unwrap();
+        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let mut state = ctx.create_state().unwrap();
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        params.set_language(Some("pl"));
+        params.set_token_timestamps(true);
+        state.full(params, &compacted).unwrap();
+        let (_, segments) = collect_segments(&ctx, &state, &spans);
+        for s in &segments {
+            for w in &s.words {
+                eprintln!("    {:>6}-{:<6} {}", w.start_ms, w.end_ms, w.text);
+            }
+        }
+    }
+
+    /// VAD na prawdziwym modelu: 15 s ciszy wstawione w środek nagrania musi zniknąć z transkrypcji,
+    /// a czasy segmentów i słów po ciszy muszą wskazywać miejsce w oryginale (przesunięte o 15 s).
+    /// Uruchom: AI_TRANSKRYPT_TEST_MODEL=... AI_TRANSKRYPT_TEST_WAV=... cargo test real_model_vad -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn real_model_vad_keeps_original_timestamps() {
+        let model = std::env::var("AI_TRANSKRYPT_TEST_MODEL").expect("AI_TRANSKRYPT_TEST_MODEL");
+        let wav = std::env::var("AI_TRANSKRYPT_TEST_WAV").expect("AI_TRANSKRYPT_TEST_WAV");
+        let speech = decode_to_16k_mono(std::path::Path::new(&wav)).unwrap();
+        let half = speech.len().min(16_000 * 40) / 2;
+        let silence_ms = 15_000u64;
+        let mut audio = speech[..half].to_vec();
+        audio.extend(std::iter::repeat(0.0f32).take(16 * silence_ms as usize));
+        audio.extend_from_slice(&speech[half..half * 2]);
+        let cut_ms = (half / 16) as u64;
+
+        let vad_model = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
+        let (compacted, spans) = apply_vad(&vad_model, audio.clone()).unwrap();
+        eprintln!("oryginał {} s, po VAD {} s, fragmenty {:?}", audio.len() / 16_000, compacted.len() / 16_000, spans);
+        assert!(compacted.len() + 16_000 * 10 < audio.len(), "VAD nie wyciął ciszy");
+
+        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let mut state = ctx.create_state().unwrap();
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        params.set_language(Some("pl"));
+        params.set_token_timestamps(true);
+        state.full(params, &compacted).unwrap();
+        let (_, segments) = collect_segments(&ctx, &state, &spans);
+        for s in &segments {
+            eprintln!("[{}-{}] {}", s.start_ms, s.end_ms, s.text);
+        }
+        // Nic nie może zaczynać się w środku wstawionej ciszy (z zapasem 1 s na brzegi).
+        for s in &segments {
+            for w in &s.words {
+                assert!(
+                    !(w.start_ms > cut_ms + 1000 && w.start_ms < cut_ms + silence_ms - 1000),
+                    "słowo {:?} w {} ms leży w ciszy {}-{}",
+                    w.text, w.start_ms, cut_ms, cut_ms + silence_ms
+                );
+            }
+        }
+        let last = segments.last().unwrap();
+        assert!(last.end_ms > cut_ms + silence_ms, "czasy po ciszy nie są przesunięte: koniec {} ms", last.end_ms);
+    }
+
     /// Prawdziwy model i nagranie. Uruchom: AI_TRANSKRYPT_TEST_MODEL=... AI_TRANSKRYPT_TEST_WAV=... cargo test -- --ignored
     #[test]
     #[ignore]
@@ -454,7 +574,7 @@ mod tests {
         params.set_language(Some("pl"));
         params.set_token_timestamps(true);
         state.full(params, audio).unwrap();
-        let (text, segments) = collect_segments(&ctx, &state);
+        let (text, segments) = collect_segments(&ctx, &state, &[]);
         for s in &segments {
             eprintln!("[{}-{}] {}", s.start_ms, s.end_ms, s.text);
             for w in &s.words {

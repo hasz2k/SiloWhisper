@@ -10,3 +10,4 @@ pub mod queue;
 pub mod summarize;
 pub mod system;
 pub mod transcribe;
+pub mod vad;
