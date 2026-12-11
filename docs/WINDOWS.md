@@ -27,6 +27,7 @@ cd C:\dev\SiloWhisper
 git switch feat/v0.4.5
 npm ci
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
 npm run tauri dev
 ```
 

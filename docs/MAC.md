@@ -31,6 +31,7 @@ git switch feat/v0.4.0
 git pull --ff-only
 npm ci
 bash scripts/fetch-llama.sh
+bash scripts/build-diarize.sh
 ```
 Jeśli `pull` zgłosi błąd, zatrzymaj się. Nie używaj `--force`.
 

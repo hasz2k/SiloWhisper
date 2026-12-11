@@ -40,6 +40,7 @@ pub fn run() {
             commands::model::check_model,
             commands::model::list_models,
             commands::model::list_llm_models,
+            commands::model::list_diarization_models,
             commands::model::download_model,
             commands::model::delete_model,
             commands::capture::capture_supported,

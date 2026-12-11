@@ -82,9 +82,43 @@ fn subtitle_cues(segments: &[TranscriptSegment]) -> Vec<Cue> {
     cues
 }
 
-fn build_srt(segments: &[TranscriptSegment]) -> String {
+/// Nazwa mówcy do napisów: podana przez użytkownika albo „#<numer od 1>”, gdy brak lub pusta.
+fn speaker_name(names: &[String], id: u32) -> String {
+    names
+        .get(id as usize)
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("#{}", id + 1))
+}
+
+/// Napisy z etykietą mówcy: pierwszy napis segmentu dostaje „Nazwa: ”, gdy mówca różni się
+/// od mówcy poprzedniego segmentu (także po segmencie bez mówcy). Segmenty bez mówcy: bez etykiety.
+fn labeled_cues(segments: &[TranscriptSegment], names: &[String]) -> Vec<Cue> {
+    let mut out = Vec::new();
+    let mut prev: Option<u32> = None;
+    for seg in segments {
+        // Segment bez tekstu nie daje napisu (ani pustej etykiety „Mówca:”).
+        if seg.text.trim().is_empty() {
+            continue;
+        }
+        let mut cues = subtitle_cues(std::slice::from_ref(seg));
+        if let Some(id) = seg.speaker {
+            if prev != Some(id) {
+                if let Some(first) = cues.first_mut() {
+                    first.text = format!("{}: {}", speaker_name(names, id), first.text);
+                }
+            }
+        }
+        prev = seg.speaker;
+        out.extend(cues);
+    }
+    out
+}
+
+fn build_srt(segments: &[TranscriptSegment], names: &[String]) -> String {
     let mut out = String::new();
-    for (idx, cue) in subtitle_cues(segments).iter().enumerate() {
+    for (idx, cue) in labeled_cues(segments, names).iter().enumerate() {
         out.push_str(&format!(
             "{}\n{} --> {}\n{}\n\n",
             idx + 1,
@@ -96,9 +130,9 @@ fn build_srt(segments: &[TranscriptSegment]) -> String {
     out
 }
 
-fn build_vtt(segments: &[TranscriptSegment]) -> String {
+fn build_vtt(segments: &[TranscriptSegment], names: &[String]) -> String {
     let mut out = String::from("WEBVTT\n\n");
-    for cue in subtitle_cues(segments) {
+    for cue in labeled_cues(segments, names) {
         out.push_str(&format!(
             "{} --> {}\n{}\n\n",
             format_timestamp(cue.start_ms, '.'),
@@ -125,8 +159,9 @@ pub async fn export_srt(
     app: AppHandle,
     segments: Vec<TranscriptSegment>,
     default_name: String,
+    speaker_names: Option<Vec<String>>,
 ) -> Result<String, String> {
-    let content = build_srt(&segments);
+    let content = build_srt(&segments, &speaker_names.unwrap_or_default());
     save_dialog_write(app, &default_name, "SubRip Subtitle", "srt", content)
     .await
     .map_err(|e| e.to_string())
@@ -137,8 +172,9 @@ pub async fn export_vtt(
     app: AppHandle,
     segments: Vec<TranscriptSegment>,
     default_name: String,
+    speaker_names: Option<Vec<String>>,
 ) -> Result<String, String> {
-    let content = build_vtt(&segments);
+    let content = build_vtt(&segments, &speaker_names.unwrap_or_default());
     save_dialog_write(app, &default_name, "WebVTT Subtitle", "vtt", content)
     .await
     .map_err(|e| e.to_string())
@@ -179,7 +215,7 @@ mod tests {
             .map(|&(t, s, e)| TranscriptWord { start_ms: s, end_ms: e, text: t.to_string(), p: 1.0 })
             .collect();
         let text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
-        TranscriptSegment { start_ms, end_ms, text, words }
+        TranscriptSegment { start_ms, end_ms, text, words, speaker: None }
     }
 
     fn long_segment() -> TranscriptSegment {
@@ -230,7 +266,7 @@ mod tests {
 
     #[test]
     fn srt_numbers_cues_and_uses_comma() {
-        let out = build_srt(&[long_segment()]);
+        let out = build_srt(&[long_segment()], &[]);
         assert!(out.starts_with("1\n00:00:00,900 --> "));
         assert!(out.contains("\n2\n"));
     }
@@ -242,5 +278,50 @@ mod tests {
         let s = seg(0, 1400, &w);
         assert_eq!(s.text.chars().count(), 83);
         assert_eq!(subtitle_cues(&[s]).len(), 1);
+    }
+
+    #[test]
+    fn speaker_labels_on_change_only() {
+        let mut a = seg(0, 1000, &[]);
+        a.text = "Dzień dobry.".into();
+        a.speaker = Some(0);
+        let mut b = seg(1000, 2000, &[]);
+        b.text = "Co słychać?".into();
+        b.speaker = Some(0);
+        let mut c = seg(2000, 3000, &[]);
+        c.text = "Dobrze.".into();
+        c.speaker = Some(1);
+        let mut d = seg(3000, 4000, &[]);
+        d.text = "Muzyka".into();
+        let mut e = seg(4000, 5000, &[]);
+        e.text = "A ty?".into();
+        e.speaker = Some(1);
+        let names = vec!["Anna".to_string(), " ".to_string()];
+        let c = labeled_cues(&[a, b, c, d, e], &names);
+        let texts: Vec<&str> = c.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(texts, ["Anna: Dzień dobry.", "Co słychać?", "#2: Dobrze.", "Muzyka", "#2: A ty?"]);
+    }
+
+    #[test]
+    fn speaker_label_only_on_first_cue_of_long_segment() {
+        let mut s = long_segment();
+        s.speaker = Some(0);
+        let c = labeled_cues(&[s], &["Jan".to_string()]);
+        assert!(c.len() > 1);
+        assert!(c[0].text.starts_with("Jan: "));
+        assert!(!c[1].text.starts_with("Jan: "));
+    }
+
+    #[test]
+    fn empty_segment_gives_no_cue_and_keeps_label_for_next() {
+        let mut a = seg(0, 1000, &[]);
+        a.text = " ".into();
+        a.speaker = Some(1);
+        let mut b = seg(1000, 2000, &[]);
+        b.text = "No właśnie.".into();
+        b.speaker = Some(1);
+        let c = labeled_cues(&[a, b], &[]);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].text, "#2: No właśnie.");
     }
 }

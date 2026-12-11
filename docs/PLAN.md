@@ -20,7 +20,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | 5 | Kolejka wielu plików | ✅ | ⬜ | ⬜ | dodanie wielu plików lub folderu, przerwanie kolejki; wyniki w liście i historii, bez automatycznego zapisu plików. Linux: test w aplikacji 2026-12-11 |
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ⬜ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
 | 7 | Wycinanie ciszy (Silero VAD) | ✅ | ⬜ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) |
-| 8 | Rozpoznawanie mówców (diaryzacja) | ⬜ | ⬜ | ⬜ | lokalnie, bez Pythona; kandydat: sherpa-onnx |
+| 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ⬜ | ⬜ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) |
 | 9 | Auto-aktualizacje | ⬜ | ⬜ | ⬜ | Tauri updater z własną, darmową parą kluczy; na koniec |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.

@@ -20,6 +20,8 @@ const MODEL_BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resol
 pub enum ModelKind {
     Whisper,
     Llm,
+    /// Modele ONNX diaryzacji (sherpa-onnx).
+    Onnx,
 }
 
 pub struct ModelSpec {
@@ -29,6 +31,8 @@ pub struct ModelSpec {
     pub base_url: &'static str,
     pub name: &'static str,
     pub filename: &'static str,
+    /// Nazwa pliku na serwerze, gdy inna niż `filename` (np. ogólne `model.onnx`).
+    pub remote_filename: Option<&'static str>,
     /// Dokładny rozmiar pliku w bajtach (metadane LFS z Hugging Face).
     pub size_bytes: u64,
     /// SHA-256 pliku (oid LFS z Hugging Face).
@@ -40,7 +44,7 @@ pub struct ModelSpec {
 
 impl ModelSpec {
     pub fn url(&self) -> String {
-        format!("{}/{}", self.base_url, self.filename)
+        format!("{}/{}", self.base_url, self.remote_filename.unwrap_or(self.filename))
     }
 
     pub fn approx_size_mb(&self) -> u64 {
@@ -59,6 +63,7 @@ pub const AVAILABLE_MODELS: &[ModelSpec] = &[
         base_url: MODEL_BASE_URL,
         name: "Whisper Tiny",
         filename: "ggml-tiny.bin",
+        remote_filename: None,
         size_bytes: 77_691_713,
         sha256: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
         memory_mb: 500,
@@ -69,6 +74,7 @@ pub const AVAILABLE_MODELS: &[ModelSpec] = &[
         base_url: MODEL_BASE_URL,
         name: "Whisper Base",
         filename: "ggml-base.bin",
+        remote_filename: None,
         size_bytes: 147_951_465,
         sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
         memory_mb: 700,
@@ -79,6 +85,7 @@ pub const AVAILABLE_MODELS: &[ModelSpec] = &[
         base_url: MODEL_BASE_URL,
         name: "Whisper Small",
         filename: "ggml-small.bin",
+        remote_filename: None,
         size_bytes: 487_601_967,
         sha256: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
         memory_mb: 1200,
@@ -89,6 +96,7 @@ pub const AVAILABLE_MODELS: &[ModelSpec] = &[
         base_url: MODEL_BASE_URL,
         name: "Whisper Medium",
         filename: "ggml-medium.bin",
+        remote_filename: None,
         size_bytes: 1_533_763_059,
         sha256: "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
         memory_mb: 2400,
@@ -99,6 +107,7 @@ pub const AVAILABLE_MODELS: &[ModelSpec] = &[
         base_url: MODEL_BASE_URL,
         name: "Whisper Large v3 Turbo",
         filename: "ggml-large-v3-turbo.bin",
+        remote_filename: None,
         size_bytes: 1_624_555_275,
         sha256: "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
         memory_mb: 2400,
@@ -112,6 +121,7 @@ pub const AVAILABLE_LLM_MODELS: &[ModelSpec] = &[
         base_url: "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main",
         name: "Qwen 2.5 3B Instruct (Q4_K_M)",
         filename: "qwen2.5-3b-instruct-q4_k_m.gguf",
+        remote_filename: None,
         size_bytes: 2_104_932_768,
         sha256: "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
         memory_mb: 3000,
@@ -122,6 +132,7 @@ pub const AVAILABLE_LLM_MODELS: &[ModelSpec] = &[
         base_url: "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main",
         name: "Qwen 2.5 7B Instruct (Q4_K_M)",
         filename: "Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+        remote_filename: None,
         size_bytes: 4_683_074_240,
         sha256: "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
         memory_mb: 5600,
@@ -132,6 +143,7 @@ pub const AVAILABLE_LLM_MODELS: &[ModelSpec] = &[
         base_url: "https://huggingface.co/speakleash/Bielik-4.5B-v3.0-Instruct-GGUF/resolve/main",
         name: "Bielik 4.5B v3.0 Instruct (Q8_0)",
         filename: "Bielik-4.5B-v3.0-Instruct.Q8_0.gguf",
+        remote_filename: None,
         size_bytes: 5_061_215_424,
         sha256: "77eafc61197b394566939c7963c66861bb284eec6b183c56f5e531116b724aa6",
         memory_mb: 6200,
@@ -142,9 +154,36 @@ pub const AVAILABLE_LLM_MODELS: &[ModelSpec] = &[
         base_url: "https://huggingface.co/speakleash/Bielik-11B-v3.2-Instruct-GGUF/resolve/main",
         name: "Bielik 11B v3.2 Instruct (Q4_K_M)",
         filename: "Bielik-11B-v3.2-Instruct.Q4_K_M.gguf",
+        remote_filename: None,
         size_bytes: 6_724_115_232,
         sha256: "e416b191328c0ef938e5e64ba8deb006f8cd95530041fab8d6266279883e0d2c",
         memory_mb: 9400,
+    },
+];
+
+/// Modele diaryzacji (rozpoznawania mówców), pobierane razem jednym kliknięciem.
+pub const AVAILABLE_DIARIZATION_MODELS: &[ModelSpec] = &[
+    ModelSpec {
+        id: "diar-segmentation",
+        kind: ModelKind::Onnx,
+        base_url: "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main",
+        name: "Pyannote segmentation 3.0 (MIT)",
+        filename: "diarization-pyannote-segmentation-3.0.onnx",
+        remote_filename: Some("model.onnx"),
+        size_bytes: 5_992_913,
+        sha256: "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+        memory_mb: 100,
+    },
+    ModelSpec {
+        id: "diar-embedding",
+        kind: ModelKind::Onnx,
+        base_url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models",
+        name: "3D-Speaker ERes2Net (Apache-2.0)",
+        filename: "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx",
+        remote_filename: None,
+        size_bytes: 39_593_762,
+        sha256: "f1ee61be04000b50392a63442e5dd9feaea7e81dddd494d3647cf1c3d88a1498",
+        memory_mb: 200,
     },
 ];
 
@@ -158,6 +197,7 @@ pub fn find_any_model_spec(model_id: &str) -> Option<&'static ModelSpec> {
     AVAILABLE_MODELS
         .iter()
         .chain(AVAILABLE_LLM_MODELS.iter())
+        .chain(AVAILABLE_DIARIZATION_MODELS.iter())
         .find(|m| m.id == model_id)
 }
 
@@ -199,6 +239,8 @@ fn expected_magic(kind: ModelKind) -> [u8; 4] {
     match kind {
         ModelKind::Whisper => GGML_MAGIC_BYTES,
         ModelKind::Llm => GGUF_MAGIC_BYTES,
+        // ONNX (protobuf ModelProto) zaczyna się od pola 1 `ir_version`: bajt 0x08. Sprawdzamy tylko ten bajt.
+        ModelKind::Onnx => [0x08, 0, 0, 0],
     }
 }
 
@@ -206,7 +248,10 @@ fn has_expected_magic(path: &Path, kind: ModelKind) -> bool {
     let mut magic = [0u8; 4];
     std::fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut magic))
-        .map(|_| magic == expected_magic(kind))
+        .map(|_| match kind {
+            ModelKind::Onnx => magic[0] == expected_magic(kind)[0],
+            _ => magic == expected_magic(kind),
+        })
         .unwrap_or(false)
 }
 
@@ -243,6 +288,11 @@ pub fn models_dir(app: &AppHandle) -> Result<PathBuf> {
 #[tauri::command]
 pub async fn list_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
     list_specs(&app, AVAILABLE_MODELS).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_diarization_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
+    list_specs(&app, AVAILABLE_DIARIZATION_MODELS).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -413,6 +463,7 @@ async fn download_to_part(app: &AppHandle, spec: &ModelSpec, tmp_path: &Path) ->
         let format = match spec.kind {
             ModelKind::Whisper => "GGML",
             ModelKind::Llm => "GGUF",
+            ModelKind::Onnx => "ONNX",
         };
         return Err(anyhow!(
             "Pobrany plik {} nie jest modelem {format}",

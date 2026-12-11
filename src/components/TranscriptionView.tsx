@@ -6,6 +6,8 @@ type Props = {
   segments?: TranscriptSegment[];
   placeholder?: string;
   timestampsLabel?: string;
+  /** Nazwa mówcy po numerze (gdy było rozpoznawanie mówców). */
+  speakerName?: (id: number) => string;
 };
 
 function formatShortTime(ms: number): string {
@@ -24,6 +26,7 @@ export function TranscriptionView({
   segments = [],
   placeholder,
   timestampsLabel = "Timestamps",
+  speakerName,
 }: Props) {
   const [showTimestamps, setShowTimestamps] = useState(false);
 
@@ -42,7 +45,9 @@ export function TranscriptionView({
   ? segments
   .map(
     (s) =>
-    `[${formatShortTime(s.start_ms)} → ${formatShortTime(s.end_ms)}] ${s.text}`
+    `[${formatShortTime(s.start_ms)} → ${formatShortTime(s.end_ms)}] ${
+      speakerName && typeof s.speaker === "number" ? `${speakerName(s.speaker)}: ` : ""
+    }${s.text}`
   )
   .join("\n")
   : text;

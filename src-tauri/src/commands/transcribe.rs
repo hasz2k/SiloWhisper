@@ -1,4 +1,5 @@
 use crate::audio::decode::decode_to_16k_mono;
+use crate::commands::diarize;
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
 use crate::AppState;
@@ -32,6 +33,9 @@ pub struct TranscriptSegment {
     /// Słowa ze znacznikami czasu. Puste, gdy whisper ich nie podał.
     #[serde(default)]
     pub words: Vec<TranscriptWord>,
+    /// Numer mówcy z diaryzacji (0, 1, 2…); brak, gdy diaryzacji nie było.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<u32>,
 }
 
 /// Token tekstowy whispera: surowe bajty, czasy w milisekundach, prawdopodobieństwo.
@@ -156,8 +160,11 @@ pub async fn transcribe_file(
     model_id: Option<String>,
     vocabulary: Option<String>,
     vad: Option<bool>,
+    diarize: Option<bool>,
+    num_speakers: Option<u32>,
 ) -> Result<TranscriptionResult, String> {
-    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true))
+    let speakers = diarize.unwrap_or(false).then_some(num_speakers.filter(|n| *n > 0));
+    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers)
     .await
     .map_err(|e| e.to_string())
 }
@@ -169,6 +176,8 @@ async fn transcribe_inner(
     model_id: Option<String>,
     vocabulary: Option<String>,
     use_vad: bool,
+    // Rozpoznawanie mówców: None = wyłączone, Some(None) = liczba automatycznie, Some(Some(n)) = n mówców.
+    speakers: Option<Option<u32>>,
 ) -> Result<TranscriptionResult> {
     let file_path = PathBuf::from(&path);
     if !file_path.exists() {
@@ -200,6 +209,10 @@ async fn transcribe_inner(
         )
     })?;
 
+    if speakers.is_some() && diarize::model_paths(&models_dir).is_none() {
+        return Err(anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w oknie „Modele”."));
+    }
+
     // Dekodowanie audio (blokujące – przenieś do spawn_blocking)
     let app_clone = app.clone();
     let audio_samples = tokio::task::spawn_blocking(move || decode_to_16k_mono(&file_path))
@@ -214,6 +227,10 @@ async fn transcribe_inner(
     if cancel_flag.load(Ordering::Relaxed) {
         return Err(anyhow!("Transkrypcja anulowana"));
     }
+
+    let diarize_cancel = cancel_flag.clone();
+    // Diaryzacja idzie na całym nagraniu (czasy segmentów są już przeliczone na oryginał).
+    let original = speakers.is_some().then(|| audio_samples.clone());
 
     // Wycinanie ciszy (Silero VAD): Whisper dostaje tylko mowę, czasy przeliczamy z powrotem.
     // Błąd VAD nie psuje transkrypcji: wtedy idzie całe nagranie.
@@ -301,7 +318,20 @@ async fn transcribe_inner(
     .await
     .map_err(|e| anyhow!("Błąd zadania transkrypcji: {e}"))??;
 
-    Ok(result)
+    let (Some(num_speakers), Some(original)) = (speakers, original) else {
+        return Ok(result);
+    };
+    let app_progress = app.clone();
+    let turns = diarize::run(&app, &models_dir, &original, num_speakers, &diarize_cancel, move |percent| {
+        let _ = app_progress.emit("diarization-progress", ProgressPayload { percent });
+    })
+    .await?;
+    let count = turns.iter().map(|t| t.speaker).collect::<std::collections::BTreeSet<_>>().len();
+    eprintln!("[diarize] {} wypowiedzi, {} mówców", turns.len(), count);
+    Ok(TranscriptionResult {
+        text: result.text,
+        segments: diarize::split_by_speaker(result.segments, &turns),
+    })
 }
 
 /// Zbiera tekst i segmenty (ze słowami) z zakończonego przebiegu whispera.
@@ -382,6 +412,7 @@ fn collect_segments(
                     end_ms,
                     text: cleaned,
                     words,
+                    speaker: None,
                 });
             }
         }

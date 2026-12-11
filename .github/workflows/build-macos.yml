@@ -39,6 +39,10 @@ jobs:
       - name: Fetch llama-server sidecar
         run: bash scripts/fetch-llama.sh
 
+      # Sidecar rozpoznawania mówców (externalBin), budowany z sidecars/diarize.
+      - name: Build diarization sidecar
+        run: bash scripts/build-diarize.sh
+
       - name: Build Tauri .dmg (aarch64)
         env:
           MACOSX_DEPLOYMENT_TARGET: "13.0"

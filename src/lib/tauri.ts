@@ -70,6 +70,8 @@ export type TranscriptSegment = {
   text: string;
   /** Słowa ze znacznikami czasu; puste, gdy whisper ich nie podał. */
   words: TranscriptWord[];
+  /** Numer mówcy z rozpoznawania mówców (0, 1, …); brak, gdy go nie było. */
+  speaker?: number | null;
 };
 
 export type TranscriptionResult = {
@@ -88,9 +90,19 @@ export async function transcribeFile(
   language: string = "pl",
   modelId?: string,
   vocabulary?: string,
-  vad: boolean = true
+  vad: boolean = true,
+  diarize: boolean = false,
+  numSpeakers?: number
 ): Promise<TranscriptionResult> {
-  return invoke<TranscriptionResult>("transcribe_file", { path, language, modelId, vocabulary, vad });
+  return invoke<TranscriptionResult>("transcribe_file", {
+    path,
+    language,
+    modelId,
+    vocabulary,
+    vad,
+    diarize,
+    numSpeakers,
+  });
 }
 
 export async function cancelTranscription(): Promise<void> {
@@ -106,16 +118,18 @@ export async function exportTxt(
 
 export async function exportSrt(
   segments: TranscriptSegment[],
-  defaultName: string
+  defaultName: string,
+  speakerNames?: string[]
 ): Promise<string> {
-  return invoke<string>("export_srt", { segments, defaultName });
+  return invoke<string>("export_srt", { segments, defaultName, speakerNames });
 }
 
 export async function exportVtt(
   segments: TranscriptSegment[],
-  defaultName: string
+  defaultName: string,
+  speakerNames?: string[]
 ): Promise<string> {
-  return invoke<string>("export_vtt", { segments, defaultName });
+  return invoke<string>("export_vtt", { segments, defaultName, speakerNames });
 }
 
 export async function exportPdf(
@@ -286,6 +300,11 @@ export type SummaryProgressPayload = {
   step: number;
   total: number;
 };
+
+/** Modele rozpoznawania mówców (segmentacja + głos), pobierane razem. */
+export async function listDiarizationModels(): Promise<WhisperModelInfo[]> {
+  return invoke<WhisperModelInfo[]>("list_diarization_models");
+}
 
 export async function listLlmModels(): Promise<WhisperModelInfo[]> {
   return invoke<WhisperModelInfo[]>("list_llm_models");

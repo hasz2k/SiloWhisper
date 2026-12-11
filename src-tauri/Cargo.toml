@@ -37,6 +37,7 @@ tauri-plugin-clipboard-manager = "2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 hound = "3.5.1"
+tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 whisper-rs = { version = "0.16.0", features = ["vulkan"] }

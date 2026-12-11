@@ -29,7 +29,8 @@
     "active": true,
     "targets": "all",
     "externalBin": [
-      "binaries/ai-transkrypt-llama-server"
+      "binaries/ai-transkrypt-llama-server",
+      "binaries/ai-transkrypt-diarize"
     ],
     "resources": [
       "resources/fonts/Inter-Regular.ttf",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { BetaBanner } from "./components/BetaBanner";
 import { DropZone } from "./components/DropZone";
@@ -23,6 +23,8 @@ import {
   historyGet,
   expandMediaPaths,
   listModels,
+  listDiarizationModels,
+  downloadModel,
   captureSupported,
   captureMixSupported,
   listAudioSources,
@@ -35,6 +37,7 @@ import {
   TranscriptSegment,
   WhisperModelInfo,
 } from "./lib/tauri";
+import { buildSpeakerText, speakerIds } from "./lib/speakers";
 import { listen } from "@tauri-apps/api/event";
 import { useLanguage } from "./LanguageContext";
 
@@ -50,6 +53,7 @@ const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
+const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
 
 export default function App() {
   const { t, lang, setLang } = useLanguage();
@@ -90,6 +94,22 @@ export default function App() {
       return true;
     }
   });
+  /** Rozpoznawanie mówców (diaryzacja), domyślnie wyłączone. Modele pobierane przy pierwszym włączeniu. */
+  const [diarizeEnabled, setDiarizeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DIARIZE_ENABLED_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  /** Podana liczba mówców ("" = automatycznie). */
+  const [numSpeakers, setNumSpeakers] = useState("");
+  /** Postęp pobierania modeli diaryzacji (null = nie trwa). */
+  const [diarizeDownload, setDiarizeDownload] = useState<number | null>(null);
+  /** Etap pracy: transkrypcja albo rozpoznawanie mówców (do etykiety paska postępu). */
+  const [stage, setStage] = useState<"transcribe" | "diarize">("transcribe");
+  /** Nazwy mówców nadane przez użytkownika (klucz: numer mówcy). */
+  const [speakerNames, setSpeakerNames] = useState<Record<number, string>>({});
   /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
   const [historyName, setHistoryName] = useState<string | null>(null);
   /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
@@ -215,10 +235,48 @@ export default function App() {
     }).then((fn) => {
       unlisten = fn;
     });
+    let unlistenDiar: (() => void) | undefined;
+    listen<ProgressPayload>("diarization-progress", (event) => {
+      if (!isBusy) return;
+      setStage("diarize");
+      setProgress(event.payload.percent);
+    }).then((fn) => {
+      unlistenDiar = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+      if (unlistenDiar) unlistenDiar();
+    };
+  }, [isBusy]);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<{ model_id: string; percent: number }>("model-download-progress", (event) => {
+      if (event.payload.model_id.startsWith("diar-")) setDiarizeDownload(event.payload.percent);
+    }).then((fn) => {
+      unlisten = fn;
+    });
     return () => {
       if (unlisten) unlisten();
     };
-  }, [isBusy]);
+  }, []);
+
+  // Nowy wynik (transkrypcja, kolejka, historia): nazwy mówców od nowa.
+  useEffect(() => {
+    setSpeakerNames({});
+  }, [segments]);
+
+  const speakers = useMemo(() => speakerIds(segments), [segments]);
+  function speakerName(id: number): string {
+    return speakerNames[id]?.trim() || t("speakerDefault").replace("{n}", String(id + 1));
+  }
+  /** Tekst do widoku, eksportów TXT/PDF/DOCX i podsumowania AI: z etykietami mówców, gdy są. */
+  const displayText = speakers.length > 0 ? buildSpeakerText(segments, speakerName) : text;
+  /** Nazwy dla napisów SRT/VTT (indeks = numer mówcy). */
+  function speakerNameList(): string[] {
+    const max = speakers.length > 0 ? speakers[speakers.length - 1] : -1;
+    return Array.from({ length: max + 1 }, (_, id) => speakerName(id));
+  }
 
   async function handleStartCapture() {
     setError(null);
@@ -375,6 +433,32 @@ export default function App() {
     }
   }
 
+  async function toggleDiarize() {
+    const value = !diarizeEnabled;
+    if (value) {
+      setError(null);
+      try {
+        // Modele pobieramy przy pierwszym włączeniu (razem ~45 MB).
+        const missing = (await listDiarizationModels()).filter((m) => !m.installed);
+        for (const m of missing) {
+          setDiarizeDownload(0);
+          await downloadModel(m.id);
+        }
+      } catch (e: any) {
+        setError(e?.message ?? String(e));
+        return;
+      } finally {
+        setDiarizeDownload(null);
+      }
+    }
+    setDiarizeEnabled(value);
+    try {
+      localStorage.setItem(DIARIZE_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
   function updateVocabulary(value: string) {
     setVocabulary(value);
     try {
@@ -408,14 +492,24 @@ export default function App() {
     let anyDone = false;
     let lastError: string | null = null;
 
+    const speakersCount = parseInt(numSpeakers, 10);
     for (let n = 0; n < pending.length; n++) {
       const item = pending[n];
       setQueuePos({ n: n + 1, total: pending.length });
       setProgress(0);
+      setStage("transcribe");
       patchQueueItem(item.id, { status: "running", error: undefined });
 
       try {
-        const result = await transcribeFile(item.path, language, activeModelId, vocabulary, vadEnabled);
+        const result = await transcribeFile(
+          item.path,
+          language,
+          activeModelId,
+          vocabulary,
+          vadEnabled,
+          diarizeEnabled,
+          speakersCount > 0 ? speakersCount : undefined
+        );
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
 
@@ -480,7 +574,7 @@ export default function App() {
   async function handleExportTxt() {
     try {
       const baseName = exportBaseName();
-      await exportTxt(text, `${baseName}.txt`);
+      await exportTxt(displayText, `${baseName}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -489,7 +583,7 @@ export default function App() {
   async function handleExportSrt() {
     try {
       const baseName = exportBaseName();
-      await exportSrt(segments, `${baseName}.srt`);
+      await exportSrt(segments, `${baseName}.srt`, speakerNameList());
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -498,7 +592,7 @@ export default function App() {
   async function handleExportVtt() {
     try {
       const baseName = exportBaseName();
-      await exportVtt(segments, `${baseName}.vtt`);
+      await exportVtt(segments, `${baseName}.vtt`, speakerNameList());
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -507,7 +601,7 @@ export default function App() {
   async function handleExportPdf() {
     try {
       const baseName = exportBaseName();
-      await exportPdf(text, `${baseName}.pdf`);
+      await exportPdf(displayText, `${baseName}.pdf`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -516,7 +610,7 @@ export default function App() {
   async function handleExportDocx() {
     try {
       const baseName = exportBaseName();
-      await exportDocx(text, `${baseName}.docx`);
+      await exportDocx(displayText, `${baseName}.docx`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -742,6 +836,32 @@ export default function App() {
     {vadEnabled ? t("vadOn") : t("vadOff")}
     </button>
 
+    <button
+    className="btn"
+    aria-pressed={diarizeEnabled}
+    title={t("diarizeHint")}
+    onClick={toggleDiarize}
+    disabled={isBusy || isRecording || diarizeDownload !== null}
+    >
+    {diarizeEnabled ? t("diarizeOn") : t("diarizeOff")}
+    </button>
+
+    {diarizeEnabled && (
+      <label className="speakers-count" title={t("diarizeCountLabel")}>
+      {t("diarizeCountLabel")}
+      <input
+      type="number"
+      min={1}
+      max={20}
+      className="speakers-count__input"
+      value={numSpeakers}
+      placeholder={t("diarizeCountAuto")}
+      onChange={(e) => setNumSpeakers(e.target.value)}
+      disabled={isBusy || isRecording}
+      />
+      </label>
+    )}
+
     {!isBusy ? (
       <button
       className="btn btn--primary"
@@ -770,6 +890,12 @@ export default function App() {
       <div className="progress__hint">🎧 {t("mixHint")}</div>
     )}
 
+    {diarizeDownload !== null && (
+      <div className="progress__hint">
+      {t("diarizeDownloading").replace("{p}", String(diarizeDownload))}
+      </div>
+    )}
+
     {showVocabulary && (
       <div className="vocabulary">
       <label className="vocabulary__label" htmlFor="vocabulary-input">
@@ -794,10 +920,12 @@ export default function App() {
       progress={progress}
       label={
         queuePos && queuePos.total > 1
-        ? `${t("progressLabel")} · ${t("queueFileOf")
+        ? `${stage === "diarize" ? t("diarizeProgress") : t("progressLabel")} · ${t("queueFileOf")
           .replace("{n}", String(queuePos.n))
           .replace("{total}", String(queuePos.total))}`
-        : t("progressLabel")
+        : stage === "diarize"
+          ? t("diarizeProgress")
+          : t("progressLabel")
       }
       />
     )}
@@ -823,15 +951,33 @@ export default function App() {
 
     {error && <div className="error">⚠ {error}</div>}
 
+    {speakers.length > 0 && (
+      <div className="speakers" title={t("speakerRenameHint")}>
+      <span className="speakers__title">{t("speakersTitle")}:</span>
+      {speakers.map((id) => (
+        <input
+        key={id}
+        className="speakers__name"
+        value={speakerNames[id] ?? ""}
+        placeholder={t("speakerDefault").replace("{n}", String(id + 1))}
+        aria-label={t("speakerDefault").replace("{n}", String(id + 1))}
+        maxLength={40}
+        onChange={(e) => setSpeakerNames((names) => ({ ...names, [id]: e.target.value }))}
+        />
+      ))}
+      </div>
+    )}
+
     <TranscriptionView
-    text={text}
+    text={displayText}
     segments={segments}
+    speakerName={speakers.length > 0 ? speakerName : undefined}
     placeholder={t("transcriptionPlaceholder")}
     timestampsLabel={t("showTimestamps")}
     />
 
     <ExportButtons
-    disabled={!text}
+    disabled={!displayText}
     onExportTxt={handleExportTxt}
     onExportSrt={handleExportSrt}
     onExportVtt={handleExportVtt}
@@ -847,7 +993,7 @@ export default function App() {
     {text && status === "done" && (
       <AiSummaryPanel
       key={viewKey}
-      text={text}
+      text={displayText}
       language={language}
       baseName={exportBaseName()}
       disabled={isBusy || isRecording}

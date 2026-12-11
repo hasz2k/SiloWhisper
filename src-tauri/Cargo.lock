@@ -53,6 +53,7 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-opener",
  "tauri-plugin-shell",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "whisper-rs",

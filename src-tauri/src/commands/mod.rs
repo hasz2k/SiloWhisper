@@ -1,6 +1,7 @@
 pub mod capture;
 pub mod capture_mix;
 pub mod diagnostics;
+pub mod diarize;
 pub mod export;
 pub mod export_docx;
 pub mod export_pdf;

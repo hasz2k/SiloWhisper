@@ -22,10 +22,10 @@ git push
 Zawsze wypychaj zmiany, zanim przełączysz system. Potem dopisz stan w `docs/HANDOFF.md`.
 
 ## Pierwszy raz na danym systemie
-| System | llama-server | Uruchomienie |
-|---|---|---|
-| Linux, macOS | `bash scripts/fetch-llama.sh` | `npm run tauri dev` |
-| Windows | `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1` | `npm run tauri dev` |
+| System | llama-server | Rozpoznawanie mówców | Uruchomienie |
+|---|---|---|---|
+| Linux, macOS | `bash scripts/fetch-llama.sh` | `bash scripts/build-diarize.sh` | `npm run tauri dev` |
+| Windows | `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1` | `powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1` | `npm run tauri dev` |
 
 ## Zasady w kodzie
 - Kod jednego systemu oznaczaj `#[cfg(target_os = "...")]` albo trzymaj w osobnym pliku.

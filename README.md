@@ -205,10 +205,11 @@ git clone https://github.com/hasz2k/SiloWhisper.git
 cd SiloWhisper
 npm install
 ./scripts/fetch-llama.sh   # llama-server sidecar for the AI assistant (Vulkan / Metal)
+./scripts/build-diarize.sh # speaker recognition sidecar (sherpa-onnx)
 npm run tauri dev
 ```
 
-`scripts/fetch-llama.sh` downloads the official llama.cpp release for your platform into `src-tauri/binaries/` and `src-tauri/resources/llama-libs/` (both git-ignored). It is required before `tauri dev` / `tauri build`.
+`scripts/fetch-llama.sh` downloads the official llama.cpp release for your platform into `src-tauri/binaries/` and `src-tauri/resources/llama-libs/` (both git-ignored). It is required before `tauri dev` / `tauri build`. `scripts/build-diarize.sh` builds the speaker recognition helper from `sidecars/diarize` into `src-tauri/binaries/` (also required).
 
 **Windows (PowerShell):**
 
@@ -219,6 +220,7 @@ cd SiloWhisper
 $env:CARGO_TARGET_DIR = "C:\t"   # short path: MSVC fails on paths longer than about 260 characters
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
 npm run tauri dev
 ```
 
@@ -453,10 +455,11 @@ git clone https://github.com/hasz2k/SiloWhisper.git
 cd SiloWhisper
 npm install
 ./scripts/fetch-llama.sh   # sidecar llama-server dla asystenta AI (Vulkan / Metal)
+./scripts/build-diarize.sh # sidecar rozpoznawania mówców (sherpa-onnx)
 npm run tauri dev
 ```
 
-`scripts/fetch-llama.sh` pobiera oficjalne wydanie llama.cpp dla Twojej platformy do `src-tauri/binaries/` i `src-tauri/resources/llama-libs/` (oba katalogi są w `.gitignore`). Trzeba go uruchomić przed `tauri dev` / `tauri build`.
+`scripts/fetch-llama.sh` pobiera oficjalne wydanie llama.cpp dla Twojej platformy do `src-tauri/binaries/` i `src-tauri/resources/llama-libs/` (oba katalogi są w `.gitignore`). Trzeba go uruchomić przed `tauri dev` / `tauri build`. `scripts/build-diarize.sh` buduje program rozpoznawania mówców z `sidecars/diarize` do `src-tauri/binaries/` (też wymagany).
 
 **Windows (PowerShell):**
 
@@ -467,6 +470,7 @@ cd SiloWhisper
 $env:CARGO_TARGET_DIR = "C:\t"   # krótka ścieżka: MSVC nie radzi sobie ze ścieżkami dłuższymi niż ok. 260 znaków
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
+powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
 npm run tauri dev
 ```
 

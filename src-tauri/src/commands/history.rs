@@ -341,7 +341,7 @@ mod db_tests {
             language: "pl".into(),
             model_id: "small".into(),
             text: text.into(),
-            segments: vec![TranscriptSegment { start_ms: 0, end_ms: 4200, text: text.into(), words: vec![] }],
+            segments: vec![TranscriptSegment { start_ms: 0, end_ms: 4200, text: text.into(), words: vec![], speaker: None }],
         }
     }
 

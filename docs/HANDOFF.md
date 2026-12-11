@@ -34,7 +34,7 @@ Instrukcja zostaje tylko dla porządku. Wyniki są niżej, w sekcji „macOS: wy
 
 #### macOS: co było do zrobienia (Claude na Macu prowadzi, użytkownik klika)
 Nie rób wydania, tagu ani merge do `main`.
-1. Kod: `git fetch && git switch feat/v0.4.5 && git pull --ff-only && npm ci && bash scripts/fetch-llama.sh`.
+1. Kod: `git fetch && git switch feat/v0.4.5 && git pull --ff-only && npm ci && bash scripts/fetch-llama.sh && bash scripts/build-diarize.sh`.
 2. Sprawdzenie: `npm run build` oraz `cd src-tauri && cargo test && cd ..`. Oba muszą przejść.
 3. Paczka: `MACOSX_DEPLOYMENT_TARGET=13.0 CMAKE_OSX_DEPLOYMENT_TARGET=13.0 npm run tauri build`.
    Oczekiwany plik: `src-tauri/target/release/bundle/dmg/SiloWhisper_0.4.0_aarch64.dmg` (wersja nie jest jeszcze podbita).
@@ -104,6 +104,7 @@ Folder `CARGO_TARGET_DIR` to `C:\t` (krótka ścieżka, inaczej whisper.cpp się
 Nie rób wydania, tagu ani merge do `main`.
 
 1. Sprawdź: `git status` (gałąź `feat/v0.4.5`), `npm ci`, `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1`,
+   `powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1`,
    `npm run build`, `cd src-tauri; cargo test; cd ..`. Muszą przejść.
 2. **Stara wersja:** zainstaluj `ai-transkrypt_0.4.0_x64-setup.exe` z pendrive'a (SmartScreen: „Więcej informacji” → „Uruchom mimo to”).
    Uruchom. Dane z HDD są już skopiowane do `%APPDATA%\pl.hasz2k.ai-transkrypt` i `%LOCALAPPDATA%\pl.hasz2k.ai-transkrypt`.
@@ -226,6 +227,22 @@ Nie rób wydania, tagu ani merge do `main`.
        powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
     Głos i film nagrywają się dobrze, gdy mówi się w przerwach; dwa głosy naraz Whisper sprowadza do jednego.
 
+- Krok 8 (rozpoznawanie mówców), Linux ✅ 2026-12-11:
+  - Osobny program `sidecars/diarize` (sherpa-onnx 2.0.4, własny Cargo.lock), budowany przez
+    `scripts/build-diarize.sh` / `.ps1` do `src-tauri/binaries/ai-transkrypt-diarize-<triple>` (poza repo, ~32 MB).
+    Powód: gotowe statyczne biblioteki sherpa-onnx w jednym pliku z whisper.cpp kończą się
+    `free(): invalid pointer` (różne kopie `std::regex`). Osobny proces da się też przerwać („Anuluj”).
+  - Modele (pyannote segmentation 3.0, MIT, 6 MB + 3D-Speaker ERes2Net, Apache-2.0, 40 MB) pobierane przy pierwszym
+    włączeniu „👥 Mówcy” (`diar-segmentation`, `diar-embedding` w `model.rs`).
+  - `diarize.rs`: `run` (plik f32 → sidecar → wiersze `P`/`T`/`DONE`), `split_by_speaker` (dzieli segmenty po słowach),
+    `snap_to_sentences` (dociąga zmianę mówcy do granicy zdania). Diaryzacja idzie na nagraniu sprzed VAD.
+  - PRO: `free_limit_secs()` w `diarize.rs` zwraca `None`; tu włączyć limit 3 min razem z licencją.
+  - Frontend: przełącznik, liczba mówców (puste = auto), pola na imiona; etykiety w widoku, TXT/PDF/DOCX
+    (`src/lib/speakers.ts`), SRT/VTT (`labeled_cues` w `export.rs`, etykieta tylko przy zmianie mówcy).
+  - Test użytkownika: rozmowa 3 osób (189 s), 3 mówców wykrytych automatycznie, granice po poprawkach dobre.
+  - **Windows:** sidecar linkowany z `+crt-static` (`sidecars/diarize/.cargo/config.toml`, biblioteki w wariancie MT);
+    sprawdzić, że się buduje i rozpoznaje mówców. **macOS:** sprawdzić build i podpis sidecara w .dmg.
+
 - Krok 7 (wycinanie ciszy, Silero VAD), Linux ✅ 2026-12-11:
   - `vad.rs`: model `resources/vad/ggml-silero-v5.1.2.bin` (MIT, 0,9 MB, w repo mimo `*.bin` w `.gitignore`).
     Własne wycinanie ciszy (`compact`) i przeliczanie czasów (`map_ms`): VAD wbudowany w whisper.cpp przelicza tylko
@@ -242,7 +259,7 @@ Nie rób wydania, tagu ani merge do `main`.
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 ✅ i krok 7 ✅ (2026-12-11). Następny: krok 8 (diaryzacja) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 ✅, krok 7 ✅ i krok 8 ✅ (2026-12-11). Następny: krok 9 (auto-aktualizacja) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 

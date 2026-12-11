@@ -1,0 +1,8 @@
+# Gotowe biblioteki sherpa-onnx dla Windows są w wariancie MT (statyczny runtime C++),
+# więc ten program też linkujemy ze statycznym CRT. Cargo czyta ten plik z katalogu roboczego:
+# budować przez scripts/build-diarize.sh (wchodzi do sidecars/diarize).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
