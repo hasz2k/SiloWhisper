@@ -199,7 +199,7 @@ Nie rób wydania, tagu ani merge do `main`.
     klik w gotowy plik pokazuje właściwą transkrypcję; nagranie z mikrofonu Bluetooth działa.
   - Na macOS i Windows: kolejka 2–3 plików, folder, anulowanie i wznowienie; potem ✅ w `docs/PLAN.md`.
 
-- Krok 6 (mikrofon + dźwięk systemowy naraz), Linux 🔨, 2026-12-11:
+- Krok 6 (mikrofon + dźwięk systemowy naraz), Linux ✅ 2026-12-11:
   - Źródło „🎙+🔊 Mikrofon + dźwięk systemowy”: osobno wybierane wyjście i mikrofon. Dwa procesy `pw-record`,
     po zatrzymaniu `capture_mix.rs` wyrównuje głośność każdej ścieżki (RMS 3000, wzmocnienie ≤ 8) i miksuje,
     wyrównując do końca (mikrofon Bluetooth startuje później). W logu `[mix]` długość i głośność obu ścieżek.
@@ -213,11 +213,23 @@ Nie rób wydania, tagu ani merge do `main`.
     Dźwięk w słuchawkach rwie się w trybie z mikrofonem (stara karta Intel 7260 + dwa urządzenia BT), nagranie OK.
   - macOS i Windows: na razie komunikat „niedostępne” (`MIX_SUPPORTED = false`); do zrobienia w `capture_macos.rs`
     (ScreenCaptureKit + mikrofon) i `capture_windows.rs` (WASAPI loopback + mikrofon), mikser `capture_mix.rs` jest wspólny.
+  - **Uwaga dla macOS i Windows: słuchawki Bluetooth z mikrofonem.** Na Linuxie trzeba było ręcznie wymusić profil
+    z mikrofonem 16 kHz (mSBC), czekać na odtworzenie wyjścia słuchawek przy zmianie profilu i przenosić strumienie
+    w odpowiedniej kolejności (inaczej przeglądarka pauzowała film). Na macOS i Windows system sam przełącza słuchawki
+    na tryb „zestaw słuchawkowy” (HFP) po otwarciu mikrofonu, ale nie wiemy jeszcze, jak zachowa się przy tym
+    przechwytywanie dźwięku systemowego. Sprawdzić na każdym systemie:
+    1. czy film grający w słuchawkach nie pauzuje i nie przerywa się po starcie nagrywania mieszanego,
+    2. czy ścieżka dźwięku systemowego nie jest cicha po przełączeniu słuchawek na HFP (w logu `[mix] … rms`),
+    3. jaką jakość ma mikrofon (macOS zwykle 16 kHz przy AirPods/nowszych słuchawkach, 8 kHz przy starszych),
+    4. czy po zatrzymaniu słuchawki wracają do jakości muzycznej (A2DP),
+    5. głośność mikrofonu w miksie: mikrofon BT był ~4× cichszy od filmu, wyrównanie głośności w `capture_mix.rs`
+       powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
+    Głos i film nagrywają się dobrze, gdy mówi się w przerwach; dwa głosy naraz Whisper sprowadza do jednego.
 
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 🔨: działa w teście użytkownika, czeka na potwierdzenie |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 ✅ (2026-12-11). Następny: krok 7 (Silero VAD) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
