@@ -226,10 +226,23 @@ Nie rób wydania, tagu ani merge do `main`.
        powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
     Głos i film nagrywają się dobrze, gdy mówi się w przerwach; dwa głosy naraz Whisper sprowadza do jednego.
 
+- Krok 7 (wycinanie ciszy, Silero VAD), Linux ✅ 2026-12-11:
+  - `vad.rs`: model `resources/vad/ggml-silero-v5.1.2.bin` (MIT, 0,9 MB, w repo mimo `*.bin` w `.gitignore`).
+    Własne wycinanie ciszy (`compact`) i przeliczanie czasów (`map_ms`): VAD wbudowany w whisper.cpp przelicza tylko
+    segmenty, a słowa zostawiłby na osi „bez ciszy”. Próg 0,35, margines 300 ms (domyślne 0,5 gubiło krótkie słowa).
+    Poniżej 5% ciszy nagranie idzie bez zmian. Brak mowy: komunikat „Nie wykryto mowy…”. Log `[vad] mowa X s z Y s`.
+  - Przełącznik „✂ Wycinaj ciszę” obok „Słownik”, domyślnie włączony (`ai-transkrypt.vad-enabled`).
+  - Testy ręczne: `cargo test real_model_vad -- --ignored`, `vad_segments_for_file`, `real_model_file_with_vad`.
+  - Test użytkownika: nagranie z pauzami, te same słowa z VAD i bez, czasy SRT dokładniejsze z VAD.
+  - Na macOS i Windows: model jest w paczce (`resources/vad/*` w `tauri.conf.json`); sprawdzić, że w logu jest
+    `[vad] mowa …` (a nie `[vad] pominięty`) i że SRT nagrania z pauzami ma właściwe czasy.
+  - Na później (pomysł z testu): dzielić napisy SRT/VTT na dłuższych pauzach między słowami (teraz napis = segment
+    Whispera i potrafi trwać ~26 s mimo przerw).
+
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 ✅ (2026-12-11). Następny: krok 7 (Silero VAD) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 ✅ i krok 7 ✅ (2026-12-11). Następny: krok 8 (diaryzacja) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 

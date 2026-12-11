@@ -19,7 +19,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | 4 | Historia transkrypcji z wyszukiwaniem | ✅ | ⬜ | ⬜ | lokalny SQLite (`history.sqlite3`) z FTS5, wyszukiwanie bez polskich znaków; domyślnie włączona. Linux: test w aplikacji 2026-12-11 |
 | 5 | Kolejka wielu plików | ✅ | ⬜ | ⬜ | dodanie wielu plików lub folderu, przerwanie kolejki; wyniki w liście i historii, bez automatycznego zapisu plików. Linux: test w aplikacji 2026-12-11 |
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ⬜ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
-| 7 | Wycinanie ciszy (Silero VAD) | ⬜ | ⬜ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy |
+| 7 | Wycinanie ciszy (Silero VAD) | ✅ | ⬜ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) |
 | 8 | Rozpoznawanie mówców (diaryzacja) | ⬜ | ⬜ | ⬜ | lokalnie, bez Pythona; kandydat: sherpa-onnx |
 | 9 | Auto-aktualizacje | ⬜ | ⬜ | ⬜ | Tauri updater z własną, darmową parą kluczy; na koniec |
 
