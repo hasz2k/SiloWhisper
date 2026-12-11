@@ -24,6 +24,7 @@ import {
   expandMediaPaths,
   listModels,
   captureSupported,
+  captureMixSupported,
   listAudioSources,
   startSystemCapture,
   stopSystemCapture,
@@ -89,6 +90,11 @@ export default function App() {
 
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string>("default-system");
+  /** Nagrywanie mieszane (opcja „mix”): osobno wybrany dźwięk systemowy i mikrofon. */
+  const [mixSupported, setMixSupported] = useState(false);
+  const [mixSystemId, setMixSystemId] = useState<string>("default-system");
+  const [mixMicId, setMixMicId] = useState<string>("default-mic");
+  const [isStartingCapture, setIsStartingCapture] = useState(false);
 
   const [models, setModels] = useState<WhisperModelInfo[]>([]);
   const [activeModelId, setActiveModelId] = useState<string>(() => {
@@ -185,6 +191,9 @@ export default function App() {
     captureSupported()
     .then(setCanRecord)
     .catch(() => {});
+    captureMixSupported()
+    .then(setMixSupported)
+    .catch(() => {});
     listAudioSources()
     .then(setAudioSources)
     .catch(() => {});
@@ -203,18 +212,32 @@ export default function App() {
   }, [isBusy]);
 
   async function handleStartCapture() {
+    setError(null);
+    setIsStartingCapture(true);
     try {
-      setError(null);
-      await startSystemCapture(selectedSourceId);
+      if (selectedSourceId === "mix") {
+        await startSystemCapture(mixSystemId, mixMicId);
+      } else {
+        await startSystemCapture(selectedSourceId);
+      }
       setIsRecording(true);
     } catch (e: any) {
       setError(e?.message ?? String(e));
+    } finally {
+      setIsStartingCapture(false);
     }
+  }
+
+  /** Niepowtarzalna nazwa nagrania z lokalną datą i godziną, np. nagranie-2026-12-11_14-05-09. */
+  function recordingStem(): string {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${t("recordingPrefix")}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
   }
 
   async function handleStopCapture() {
     try {
-      const wavPath = await stopSystemCapture();
+      const wavPath = await stopSystemCapture(recordingStem());
       setIsRecording(false);
 
       if (wavPath) {
@@ -586,6 +609,7 @@ export default function App() {
       onChange={(e) => setSelectedSourceId(e.target.value)}
       disabled={isBusy || isRecording}
       >
+      {mixSupported && <option value="mix">{t("sourceMix")}</option>}
       {audioSources.map((src) => {
         const label =
         src.id === "default-system"
@@ -602,13 +626,48 @@ export default function App() {
       </select>
     )}
 
+    {selectedSourceId === "mix" && (
+      <>
+      <select
+      className="btn"
+      aria-label={t("mixSystemLabel")}
+      title={t("mixSystemLabel")}
+      value={mixSystemId}
+      onChange={(e) => setMixSystemId(e.target.value)}
+      disabled={isBusy || isRecording || isStartingCapture}
+      >
+      {audioSources.filter((src) => src.kind === "system").map((src) => (
+        <option key={src.id} value={src.id}>
+        🔊 {src.id === "default-system" ? t("sourceDefaultSystem") : src.name}
+        </option>
+      ))}
+      </select>
+      <select
+      className="btn"
+      aria-label={t("mixMicLabel")}
+      title={t("mixMicLabel")}
+      value={mixMicId}
+      onChange={(e) => setMixMicId(e.target.value)}
+      disabled={isBusy || isRecording || isStartingCapture}
+      >
+      {audioSources.filter((src) => src.kind === "mic").map((src) => (
+        <option key={src.id} value={src.id}>
+        🎤 {src.id === "default-mic" ? t("sourceDefaultMic") : src.name}
+        </option>
+      ))}
+      </select>
+      </>
+    )}
+
     {canRecord && (!isRecording ? (
       <button
       className="btn"
-      disabled={isBusy}
+      disabled={isBusy || isStartingCapture}
       onClick={handleStartCapture}
       >
-      {lang === "pl" ? "🎙 Nagraj dźwięk" : "🎙 Record audio"}
+      {isStartingCapture
+        ? t("recordStarting")
+        : lang === "pl" ? "🎙 Nagraj dźwięk" : "🎙 Record audio"}
       </button>
     ) : (
       <button
@@ -677,6 +736,10 @@ export default function App() {
       </button>
     )}
     </div>
+
+    {selectedSourceId === "mix" && !isBusy && (
+      <div className="progress__hint">🎧 {t("mixHint")}</div>
+    )}
 
     {showVocabulary && (
       <div className="vocabulary">

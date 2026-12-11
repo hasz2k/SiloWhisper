@@ -20,6 +20,17 @@ pub fn start_system_capture(
     Err(MESSAGE.to_string())
 }
 
+pub const MIX_SUPPORTED: bool = false;
+
+/// Nagrywanie mikrofonu i dźwięku systemowego naraz: jeszcze nie na tym systemie (krok 6, najpierw Linux).
+pub fn start_mixed_capture(
+    _system_id: Option<String>,
+    _mic_id: String,
+    _state: &CaptureState,
+) -> Result<(), String> {
+    Err("Nagrywanie mikrofonu i dźwięku systemowego naraz nie jest jeszcze dostępne w tym systemie".to_string())
+}
+
 pub fn stop_system_capture(_state: State<CaptureState>) -> Result<String, String> {
     Err(MESSAGE.to_string())
 }

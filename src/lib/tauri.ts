@@ -207,12 +207,18 @@ export async function listAudioSources(): Promise<AudioSource[]> {
   return invoke<AudioSource[]>("list_audio_sources");
 }
 
-export async function startSystemCapture(sourceId?: string): Promise<void> {
-  return invoke("start_system_capture", { sourceId });
+/** Z `micId`: nagrywanie mieszane, `sourceId` to wtedy dźwięk systemowy. */
+export async function startSystemCapture(sourceId?: string, micId?: string): Promise<void> {
+  return invoke("start_system_capture", { sourceId, micId });
 }
 
-export async function stopSystemCapture(): Promise<string> {
-  return invoke<string>("stop_system_capture");
+/** `fileStem`: nazwa pliku nagrania bez rozszerzenia (niepowtarzalna, np. z datą). */
+export async function stopSystemCapture(fileStem?: string): Promise<string> {
+  return invoke<string>("stop_system_capture", { fileStem });
+}
+
+export async function captureMixSupported(): Promise<boolean> {
+  return invoke<boolean>("capture_mix_supported");
 }
 
 export async function getDiagnosticLogs(): Promise<string> {

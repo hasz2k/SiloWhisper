@@ -1,4 +1,5 @@
 pub mod capture;
+pub mod capture_mix;
 pub mod diagnostics;
 pub mod export;
 pub mod export_docx;

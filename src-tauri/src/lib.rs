@@ -46,6 +46,7 @@ pub fn run() {
             commands::capture::list_audio_sources,
             commands::capture::start_system_capture,
             commands::capture::stop_system_capture,
+            commands::capture::capture_mix_supported,
             commands::diagnostics::get_diagnostic_logs,
             commands::summarize::check_llm_backend,
             commands::summarize::summarize_transcript,

@@ -36,6 +36,7 @@ tauri-plugin-shell = "2.6.0"
 tauri-plugin-clipboard-manager = "2"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+hound = "3.5.1"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 whisper-rs = { version = "0.16.0", features = ["vulkan"] }
@@ -44,12 +45,10 @@ whisper-rs = { version = "0.16.0", features = ["vulkan"] }
 windows = { version = "0.62.2", features = ["Win32_Graphics_Dxgi", "Win32_System_Registry", "Win32_System_SystemInformation"] }
 whisper-rs = { version = "0.16.0", features = ["vulkan"] }
 cpal = "0.18.2"
-hound = "3.5.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 whisper-rs = { version = "0.16.0", features = ["metal"] }
 screencapturekit = "12.0.0"
-hound = "3.5.1"
 cpal = "0.18.2"
 
 [profile.release]

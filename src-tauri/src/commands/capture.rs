@@ -37,15 +37,37 @@ pub fn list_audio_sources() -> Result<Vec<AudioSource>, String> {
     platform::list_audio_sources()
 }
 
+/// Czy ten system umie nagrywać mikrofon i dźwięk systemowy naraz (krok 6 z v0.4.5).
 #[tauri::command]
-pub fn start_system_capture(
-    source_id: Option<String>,
-    state: State<CaptureState>,
-) -> Result<(), String> {
-    platform::start_system_capture(source_id, state)
+pub fn capture_mix_supported() -> bool {
+    platform::MIX_SUPPORTED
 }
 
+/// `mic_id` podane: nagrywanie mieszane (`source_id` to wtedy dźwięk systemowy).
+/// Asynchroniczna: przełączanie słuchawek Bluetooth trwa do kilku sekund i nie może zamrozić okna.
 #[tauri::command]
-pub fn stop_system_capture(state: State<CaptureState>) -> Result<String, String> {
-    platform::stop_system_capture(state)
+pub async fn start_system_capture(
+    source_id: Option<String>,
+    mic_id: Option<String>,
+    state: State<'_, CaptureState>,
+) -> Result<(), String> {
+    match mic_id {
+        Some(mic) => platform::start_mixed_capture(source_id, mic, &state),
+        None => platform::start_system_capture(source_id, state),
+    }
+}
+
+/// `file_stem` podane: nagranie dostaje niepowtarzalną nazwę `<file_stem>.wav`,
+/// żeby kolejne nagranie nie nadpisało poprzedniego (kolejka, historia).
+#[tauri::command]
+pub fn stop_system_capture(
+    file_stem: Option<String>,
+    state: State<CaptureState>,
+) -> Result<String, String> {
+    let path = platform::stop_system_capture(state)?;
+    match file_stem {
+        Some(stem) => super::capture_mix::rename_recording(std::path::Path::new(&path), &stem)
+            .map(|p| p.to_string_lossy().into_owned()),
+        None => Ok(path),
+    }
 }

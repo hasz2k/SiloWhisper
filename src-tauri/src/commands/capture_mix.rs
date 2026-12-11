@@ -1,0 +1,244 @@
+//! Wspólne dla wszystkich systemów: miksowanie nagrania mikrofonu z dźwiękiem systemowym
+//! i nadawanie nagraniom niepowtarzalnych nazw.
+
+use std::path::{Path, PathBuf};
+
+/// Częstotliwość nagrań (Whisper i tak pracuje na 16 kHz mono).
+pub const RATE: u32 = 16_000;
+
+/// Miesza dwa nagrania 16 kHz mono wyrównane do końca: oba kończą się w chwili zatrzymania,
+/// a mikrofon Bluetooth startuje później (przełączanie profilu). Krótsze nagranie dostaje ciszę na początku.
+/// Próbki są sumowane i obcinane do zakresu i16.
+pub fn mix_end_aligned(a: &[i16], b: &[i16]) -> Vec<i16> {
+    let n = a.len().max(b.len());
+    let (oa, ob) = (n - a.len(), n - b.len());
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let x = if i >= oa { a[i - oa] as i32 } else { 0 };
+        let y = if i >= ob { b[i - ob] as i32 } else { 0 };
+        out.push((x + y).clamp(i16::MIN as i32, i16::MAX as i32) as i16);
+    }
+    out
+}
+
+/// Docelowa głośność (RMS) każdej ścieżki przed zmiksowaniem i największe wzmocnienie.
+/// Cichy mikrofon Bluetooth nie ginie wtedy pod głośnym filmem.
+pub const TARGET_RMS: f64 = 3000.0;
+pub const MAX_GAIN: f64 = 8.0;
+
+/// Wyrównuje głośność ścieżki do `target_rms`: liczy RMS z próbek różnych od zera
+/// (cisza i dopełnienie zerami się nie liczą), wzmocnienie = target_rms / rms, najwyżej `max_gain`,
+/// może też ściszać. Wynik obcięty do zakresu i16. Pusta albo cała zerowa ścieżka wraca bez zmian.
+pub fn normalize_gain(samples: &[i16], target_rms: f64, max_gain: f64) -> Vec<i16> {
+    if samples.is_empty() {
+        return Vec::new();
+    }
+    let nz_count = samples.iter().filter(|&&x| x != 0).count();
+    if nz_count == 0 {
+        return samples.to_vec();
+    }
+    let rms: f64 = (
+        samples
+            .iter()
+            .filter(|&&x| x != 0)
+            .map(|&x| x as f64)
+            .map(|x| x * x)
+            .sum::<f64>()
+            / nz_count as f64
+    ).sqrt();
+    let gain = (target_rms / rms).min(max_gain);
+    samples
+        .iter()
+        .map(|&x| {
+            if x == 0 {
+                0
+            } else {
+                ((x as f64) * gain).round() as i16
+            }
+        })
+        .collect()
+}
+
+/// Nazwa pliku nagrania bez rozszerzenia, bezpieczna dla systemu plików: zostają litery, cyfry, '-' i '_',
+/// inne znaki zamieniane na '_', najwyżej 64 znaki. Pusty wynik daje "nagranie".
+pub fn sanitize_stem(stem: &str) -> String {
+    let mut out = String::with_capacity(64);
+    for c in stem.chars() {
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+            out.push(c);
+        } else {
+            out.push('_');
+        }
+    }
+    out.truncate(64);
+    if out.is_empty() {
+        return "nagranie".to_string();
+    }
+    out
+}
+
+fn read_samples(path: &Path) -> Result<Vec<i16>, String> {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let mut reader = hound::WavReader::open(path).map_err(|e| format!("{}: {}", path.display(), e))?;
+    let spec = reader.spec();
+    if spec.channels != 1 || spec.sample_rate != RATE || spec.bits_per_sample != 16 {
+        return Err(format!(
+            "{}: oczekiwano 16 kHz mono 16 bit, jest {} Hz, {} kan., {} bit",
+            path.display(),
+            spec.sample_rate,
+            spec.channels,
+            spec.bits_per_sample
+        ));
+    }
+    // Nagranie przerwane w trakcie zapisu może mieć uciętą ostatnią próbkę: bierzemy tyle, ile się da.
+    Ok(reader.samples::<i16>().map_while(Result::ok).collect())
+}
+
+/// Miesza dwa pliki WAV (16 kHz mono) do `out`. Brakujący plik traktuje jak ciszę;
+/// błąd tylko wtedy, gdy oba są puste.
+pub fn mix_wav_files(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
+    let sa = read_samples(a)?;
+    let sb = read_samples(b)?;
+    if sa.is_empty() && sb.is_empty() {
+        return Err("Nagranie jest puste: ani mikrofon, ani dźwięk systemowy nic nie nagrały".to_string());
+    }
+    // Diagnostyka w logu: która ścieżka coś nagrała i jak głośno.
+    let stats = |name: &str, x: &[i16]| {
+        let nz = x.iter().filter(|&&v| v != 0).count().max(1);
+        let rms = (x.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / nz as f64).sqrt();
+        eprintln!(
+            "[mix] {name}: {:.1} s, rms {:.0}, peak {}",
+            x.len() as f64 / RATE as f64,
+            rms,
+            x.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0)
+        );
+    };
+    stats(&a.display().to_string(), &sa);
+    stats(&b.display().to_string(), &sb);
+    let mixed = mix_end_aligned(
+        &normalize_gain(&sa, TARGET_RMS, MAX_GAIN),
+        &normalize_gain(&sb, TARGET_RMS, MAX_GAIN),
+    );
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(out, spec).map_err(|e| format!("{}: {}", out.display(), e))?;
+    for s in mixed {
+        w.write_sample(s).map_err(|e| e.to_string())?;
+    }
+    w.finalize().map_err(|e| e.to_string())
+}
+
+/// Przenosi gotowe nagranie pod niepowtarzalną nazwę `<stem>.wav` w tym samym katalogu
+/// (dopisuje -2, -3…, gdy plik już jest). Zwraca nową ścieżkę.
+pub fn rename_recording(path: &Path, stem: &str) -> Result<PathBuf, String> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let base = sanitize_stem(stem);
+    let mut target = dir.join(format!("{base}.wav"));
+    let mut n = 2;
+    while target.exists() {
+        target = dir.join(format!("{base}-{n}.wav"));
+        n += 1;
+    }
+    std::fs::rename(path, &target)
+        .or_else(|_| std::fs::copy(path, &target).map(|_| ()).and_then(|_| std::fs::remove_file(path)))
+        .map_err(|e| format!("Nie można zapisać nagrania jako {}: {}", target.display(), e))?;
+    Ok(target)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mix_pads_shorter_at_start() {
+        assert_eq!(mix_end_aligned(&[1, 2, 3, 4], &[10, 20]), vec![1, 2, 13, 24]);
+        assert_eq!(mix_end_aligned(&[10, 20], &[1, 2, 3, 4]), vec![1, 2, 13, 24]);
+    }
+
+    #[test]
+    fn mix_clamps() {
+        assert_eq!(mix_end_aligned(&[30000, -30000], &[10000, -10000]), vec![i16::MAX, i16::MIN]);
+    }
+
+    #[test]
+    fn mix_empty() {
+        assert_eq!(mix_end_aligned(&[], &[]), Vec::<i16>::new());
+        assert_eq!(mix_end_aligned(&[5], &[]), vec![5]);
+    }
+
+    fn rms(s: &[i16]) -> f64 {
+        let nz: Vec<f64> = s.iter().filter(|&&x| x != 0).map(|&x| x as f64).collect();
+        (nz.iter().map(|x| x * x).sum::<f64>() / nz.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn gain_quiet_track_is_boosted_to_target() {
+        let quiet: Vec<i16> = (0..1000).map(|i| if i % 2 == 0 { 500 } else { -500 }).collect();
+        let out = normalize_gain(&quiet, 3000.0, 8.0);
+        assert_eq!(out.len(), quiet.len());
+        assert!((rms(&out) - 3000.0).abs() < 5.0, "rms {}", rms(&out));
+    }
+
+    #[test]
+    fn gain_is_capped_and_loud_track_is_lowered() {
+        let tiny = vec![100i16, -100, 100, -100];
+        assert_eq!(normalize_gain(&tiny, 3000.0, 8.0), vec![800, -800, 800, -800]);
+        let loud = vec![12000i16, -12000];
+        assert_eq!(normalize_gain(&loud, 3000.0, 8.0), vec![3000, -3000]);
+    }
+
+    #[test]
+    fn gain_ignores_zero_padding_and_clamps() {
+        // Zera (dopełnienie) nie zaniżają RMS: liczy się tylko 1000 i -1000.
+        assert_eq!(normalize_gain(&[0, 0, 1000, -1000], 3000.0, 8.0), vec![0, 0, 3000, -3000]);
+        assert_eq!(normalize_gain(&[], 3000.0, 8.0), Vec::<i16>::new());
+        assert_eq!(normalize_gain(&[0, 0], 3000.0, 8.0), vec![0, 0]);
+        // Pojedynczy szczyt w cichej ścieżce: wzmocnienie 8 nie może przekroczyć i16.
+        // RMS ≈ 316, wzmocnienie obcięte do 8, szczyt 6000 * 8 = 48000 -> i16::MAX.
+        let mut peaky = vec![100i16; 399];
+        peaky.push(6000);
+        let out = normalize_gain(&peaky, 3000.0, 8.0);
+        assert_eq!(out[0], 800);
+        assert_eq!(out[399], i16::MAX);
+    }
+
+    #[test]
+    fn stem_is_sanitized() {
+        assert_eq!(sanitize_stem("nagranie-2026-12-11_12-30-05"), "nagranie-2026-12-11_12-30-05");
+        assert_eq!(sanitize_stem("../a b/c"), "___a_b_c");
+        assert_eq!(sanitize_stem(""), "nagranie");
+        assert_eq!(sanitize_stem(&"x".repeat(100)).len(), 64);
+        assert_eq!(sanitize_stem("łódź"), "__d_");
+    }
+
+    #[test]
+    fn wav_files_mix_and_rename() {
+        let dir = std::env::temp_dir().join(format!("silowhisper-mix-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let spec = hound::WavSpec { channels: 1, sample_rate: RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(dir.join("a.wav"), spec).unwrap();
+        for s in [1i16, 2, 3] {
+            w.write_sample(s).unwrap();
+        }
+        w.finalize().unwrap();
+        let out = dir.join("out.wav");
+        mix_wav_files(&dir.join("a.wav"), &dir.join("missing.wav"), &out).unwrap();
+        let got: Vec<i16> = hound::WavReader::open(&out).unwrap().samples::<i16>().map(|s| s.unwrap()).collect();
+        // Cicha ścieżka (RMS ≈ 2) dostaje największe wzmocnienie 8; brakująca jest ciszą.
+        assert_eq!(got, vec![8, 16, 24]);
+        assert!(mix_wav_files(&dir.join("x.wav"), &dir.join("y.wav"), &out).is_err());
+
+        let first = rename_recording(&out, "rec").unwrap();
+        assert_eq!(first, dir.join("rec.wav"));
+        std::fs::copy(&first, &out).unwrap();
+        assert_eq!(rename_recording(&out, "rec").unwrap(), dir.join("rec-2.wav"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

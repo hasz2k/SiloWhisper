@@ -199,10 +199,25 @@ Nie rób wydania, tagu ani merge do `main`.
     klik w gotowy plik pokazuje właściwą transkrypcję; nagranie z mikrofonu Bluetooth działa.
   - Na macOS i Windows: kolejka 2–3 plików, folder, anulowanie i wznowienie; potem ✅ w `docs/PLAN.md`.
 
+- Krok 6 (mikrofon + dźwięk systemowy naraz), Linux 🔨, 2026-12-11:
+  - Źródło „🎙+🔊 Mikrofon + dźwięk systemowy”: osobno wybierane wyjście i mikrofon. Dwa procesy `pw-record`,
+    po zatrzymaniu `capture_mix.rs` wyrównuje głośność każdej ścieżki (RMS 3000, wzmocnienie ≤ 8) i miksuje,
+    wyrównując do końca (mikrofon Bluetooth startuje później). W logu `[mix]` długość i głośność obu ścieżek.
+  - Słuchawki Bluetooth: przed nagraniem karta przełączana na mSBC (`headset-head-unit`, 16 kHz; sam WirePlumber
+    wybierał CVSD 8 kHz), po nagraniu profil wraca. Wybrane wyjście staje się na czas nagrywania domyślnym,
+    strumienie (np. film) są na nie przenoszone i potem wracają na swoje wyjścia. Kolejność ma znaczenie:
+    najpierw profil, potem przeniesienie (inaczej przeglądarka pauzuje film); przy stopie odwrotnie.
+  - Nagrania mają nazwy `nagranie-RRRR-MM-DD_GG-MM-SS.wav` (wcześniej jedna nazwa nadpisywana w kolejce).
+  - `cargo test` 71 OK; test ręczny z wirtualnym wyjściem: `cargo test mixed_capture_records_system_audio -- --ignored`.
+  - Test użytkownika 2026-12-11 (JBL TUNE510BT + soundbar): film i głos w transkrypcji, film nie pauzuje.
+    Dźwięk w słuchawkach rwie się w trybie z mikrofonem (stara karta Intel 7260 + dwa urządzenia BT), nagranie OK.
+  - macOS i Windows: na razie komunikat „niedostępne” (`MIX_SUPPORTED = false`); do zrobienia w `capture_macos.rs`
+    (ScreenCaptureKit + mikrofon) i `capture_windows.rs` (WASAPI loopback + mikrofon), mikser `capture_mix.rs` jest wspólny.
+
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Następny: krok 6 (mikrofon + dźwięk systemowy naraz) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 🔨: działa w teście użytkownika, czeka na potwierdzenie |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
