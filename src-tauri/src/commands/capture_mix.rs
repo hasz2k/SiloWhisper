@@ -25,6 +25,26 @@ pub fn mix_end_aligned(a: &[i16], b: &[i16]) -> Vec<i16> {
 /// Cichy mikrofon Bluetooth nie ginie wtedy pod głośnym filmem.
 pub const TARGET_RMS: f64 = 3000.0;
 pub const MAX_GAIN: f64 = 8.0;
+/// Ścieżka cichsza niż to (RMS) to sam szum albo cisza: nie wzmacniamy jej, żeby nie dodać syku.
+pub const NOISE_FLOOR_RMS: f64 = 150.0;
+
+/// RMS z próbek różnych od zera (0, gdy brak takich próbek).
+fn track_rms(x: &[i16]) -> f64 {
+    let nz = x.iter().filter(|&&v| v != 0).count();
+    if nz == 0 {
+        return 0.0;
+    }
+    (x.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / nz as f64).sqrt()
+}
+
+/// Najwyższe wzmocnienie dla ścieżki: pełne dla mowy, żadne (1.0) dla szumu.
+fn max_gain_for(x: &[i16]) -> f64 {
+    if track_rms(x) < NOISE_FLOOR_RMS {
+        1.0
+    } else {
+        MAX_GAIN
+    }
+}
 
 /// Wyrównuje głośność ścieżki do `target_rms`: liczy RMS z próbek różnych od zera
 /// (cisza i dopełnienie zerami się nie liczą), wzmocnienie = target_rms / rms, najwyżej `max_gain`,
@@ -106,20 +126,18 @@ pub fn mix_wav_files(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
     }
     // Diagnostyka w logu: która ścieżka coś nagrała i jak głośno.
     let stats = |name: &str, x: &[i16]| {
-        let nz = x.iter().filter(|&&v| v != 0).count().max(1);
-        let rms = (x.iter().map(|&v| (v as f64).powi(2)).sum::<f64>() / nz as f64).sqrt();
         eprintln!(
             "[mix] {name}: {:.1} s, rms {:.0}, peak {}",
             x.len() as f64 / RATE as f64,
-            rms,
+            track_rms(x),
             x.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0)
         );
     };
     stats(&a.display().to_string(), &sa);
     stats(&b.display().to_string(), &sb);
     let mixed = mix_end_aligned(
-        &normalize_gain(&sa, TARGET_RMS, MAX_GAIN),
-        &normalize_gain(&sb, TARGET_RMS, MAX_GAIN),
+        &normalize_gain(&sa, TARGET_RMS, max_gain_for(&sa)),
+        &normalize_gain(&sb, TARGET_RMS, max_gain_for(&sb)),
     );
     let spec = hound::WavSpec {
         channels: 1,
@@ -147,7 +165,14 @@ pub fn rename_recording(path: &Path, stem: &str) -> Result<PathBuf, String> {
     }
     std::fs::rename(path, &target)
         .or_else(|_| std::fs::copy(path, &target).map(|_| ()).and_then(|_| std::fs::remove_file(path)))
-        .map_err(|e| format!("Nie można zapisać nagrania jako {}: {}", target.display(), e))?;
+        .map_err(|e| {
+            format!(
+                "Nie można zapisać nagrania jako {}: {}. Nagranie zostało w {}",
+                target.display(),
+                e,
+                path.display()
+            )
+        })?;
     Ok(target)
 }
 
@@ -209,6 +234,13 @@ mod tests {
     }
 
     #[test]
+    fn noise_is_not_boosted_speech_is() {
+        assert_eq!(max_gain_for(&[48, -48, 30]), 1.0);
+        assert_eq!(max_gain_for(&[700, -700]), MAX_GAIN);
+        assert_eq!(max_gain_for(&[]), 1.0);
+    }
+
+    #[test]
     fn stem_is_sanitized() {
         assert_eq!(sanitize_stem("nagranie-2026-12-11_12-30-05"), "nagranie-2026-12-11_12-30-05");
         assert_eq!(sanitize_stem("../a b/c"), "___a_b_c");
@@ -231,8 +263,8 @@ mod tests {
         let out = dir.join("out.wav");
         mix_wav_files(&dir.join("a.wav"), &dir.join("missing.wav"), &out).unwrap();
         let got: Vec<i16> = hound::WavReader::open(&out).unwrap().samples::<i16>().map(|s| s.unwrap()).collect();
-        // Cicha ścieżka (RMS ≈ 2) dostaje największe wzmocnienie 8; brakująca jest ciszą.
-        assert_eq!(got, vec![8, 16, 24]);
+        // Ścieżka poniżej progu szumu (RMS ≈ 2) nie jest wzmacniana; brakująca jest ciszą.
+        assert_eq!(got, vec![1, 2, 3]);
         assert!(mix_wav_files(&dir.join("x.wav"), &dir.join("y.wav"), &out).is_err());
 
         let first = rename_recording(&out, "rec").unwrap();

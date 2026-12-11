@@ -59,10 +59,11 @@ pub async fn start_system_capture(
 
 /// `file_stem` podane: nagranie dostaje niepowtarzalną nazwę `<file_stem>.wav`,
 /// żeby kolejne nagranie nie nadpisało poprzedniego (kolejka, historia).
+/// Asynchroniczna: zatrzymanie i miksowanie długiego nagrania nie może zamrozić okna.
 #[tauri::command]
-pub fn stop_system_capture(
+pub async fn stop_system_capture(
     file_stem: Option<String>,
-    state: State<CaptureState>,
+    state: State<'_, CaptureState>,
 ) -> Result<String, String> {
     let path = platform::stop_system_capture(state)?;
     match file_stem {

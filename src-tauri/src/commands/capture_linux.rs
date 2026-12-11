@@ -68,6 +68,7 @@ pub fn parse_card_profiles(text: &str, card: &str) -> Option<(String, Vec<String
 
             // Check for Active Profile:
             if trimmed.starts_with("Active Profile:") {
+                profiles_section_start = false;
                 let rest = trimmed.strip_prefix("Active Profile:").unwrap_or("");
                 active_profile = Some(rest.trim().to_string());
                 continue;
@@ -100,6 +101,11 @@ pub fn parse_card_profiles(text: &str, card: &str) -> Option<(String, Vec<String
     }
 
     active_profile.map(|active| (active, result_names))
+}
+
+/// Blokada odporna na „zatrucie” (panikę w innym wątku): stan nagrywania i tak trzeba posprzątać.
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 fn pactl(args: &[&str]) -> Result<String, String> {
@@ -178,7 +184,7 @@ fn switch_default_sink(sink: &str) -> Option<SinkRestore> {
 /// Przywraca domyślne wyjście i odsyła strumienie tam, gdzie grały przed nagrywaniem.
 /// Strumienie, które w tym czasie powstały albo zniknęły, zostają, jak są.
 fn restore_default_sink(state: &CaptureState) {
-    let Some(r) = state.restore_default_sink.lock().ok().and_then(|mut g| g.take()) else {
+    let Some(r) = lock(&state.restore_default_sink).take() else {
         return;
     };
     let _ = pactl(&["set-default-sink", &r.default_sink]);
@@ -216,7 +222,7 @@ pub fn start_mixed_capture(
     mic_id: String,
     state: &CaptureState,
 ) -> Result<(), String> {
-    let mut recorder_guard = state.recorder.lock().map_err(|e| e.to_string())?;
+    let mut recorder_guard = lock(&state.recorder);
     if recorder_guard.is_some() {
         return Err("Nagrywanie już trwa".to_string());
     }
@@ -250,7 +256,15 @@ pub fn start_mixed_capture(
     let _ = std::fs::remove_file(&sys_part);
 
     // Najpierw mikrofon: jego otwarcie może jeszcze przełączyć profil słuchawek.
-    let mut mic_child = spawn_pw_record(&mic, false, &mic_part)?;
+    let mut mic_child = match spawn_pw_record(&mic, false, &mic_part) {
+        Ok(c) => c,
+        Err(e) => {
+            if let Some((card, profile)) = &restore_profile {
+                let _ = pactl(&["set-card-profile", card, profile]);
+            }
+            return Err(e);
+        }
+    };
     // Słuchawki bez mSBC: WirePlumber przełącza profil dopiero teraz i odtwarza wyjście słuchawek.
     // Przechwytywanie wyjścia podpinamy po przełączeniu, inaczej nagrałoby ciszę.
     let bt_addr = match restore_profile {
@@ -264,24 +278,24 @@ pub fn start_mixed_capture(
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    *state.restore_default_sink.lock().map_err(|e| e.to_string())? = switch_default_sink(&sink);
+    *lock(&state.restore_default_sink) = switch_default_sink(&sink);
     let sys_child = match spawn_pw_record(&sink, true, &sys_part) {
         Ok(c) => c,
         Err(e) => {
             stop_child(&mut mic_child);
             let _ = std::fs::remove_file(&mic_part);
+            restore_default_sink(state);
             if let Some((card, profile)) = &restore_profile {
                 let _ = pactl(&["set-card-profile", card, profile]);
             }
-            restore_default_sink(state);
             return Err(e);
         }
     };
 
     *recorder_guard = Some(sys_child);
-    *state.output_path.lock().map_err(|e| e.to_string())? =
+    *lock(&state.output_path) =
         Some(tmp.join("ai_transkrypt_capture.wav").to_string_lossy().into_owned());
-    *state.mix.lock().map_err(|e| e.to_string())? = Some(MixSession {
+    *lock(&state.mix) = Some(MixSession {
         mic: mic_child,
         mic_part,
         sys_part,
@@ -354,7 +368,7 @@ pub fn start_system_capture(
     source_id: Option<String>,
     state: State<CaptureState>,
 ) -> Result<(), String> {
-    let mut recorder_guard = state.recorder.lock().unwrap();
+    let mut recorder_guard = lock(&state.recorder);
 
     if recorder_guard.is_some() {
         return Err("Nagrywanie już trwa".to_string());
@@ -384,7 +398,7 @@ pub fn start_system_capture(
         (mic_name, false)
     } else if let Some(sink) = selected.strip_suffix(".monitor") {
         // Konkretne wyjście: na czas nagrywania przełączamy na nie dźwięk systemu.
-        *state.restore_default_sink.lock().map_err(|e| e.to_string())? = switch_default_sink(sink);
+        *lock(&state.restore_default_sink) = switch_default_sink(sink);
         (sink.to_string(), true)
     } else {
         (selected, false)
@@ -415,7 +429,7 @@ pub fn start_system_capture(
         })?;
 
     *recorder_guard = Some(child);
-    *state.output_path.lock().unwrap() = Some(path_str);
+    *lock(&state.output_path) = Some(path_str);
 
     Ok(())
 }
@@ -425,34 +439,44 @@ pub fn stop_system_capture(state: State<CaptureState>) -> Result<String, String>
 }
 
 fn stop_capture(state: &CaptureState) -> Result<String, String> {
-    let mut recorder_guard = state.recorder.lock().map_err(|e| e.to_string())?;
-    let Some(mut child) = recorder_guard.take() else {
+    // Blokada tylko na czas zabrania procesu: miksowanie długiego nagrania jej nie trzyma.
+    let Some(mut child) = lock(&state.recorder).take() else {
         return Err("Nagrywanie nie jest aktywne".to_string());
     };
     stop_child(&mut child);
-    let path = state
-        .output_path
-        .lock()
-        .map_err(|e| e.to_string())?
-        .take()
-        .ok_or_else(|| "Brak ścieżki do pliku".to_string())?;
+    let session = lock(&state.mix).take();
+    let path = lock(&state.output_path).take();
 
-    let session = state.mix.lock().map_err(|e| e.to_string())?.take();
     if let Some(mut s) = session {
         stop_child(&mut s.mic);
+        let Some(path) = path.clone() else {
+            restore_default_sink(state);
+            if let Some((card, profile)) = &s.restore_profile {
+                let _ = pactl(&["set-card-profile", card, profile]);
+            }
+            return Err("Brak ścieżki do pliku".to_string());
+        };
         let result = mix_wav_files(&s.mic_part, &s.sys_part, std::path::Path::new(&path));
-        let _ = std::fs::remove_file(&s.mic_part);
-        let _ = std::fs::remove_file(&s.sys_part);
+        if result.is_ok() {
+            let _ = std::fs::remove_file(&s.mic_part);
+            let _ = std::fs::remove_file(&s.sys_part);
+        }
         // Najpierw odsyłamy strumienie na ich wyjścia, potem zmieniamy profil słuchawek
         // (zmiana profilu na chwilę usuwa wyjście słuchawek).
         restore_default_sink(state);
         if let Some((card, profile)) = &s.restore_profile {
             let _ = pactl(&["set-card-profile", card, profile]);
         }
-        result?;
+        result.map_err(|e| {
+            format!(
+                "{e}. Surowe nagrania zostały w {} i {}",
+                s.mic_part.display(),
+                s.sys_part.display()
+            )
+        })?;
     }
     restore_default_sink(state);
-    Ok(path)
+    path.ok_or_else(|| "Brak ścieżki do pliku".to_string())
 }
 
 #[cfg(test)]
@@ -510,7 +534,8 @@ Card #70
         let rms = (samples.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / samples.len() as f64).sqrt();
         println!("plik {out}, {:.1} s, rms {rms:.0}", samples.len() as f64 / RATE as f64);
         assert!(samples.len() > RATE as usize * 2, "nagranie za krótkie");
-        assert!(rms > 3000.0, "brak tonu z wirtualnego wyjścia (rms {rms:.0})");
+        // Ton jest wyrównywany do RMS 3000 (capture_mix::TARGET_RMS); cisza dałaby prawie 0.
+        assert!(rms > 2000.0, "brak tonu z wirtualnego wyjścia (rms {rms:.0})");
         assert_eq!(default_before, default_after, "domyślne wyjście nie zostało przywrócone");
     }
 
