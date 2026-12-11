@@ -1,17 +1,21 @@
 <div align="center">
 
-# AI Transkrypt
+# SiloWhisper
 
-**Local, private desktop transcription for audio, video, system sound and microphone — no cloud, no uploads.**
+**Local AI Transcription & Meeting Notes — 100% offline, private, on Windows, macOS and Linux**
 
-[![Version](https://img.shields.io/badge/version-0.4.0-orange.svg)](https://github.com/hasz2k/AI-transkrypt/releases)
+*(formerly AI-transkrypt)*
+
+*The current release, v0.4.0, still uses the old name in its file and app names (`ai-transkrypt`). The next version will be the first released as SiloWhisper. · Obecne wydanie v0.4.0 nosi jeszcze starą nazwę w nazwach plików i aplikacji (`ai-transkrypt`); następna wersja będzie pierwszą wydaną jako SiloWhisper.*
+
+[![Version](https://img.shields.io/badge/version-0.4.0-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
 [![PayPal](https://img.shields.io/badge/PayPal-Support%20the%20project-00457C?logo=paypal&logoColor=white)](https://paypal.me/hasz2k)
 
 [English](#-english) · [Polski](#-polski)
 
-<!-- Add a screenshot or GIF here, e.g.: ![AI Transkrypt](docs/screenshot.png) -->
+<!-- Add a screenshot or GIF here, e.g.: ![SiloWhisper](docs/screenshot.png) -->
 
 </div>
 
@@ -21,8 +25,10 @@
 
 ### Table of contents
 
-- [Why AI Transkrypt?](#why-ai-transkrypt)
+- [Why SiloWhisper?](#why-silowhisper)
 - [Features](#-features)
+- [How does it compare?](#how-does-it-compare)
+- [FAQ](#faq)
 - [Installation](#-installation)
 - [Usage](#-usage)
 - [Building from source](#%EF%B8%8F-building-from-source)
@@ -32,9 +38,11 @@
 - [Support the project](#-support-the-project)
 - [License](#-license)
 
-### Why AI Transkrypt?
+### Why SiloWhisper?
 
-Most transcription tools send your recordings to someone else's server. AI Transkrypt runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for native hardware acceleration — no CUDA, Python, PyTorch, subscriptions or API keys required. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
+SiloWhisper is a free, open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items: **no cloud**, no accounts, no uploads. A private, offline alternative to Otter.ai, MacWhisper and Granola.
+
+Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for native hardware acceleration — no CUDA, Python, PyTorch, subscriptions or API keys required. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
 
 ### ✨ Features
 
@@ -42,7 +50,7 @@ Most transcription tools send your recordings to someone else's server. AI Trans
 |---|---|
 | 🔒 **100% local** | Audio files and transcripts never leave your machine. |
 | ⚡ **Native GPU acceleration** | Fast inference via **Vulkan** on Linux (AMD/Intel, with CPU fallback; NVIDIA should work via Vulkan but is **not tested yet**), **Metal** on macOS (Apple Silicon) and **Vulkan** on Windows. |
-| 🎧 **System audio & microphone capture** | Record desktop audio (online meetings, browser, lectures) with one click. **Linux:** choose between system audio and microphone via PipeWire `pw-record` / `pactl`. **macOS:** native `ScreenCaptureKit` (macOS 13.0+, no virtual audio drivers needed). **Windows:** WASAPI (system audio from any output device, or a microphone). |
+| 🎧 **System audio & microphone capture** | Record desktop audio (online meetings, browser, lectures) with one click. **Linux:** choose between system audio and microphone via PipeWire `pw-record` / `pactl`. **macOS:** native `ScreenCaptureKit` for system audio (macOS 13.0+, no virtual audio drivers needed) and CoreAudio for the microphone. **Windows:** WASAPI (system audio from any output device, or a microphone). |
 | 🧠 **Built-in model manager** | Download, switch and delete Whisper GGML models (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) and AI models right inside the app. On first launch, a setup screen shows how much memory your computer has and which models fit. |
 | 🤖 **Offline AI assistant** | **Summary**, **Decisions & action items** and **Text cleanup** for any transcript, streamed live. Runs on a bundled **llama.cpp** (`llama-server`) with GGUF models (**Qwen 2.5** 3B / 7B, Polish **Bielik** 4.5B / 11B), or on your local **Ollama** if it is running. Export the result to **Markdown/TXT** or **PDF**. |
 | 🎞️ **Wide format support** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, decoded and resampled to 16 kHz mono in pure Rust. |
@@ -51,11 +59,36 @@ Most transcription tools send your recordings to someone else's server. AI Trans
 | 🛑 **Task cancellation** | Stop a running transcription at any time. |
 | 🧪 **Opt-in diagnostics** | Copy an environment report (no recording content) to the clipboard and open a GitHub issue in one click. |
 
+### How does it compare?
+
+| | SiloWhisper | Otter.ai | MacWhisper | Granola |
+|---|---|---|---|---|
+| Transcription works offline | ✅ | ❌ (cloud) | ✅ | ❌ (cloud) |
+| AI summaries without the cloud | ✅ (llama.cpp / Ollama) | ❌ | ❌ (cloud AI providers) | ❌ |
+| Native app on Windows, macOS and Linux | ✅ all three | ❌ (web and mobile) | ❌ macOS only | ❌ no Linux |
+| Open source | ✅ AGPL-3.0 | ❌ | ❌ | ❌ |
+
+<sub>Based on each product's public pages, December 2026. Something out of date? Please open an issue.</sub>
+
+### FAQ
+
+**Does SiloWhisper send my audio to the cloud?**
+No. Transcription (whisper.cpp) and the AI assistant (llama.cpp or your local Ollama) run on your computer. The internet is used only to download the app and the models you choose.
+
+**Which languages does it support?**
+The interface is in English and Polish. Speech recognition is set to Polish, English or Auto.
+
+**Does it work on Windows 11, Apple Silicon and Linux?**
+Linux (x86_64) and macOS 13+ on Apple Silicon are supported. Windows 10 and 11 (x64) are supported; so far it has been tested on Windows 10, and Windows 11 tests are pending.
+
+**Is it free?**
+Yes. The app is free and open source under AGPL-3.0.
+
 ### 📦 Installation
 
 > Available for **Linux**, **macOS (Apple Silicon)** and, from **v0.4.0**, **Windows (x64)**.
 
-Download the latest release (**v0.4.0**) from **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+Download the latest release (**v0.4.0**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -67,7 +100,7 @@ Tested on CachyOS / Arch, Debian and Fedora.
 - **`webkit2gtk-4.1`**
 - **Vulkan drivers**, e.g. `vulkan-radeon` / `vulkan-intel` (Arch) or `mesa-vulkan-drivers` (Debian/Fedora) for AMD/Intel — without them the app falls back to CPU
 
-> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run AI Transkrypt on an NVIDIA card, please share your results (working or not) in [GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues), ideally with the built-in diagnostics report.
+> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run SiloWhisper on an NVIDIA card, please share your results (working or not) in [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues), ideally with the built-in diagnostics report.
 
 **Tarball (x86_64, any distro):**
 
@@ -101,13 +134,15 @@ sudo dnf install ./ai-transkrypt-0.4.0-1.x86_64.rpm
 **Requirements:**
 - **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**
 
-Download `ai-transkrypt_0.4.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**, drag **ai-transkrypt.app** to `/Applications`, and run:
+Download `ai-transkrypt_0.4.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **ai-transkrypt.app** to `/Applications`, and run:
 
 ```bash
 xattr -cr /Applications/ai-transkrypt.app
 ```
 
 > ℹ️ Because the release binary is ad-hoc signed, removing the Gatekeeper quarantine attribute (`xattr -cr`) is required before the first launch. To capture system audio, grant **Screen & System Audio Recording** permission in *System Settings → Privacy & Security*.
+
+> ⚠️ **Upgrading from ai-transkrypt (v0.4.0 or older):** quit the app and delete `/Applications/ai-transkrypt.app` before you install SiloWhisper. Your models and settings stay, because they are stored outside the app. If both apps are in `/Applications`, macOS can open the old one instead of SiloWhisper, for example from the Dock or after granting a permission. You may need to grant the **Screen & System Audio Recording** permission again.
 
 #### 🪟 Windows (x64)
 
@@ -126,15 +161,17 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 ha
 
 **Installation:**
 
-1. Download `ai-transkrypt_0.4.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+1. Download `ai-transkrypt_0.4.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
 3. Start **ai-transkrypt** from the Start menu.
 
 To uninstall, use *Settings → Apps → Installed apps → ai-transkrypt*.
 
+> ⚠️ **Upgrading from ai-transkrypt (v0.4.0 or older):** the SiloWhisper installer does not remove the old app, so *Installed apps* lists both. After you install SiloWhisper, uninstall **ai-transkrypt** there. If the uninstaller offers to delete the application data, leave that box **unchecked**: SiloWhisper uses the same models and settings.
+
 > ℹ️ The **first transcription can take a few minutes**, because the graphics driver prepares the GPU code once. Later transcriptions are much faster.
 >
-> ℹ️ Recording **system audio** works with any output device. **Microphone recording** is available, but it has not been tested on Windows yet.
+> ℹ️ Recording **system audio** works with any output device. **Microphone recording** works too (tested with USB and Bluetooth headsets).
 
 Whisper and AI models are downloaded through the built-in model manager into your user data directory (`models/` subfolder). Only the download needs an internet connection; after that, transcription and the AI assistant run fully offline.
 
@@ -142,7 +179,7 @@ Whisper and AI models are downloaded through the built-in model manager into you
 
 1. Launch the app. The setup screen shows which models fit your computer: download a Whisper model (e.g. `small` or `large-v3-turbo`) and, optionally, an AI model. You can switch or delete models later in the **model manager**.
 2. Choose the recognition language: **Polish**, **English** or **Auto**.
-3. Either **open a file** (audio or video) or **record audio** with one click. On Linux and Windows, pick the source first: **system audio** or **microphone**.
+3. Either **open a file** (audio or video) or **record audio** with one click. Pick the source first: **system audio** or **microphone**.
 4. Start the transcription. You can cancel it at any time.
 5. Review the timestamped result and export it to **`.txt`**, **`.srt`**, **`.vtt`** or **`.pdf`**.
 6. Optionally, open the **AI assistant** to get a summary, a list of decisions and action items, or a cleaned-up text, and export it to `.md` / `.txt` or `.pdf`.
@@ -166,8 +203,8 @@ sudo pacman -S --needed base-devel webkit2gtk-4.1 openssl libappindicator-gtk3 l
 #### Run in development mode
 
 ```bash
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 npm install
 ./scripts/fetch-llama.sh   # llama-server sidecar for the AI assistant (Vulkan / Metal)
 npm run tauri dev
@@ -179,8 +216,8 @@ npm run tauri dev
 
 ```powershell
 winget install Kitware.CMake LLVM.LLVM
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 $env:CARGO_TARGET_DIR = "C:\t"   # short path: MSVC fails on paths longer than about 260 characters
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
@@ -210,7 +247,7 @@ The packages are written to `src-tauri/target/release/bundle/`. On Windows, with
 
 ### 🗺️ Roadmap
 
-AI Transkrypt follows an **Open Core** model: the core desktop app stays free and open source under AGPL-3.0.
+SiloWhisper follows an **Open Core** model: the core desktop app stays free and open source under AGPL-3.0.
 
 - [x] **Phase 1 — v0.1.x-beta: Core MVP & stabilization**
   - [x] Local transcription of audio/video files (whisper.cpp + Vulkan / Metal)
@@ -229,19 +266,27 @@ AI Transkrypt follows an **Open Core** model: the core desktop app stays free an
   - [x] Summaries, decisions & action items and text cleanup, fully local (llama.cpp sidecar or Ollama)
   - [x] AI model manager with Qwen 2.5 and Polish Bielik models
   - [x] First-launch model selection based on available RAM / VRAM
-- [x] **Phase 4 — v0.4.0: Windows** *(current)*
+- [x] **Phase 4 — v0.4.0: Windows**
   - [x] Official Windows (x64) installer with Vulkan acceleration
   - [x] System audio and microphone capture via WASAPI
-- [ ] **Next**
+  - [x] Microphone capture on macOS (CoreAudio)
+- [ ] **Phase 5 — v0.4.5: Meetings & library** *(in progress)*
+  - [ ] Record microphone and system audio at the same time
   - [ ] Speaker diarization
+  - [ ] Transcript history with search
+  - [ ] Queue of many files
+  - [ ] Vocabulary for names and terms
+  - [ ] Word-level timestamps
+  - [ ] DOCX export
+  - [ ] Automatic updates
 
 ### 🐛 Reporting bugs
 
-Please open an issue on **[GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues)**. Use the built-in **diagnostics** button to copy your environment report (OS, kernel, desktop session, GPU, audio server, model status) and paste it into the issue. The report never includes your recordings or transcripts.
+Please open an issue on **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Use the built-in **diagnostics** button to copy your environment report (OS, kernel, desktop session, GPU, audio server, model status) and paste it into the issue. The report never includes your recordings or transcripts.
 
 ### ☕ Support the project
 
-If AI Transkrypt saves you time and you'd like to support its open-source development :
+If SiloWhisper saves you time and you'd like to support its open-source development :
 
 👉 **[Donate via PayPal](https://paypal.me/hasz2k)**
 
@@ -253,9 +298,11 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 
 ## 🇵🇱 Polski
 
+*(wcześniej AI-transkrypt)*
+
 ### Spis treści
 
-- [Dlaczego AI Transkrypt?](#dlaczego-ai-transkrypt)
+- [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
 - [Funkcje](#-funkcje)
 - [Instalacja](#-instalacja)
 - [Jak używać](#%EF%B8%8F-jak-używać)
@@ -266,9 +313,9 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 - [Wsparcie projektu](#-wsparcie-projektu)
 - [Licencja](#-licencja)
 
-### Dlaczego AI Transkrypt?
+### Dlaczego SiloWhisper?
 
-Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. AI Transkrypt uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
+Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
 
 ### ✨ Funkcje
 
@@ -276,7 +323,7 @@ Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. AI Tran
 |---|---|
 | 🔒 **100% lokalnie** | Nagrania i wygenerowany tekst nigdy nie opuszczają Twojego komputera. |
 | ⚡ **Natywna akceleracja GPU** | Szybka transkrypcja przez **Vulkan** na Linuxie (AMD i Intel, z awaryjnym trybem CPU; NVIDIA powinna działać przez Vulkan, ale **nie była jeszcze testowana**), **Metal** na macOS (Apple Silicon) oraz **Vulkan** na Windows. |
-| 🎧 **Nagrywanie dźwięku systemowego i mikrofonu** | Nagrywanie prosto z wyjścia audio (spotkania online, przeglądarka, wykłady) jednym kliknięciem. **Linux:** wybór między dźwiękiem systemowym a mikrofonem przez PipeWire `pw-record` / `pactl`. **macOS:** natywne `ScreenCaptureKit` (macOS 13.0+, bez wirtualnych sterowników audio). **Windows:** WASAPI (dźwięk systemowy z dowolnego wyjścia albo mikrofon). |
+| 🎧 **Nagrywanie dźwięku systemowego i mikrofonu** | Nagrywanie prosto z wyjścia audio (spotkania online, przeglądarka, wykłady) jednym kliknięciem. **Linux:** wybór między dźwiękiem systemowym a mikrofonem przez PipeWire `pw-record` / `pactl`. **macOS:** natywne `ScreenCaptureKit` dla dźwięku systemowego (macOS 13.0+, bez wirtualnych sterowników audio) i CoreAudio dla mikrofonu. **Windows:** WASAPI (dźwięk systemowy z dowolnego wyjścia albo mikrofon). |
 | 🧠 **Wbudowany menedżer modeli** | Pobieranie, przełączanie i usuwanie modeli Whisper GGML (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) i modeli AI bezpośrednio w aplikacji. Przy pierwszym uruchomieniu ekran wyboru pokazuje, ile pamięci ma komputer i które modele się zmieszczą. |
 | 🤖 **Asystent AI offline** | **Streszczenie**, **Decyzje i zadania** oraz **Redakcja tekstu** dla każdej transkrypcji, z odpowiedzią na żywo. Działa na wbudowanym **llama.cpp** (`llama-server`) z modelami GGUF (**Qwen 2.5** 3B / 7B, polski **Bielik** 4.5B / 11B) albo na Twojej lokalnej **Ollamie**, jeśli jest uruchomiona. Wynik eksportujesz do **Markdown/TXT** lub **PDF**. |
 | 🎞️ **Wiele formatów** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, dekodowanie i resampling do 16 kHz mono w czystym Ruście. |
@@ -289,7 +336,7 @@ Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. AI Tran
 
 > Dostępne dla systemów **Linux**, **macOS (Apple Silicon)** oraz, od wersji **v0.4.0**, **Windows (x64)**.
 
-Pobierz najnowsze wydanie (**v0.4.0**) z zakładki **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+Pobierz najnowsze wydanie (**v0.4.0**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -301,7 +348,7 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 - **`webkit2gtk-4.1`**
 - **Sterowniki Vulkan**, np. `vulkan-radeon` / `vulkan-intel` (Arch) lub `mesa-vulkan-drivers` (Debian/Fedora) dla AMD/Intel — bez nich aplikacja przełącza się na CPU
 
-> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz AI Transkrypt na karcie NVIDIA, podziel się wynikiem (działa czy nie) w [GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues), najlepiej z dołączonym raportem diagnostycznym.
+> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz SiloWhisper na karcie NVIDIA, podziel się wynikiem (działa czy nie) w [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues), najlepiej z dołączonym raportem diagnostycznym.
 
 **Archiwum (x86_64, dowolna dystrybucja):**
 
@@ -335,13 +382,15 @@ sudo dnf install ./ai-transkrypt-0.4.0-1.x86_64.rpm
 **Wymagania:**
 - **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**
 
-Pobierz plik `ai-transkrypt_0.4.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**, przeciągnij **ai-transkrypt.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
+Pobierz plik `ai-transkrypt_0.4.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **ai-transkrypt.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
 ```bash
 xattr -cr /Applications/ai-transkrypt.app
 ```
 
 > ℹ️ Ponieważ paczka nie jest podpisana płatnym certyfikatem Apple Developer ID, przed pierwszym uruchomieniem należy zdjąć atrybut kwarantanny (`xattr -cr`). Aby nagrywać dźwięk systemowy, zezwól na dostęp w *Ustawienia systemowe → Prywatność i ochrona → Nagrywanie ekranu i dźwięku systemowego*.
+
+> ⚠️ **Aktualizacja z ai-transkrypt (v0.4.0 lub starszej):** zamknij aplikację i usuń `/Applications/ai-transkrypt.app` przed instalacją SiloWhisper. Modele i ustawienia zostaną, bo są zapisane poza aplikacją. Jeśli w `/Applications` są obie aplikacje, macOS może otworzyć starą zamiast SiloWhisper, np. z Docka albo po nadaniu uprawnienia. Uprawnienie **Nagrywanie ekranu i dźwięku systemowego** może trzeba nadać od nowa.
 
 #### 🪟 Windows (x64)
 
@@ -360,15 +409,17 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 1
 
 **Instalacja:**
 
-1. Pobierz plik `ai-transkrypt_0.4.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/AI-transkrypt/releases)**.
+1. Pobierz plik `ai-transkrypt_0.4.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
 3. Uruchom **ai-transkrypt** z menu Start.
 
 Odinstalowanie: *Ustawienia → Aplikacje → Zainstalowane aplikacje → ai-transkrypt*.
 
+> ⚠️ **Aktualizacja z ai-transkrypt (v0.4.0 lub starszej):** instalator SiloWhisper nie usuwa starej aplikacji, więc w *Zainstalowanych aplikacjach* widać obie. Po instalacji SiloWhisper odinstaluj tam **ai-transkrypt**. Jeśli deinstalator zaproponuje usunięcie danych aplikacji, **nie zaznaczaj** tego pola: SiloWhisper korzysta z tych samych modeli i ustawień.
+
 > ℹ️ **Pierwsza transkrypcja może potrwać kilka minut**, bo sterownik karty graficznej jednorazowo przygotowuje kod dla GPU. Kolejne transkrypcje są dużo szybsze.
 >
-> ℹ️ Nagrywanie **dźwięku systemowego** działa z każdym urządzeniem wyjściowym. **Nagrywanie z mikrofonu** jest dostępne, ale nie było jeszcze testowane na Windows.
+> ℹ️ Nagrywanie **dźwięku systemowego** działa z każdym urządzeniem wyjściowym. **Nagrywanie z mikrofonu** też działa (testowane ze słuchawkami USB i Bluetooth).
 
 Modele Whisper i modele AI pobierasz przez wbudowany menedżer modeli do katalogu danych użytkownika (podfolder `models/`). Internet jest potrzebny tylko do pobrania modelu. Potem transkrypcja i asystent AI działają w pełni offline.
 
@@ -376,7 +427,7 @@ Modele Whisper i modele AI pobierasz przez wbudowany menedżer modeli do katalog
 
 1. Uruchom aplikację. Ekran wyboru pokaże, które modele pasują do Twojego komputera: pobierz model Whisper (np. `small` lub `large-v3-turbo`) i opcjonalnie model AI. Później możesz je przełączać lub usuwać w **menedżerze modeli**.
 2. Wybierz język rozpoznawania: **polski**, **angielski** lub **automatyczny**.
-3. **Otwórz plik** (audio lub wideo) albo **nagraj dźwięk** jednym kliknięciem. Na Linuxie i Windows najpierw wybierz źródło: **dźwięk systemowy** lub **mikrofon**.
+3. **Otwórz plik** (audio lub wideo) albo **nagraj dźwięk** jednym kliknięciem. Najpierw wybierz źródło: **dźwięk systemowy** lub **mikrofon**.
 4. Uruchom transkrypcję. W każdej chwili możesz ją anulować.
 5. Przejrzyj wynik ze znacznikami czasu i wyeksportuj go do **`.txt`**, **`.srt`**, **`.vtt`** lub **`.pdf`**.
 6. Opcjonalnie otwórz **asystenta AI**, żeby dostać streszczenie, listę decyzji i zadań albo zredagowany tekst, i wyeksportuj wynik do `.md` / `.txt` lub `.pdf`.
@@ -400,8 +451,8 @@ sudo pacman -S --needed base-devel webkit2gtk-4.1 openssl libappindicator-gtk3 l
 #### Uruchomienie w trybie deweloperskim
 
 ```bash
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 npm install
 ./scripts/fetch-llama.sh   # sidecar llama-server dla asystenta AI (Vulkan / Metal)
 npm run tauri dev
@@ -413,8 +464,8 @@ npm run tauri dev
 
 ```powershell
 winget install Kitware.CMake LLVM.LLVM
-git clone https://github.com/hasz2k/AI-transkrypt.git
-cd AI-transkrypt
+git clone https://github.com/hasz2k/SiloWhisper.git
+cd SiloWhisper
 $env:CARGO_TARGET_DIR = "C:\t"   # krótka ścieżka: MSVC nie radzi sobie ze ścieżkami dłuższymi niż ok. 260 znaków
 npm install
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
@@ -463,15 +514,23 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
   - [x] Streszczenia, decyzje i zadania oraz redakcja tekstu, w pełni lokalnie (sidecar llama.cpp albo Ollama)
   - [x] Menedżer modeli AI z modelami Qwen 2.5 i polskim Bielikiem
   - [x] Wybór modeli przy pierwszym uruchomieniu na podstawie dostępnej pamięci RAM / VRAM
-- [x] **Faza 4 — v0.4.0: Windows** *(aktualna)*
+- [x] **Faza 4 — v0.4.0: Windows**
   - [x] Oficjalny instalator dla Windows (x64) z akceleracją Vulkan
   - [x] Nagrywanie dźwięku systemowego i mikrofonu przez WASAPI
-- [ ] **Dalej**
+  - [x] Nagrywanie z mikrofonu na macOS (CoreAudio)
+- [ ] **Faza 5 — v0.4.5: spotkania i biblioteka** *(w trakcie)*
+  - [ ] Nagrywanie mikrofonu i dźwięku systemowego naraz
   - [ ] Rozpoznawanie mówców (diaryzacja)
+  - [ ] Historia transkrypcji z wyszukiwaniem
+  - [ ] Kolejka wielu plików
+  - [ ] Słownik nazw i terminów
+  - [ ] Znaczniki czasu dla pojedynczych słów
+  - [ ] Eksport DOCX
+  - [ ] Automatyczne aktualizacje
 
 ### 🐛 Zgłaszanie błędów
 
-Zgłoś problem w **[GitHub Issues](https://github.com/hasz2k/AI-transkrypt/issues)**. Użyj wbudowanego przycisku **diagnostyki**, żeby skopiować raport środowiska (system, jądro, sesja graficzna, GPU, serwer audio, stan modelu), i wklej go do zgłoszenia. Raport nigdy nie zawiera nagrań ani transkrypcji.
+Zgłoś problem w **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Użyj wbudowanego przycisku **diagnostyki**, żeby skopiować raport środowiska (system, jądro, sesja graficzna, GPU, serwer audio, stan modelu), i wklej go do zgłoszenia. Raport nigdy nie zawiera nagrań ani transkrypcji.
 
 ### ☕ Wsparcie projektu
 
