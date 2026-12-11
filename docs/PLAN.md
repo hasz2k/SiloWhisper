@@ -21,7 +21,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ⬜ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
 | 7 | Wycinanie ciszy (Silero VAD) | ✅ | ⬜ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) |
 | 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ⬜ | ⬜ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) |
-| 9 | Auto-aktualizacje | ✅ | ⬜ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). Do zrobienia: opis „Co nowego” w dwóch językach (sekcje `[pl]`/`[en]` w `notes`, aplikacja pokazuje swój język) |
+| 9 | Auto-aktualizacje | ✅ | ⬜ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). Do zrobienia: opis „Co nowego” w wersji PL/EN/DE (patrz „Inne”) |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.
 
@@ -67,7 +67,9 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
 - Pytania do transkrypcji (czat z nagraniem).
 - Własna ikona aplikacji (teraz jest domyślna ikona Tauri).
-- Opis aktualizacji w dwóch językach (krok 9: teraz `notes` z `latest.json` pokazuje się bez względu na język aplikacji).
+- Wersje językowe: polska, angielska i niemiecka. Interfejs (`src/i18n.ts`: dojść `de`), README, strona
+  i opis aktualizacji „Co nowego” w trzech językach (sekcje `[pl]`/`[en]`/`[de]` w `notes` z `latest.json`;
+  aplikacja pokazuje swój język, a gdy go brak, angielski). Teraz `notes` pokazuje się bez względu na język aplikacji.
 
 ## Zasady wydania
 - Wydanie dopiero, gdy wszystkie kroki działają na trzech systemach albo użytkownik zdecyduje inaczej.
