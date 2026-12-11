@@ -177,17 +177,17 @@ Nie rób wydania, tagu ani merge do `main`.
   - ✅ Test w `npm run tauri dev` (użytkownik): plik otwiera się, wygląda dobrze, polskie znaki i akapity OK.
   - Na macOS i Windows: eksport DOCX po transkrypcji i otwarcie w Pages / Wordzie; potem ✅ w `docs/PLAN.md`.
 
-- Krok 4 (historia transkrypcji), Linux 🔨, 2026-12-10:
+- Krok 4 (historia transkrypcji), Linux ✅ 2026-12-11:
   - `history.rs`: baza `history.sqlite3` w katalogu danych aplikacji (obok `models/`), tabela `transcripts`
     + indeks FTS5 `transcripts_fts` ze „złożonym” tekstem (małe litery, ą→a, ł→l…), schemat w `PRAGMA user_version`.
     Komendy `history_add/list/get/delete/clear`. Nowa zależność: `rusqlite` (`bundled`, SQLite wkompilowany).
   - Interfejs: przycisk „🕘 Historia” w nagłówku, wyszukiwanie, otwieranie wpisu, usuwanie i czyszczenie z potwierdzeniem
     w oknie (bez `window.confirm`), przełącznik „zapisuj historię” (domyślnie włączony, klucz `ai-transkrypt.history-enabled`).
   - Każda udana transkrypcja zapisuje się sama. `cargo test` 56 OK.
-  - Zostało: test w `npm run tauri dev`: 2–3 transkrypcje, wyszukanie bez polskich znaków, otwarcie wpisu i eksport,
-    usunięcie wpisu, wyłączenie zapisu, wyczyszczenie historii, ponowne uruchomienie (wpisy zostają).
+  - ✅ Test w `npm run tauri dev` (użytkownik, 2026-12-11): wyniki zapisują się i otwierają z historii.
+  - Na macOS i Windows: kilka transkrypcji, wyszukanie bez polskich znaków, otwarcie wpisu, ponowne uruchomienie (wpisy zostają).
 
-- Krok 5 (kolejka wielu plików), Linux 🔨, 2026-12-11:
+- Krok 5 (kolejka wielu plików), Linux ✅ 2026-12-11:
   - `queue.rs`: komenda `expand_media_paths` zamienia upuszczone/wybrane pliki i foldery na listę plików audio/wideo
     (folder bez podfolderów, sortowanie po nazwie, bez powtórzeń). 4 testy, `cargo test` 61 OK.
   - Interfejs: wybór wielu plików, przycisk „📁 Dodaj folder”, przeciąganie wielu plików i folderów, lista kolejki
@@ -195,13 +195,14 @@ Nie rób wydania, tagu ani merge do `main`.
     „Anuluj” przerywa kolejkę: bieżący plik dostaje status „przerwane”, reszta czeka, „Transkrybuj” wznawia.
     Kliknięcie gotowego pliku pokazuje jego transkrypcję i eksport. Każdy wynik trafia do historii (krok 4).
     Nagranie z mikrofonu/systemu dopisuje się do kolejki. Bez automatycznego zapisu plików (decyzja użytkownika).
-  - Zostało: test w `npm run tauri dev`: 3 pliki naraz, folder, jeden zły plik w środku, anulowanie i wznowienie,
-    klik w gotowy plik i eksport, usunięcie pozycji, „Wyczyść”, nagranie dopisane do kolejki.
+  - ✅ Test w `npm run tauri dev` (użytkownik, 2026-12-11): 3 pliki w dwóch językach, każdy wynik na liście i w historii,
+    klik w gotowy plik pokazuje właściwą transkrypcję; nagranie z mikrofonu Bluetooth działa.
+  - Na macOS i Windows: kolejka 2–3 plików, folder, anulowanie i wznowienie; potem ✅ w `docs/PLAN.md`.
 
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 (historia) 🔨 i krok 5 (kolejka) 🔨: kod gotowy, czekają na test w aplikacji |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Następny: krok 6 (mikrofon + dźwięk systemowy naraz) |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
