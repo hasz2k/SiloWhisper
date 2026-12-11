@@ -28,6 +28,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "externalBin": [
       "binaries/ai-transkrypt-llama-server",
       "binaries/ai-transkrypt-diarize"
@@ -70,6 +71,17 @@
         "obsoletes": [
           "ai-transkrypt"
         ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3Qzk2QTRGOTZGRTZFMjMKUldRamJ2NldUMnJKWjliMjV2dHJtK2ZrK2NIY1J5VW9mb0VlenRXdUQzRUVhanl1QmNyZC9TOGQK",
+      "endpoints": [
+        "https://github.com/hasz2k/SiloWhisper/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

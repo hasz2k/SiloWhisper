@@ -107,6 +107,16 @@ body {
 }
 .beta-banner strong { color: var(--accent); }
 .beta-banner a { color: var(--accent); }
+.update-banner { flex-wrap: wrap; }
+.update-banner .btn { padding: 4px 10px; font-size: 12px; }
+.update-banner__notes {
+  flex-basis: 100%;
+  white-space: pre-wrap;
+  color: var(--text);
+  max-height: 200px;
+  overflow-y: auto;
+}
+.update-banner__error { color: var(--danger, #e5484d); flex-basis: 100%; }
 
 .dropzone {
   border: 2px dashed var(--border);

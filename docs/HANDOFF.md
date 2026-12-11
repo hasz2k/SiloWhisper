@@ -227,6 +227,18 @@ Nie rób wydania, tagu ani merge do `main`.
        powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
     Głos i film nagrywają się dobrze, gdy mówi się w przerwach; dwa głosy naraz Whisper sprowadza do jednego.
 
+- Krok 9 (auto-aktualizacja), Linux ✅ 2026-12-11:
+  - `tauri-plugin-updater` + `tauri-plugin-process`; `createUpdaterArtifacts: true`; endpoint
+    `https://github.com/hasz2k/SiloWhisper/releases/latest/download/latest.json`; klucz publiczny w `tauri.conf.json`.
+  - `src/components/UpdateBanner.tsx`: sprawdza przy starcie, „Zainstaluj i uruchom ponownie” (zablokowane w trakcie
+    pracy), „Co nowego” (rozwija `notes`), „Później”. Linux: deb/rpm przez `pkexec`, AppImage podmienia plik; tarball bez
+    aktualizacji. Windows: `installMode: passive`.
+  - Każdy `tauri build` potrzebuje `TAURI_SIGNING_PRIVATE_KEY` i `…_PASSWORD` (sekrety w CI). `scripts/make-latest-json.py`
+    składa `latest.json`. Procedura: `docs/PLAN.md` → „Zasady wydania”.
+  - Test: dwa podpisane AppImage (0.4.90 → 0.4.91) z `--config` wskazującym lokalny serwer
+    (`dangerousInsecureTransportProtocol`): pobranie, podpis, podmiana i restart działają; „Co nowego” pokazuje opis.
+  - **macOS/Windows:** sprawdzić tak samo (dwie wersje, lokalny `latest.json`); na macOS paczka `SiloWhisper.app.tar.gz`.
+
 - Krok 8 (rozpoznawanie mówców), Linux ✅ 2026-12-11:
   - Osobny program `sidecars/diarize` (sherpa-onnx 2.0.4, własny Cargo.lock), budowany przez
     `scripts/build-diarize.sh` / `.ps1` do `src-tauri/binaries/ai-transkrypt-diarize-<triple>` (poza repo, ~32 MB).
@@ -259,7 +271,7 @@ Nie rób wydania, tagu ani merge do `main`.
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Krok 6 ✅, krok 7 ✅ i krok 8 ✅ (2026-12-11). Następny: krok 9 (auto-aktualizacja) |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Kroki 6–9 ✅ (2026-12-11): v0.4.5 na Linuxie kompletne. Następne: licencje (stały dostęp Pro właściciela), potem macOS i Windows |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { BetaBanner } from "./components/BetaBanner";
+import { UpdateBanner } from "./components/UpdateBanner";
 import { DropZone } from "./components/DropZone";
 import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
@@ -698,6 +699,7 @@ export default function App() {
     </header>
 
     <BetaBanner />
+    <UpdateBanner busy={isBusy || isRecording || isStartingCapture} />
 
     <main className="app__main">
     <DropZone

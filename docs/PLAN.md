@@ -21,7 +21,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ⬜ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
 | 7 | Wycinanie ciszy (Silero VAD) | ✅ | ⬜ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) |
 | 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ⬜ | ⬜ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) |
-| 9 | Auto-aktualizacje | ⬜ | ⬜ | ⬜ | Tauri updater z własną, darmową parą kluczy; na koniec |
+| 9 | Auto-aktualizacje | ✅ | ⬜ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). Do zrobienia: opis „Co nowego” w dwóch językach (sekcje `[pl]`/`[en]` w `notes`, aplikacja pokazuje swój język) |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.
 
@@ -67,14 +67,24 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
 - Pytania do transkrypcji (czat z nagraniem).
 - Własna ikona aplikacji (teraz jest domyślna ikona Tauri).
+- Opis aktualizacji w dwóch językach (krok 9: teraz `notes` z `latest.json` pokazuje się bez względu na język aplikacji).
 
 ## Zasady wydania
 - Wydanie dopiero, gdy wszystkie kroki działają na trzech systemach albo użytkownik zdecyduje inaczej.
 - Wersja 0.4.5 w `package.json`, `src-tauri/Cargo.toml` i `src-tauri/tauri.conf.json`.
 - Załączniki: deb, rpm, AppImage, `ai-transkrypt-<wersja>-linux-x86_64.tar.gz`, dmg, setup.exe
   oraz `ai-transkrypt-<wersja>-src.tar.gz` z tagu.
-- Tarball dla Linuxa musi zawierać: `ai-transkrypt`, `ai-transkrypt-llama-server`,
-  `resources/fonts/`, `resources/llama-libs/`.
+- Tarball dla Linuxa musi zawierać: `ai-transkrypt`, `ai-transkrypt-llama-server`, `ai-transkrypt-diarize`,
+  `resources/fonts/`, `resources/llama-libs/`, `resources/vad/`.
+- **Aktualizacje (od 0.4.5):** każdy `tauri build` musi mieć klucz podpisu:
+  `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/silowhisper-updater.key)"`,
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/silowhisper-updater.pass)"` (na GitHubie: sekrety repozytorium
+  o tych nazwach). Klucz jest tylko u właściciela; jego utrata = koniec automatycznych aktualizacji dla zainstalowanych kopii.
+  Obok paczek powstają pliki `.sig` (deb, rpm, AppImage, `.app.tar.gz`, setup.exe). Zebrać wszystkie paczki z `.sig`
+  do jednego katalogu, uruchomić `python3 scripts/make-latest-json.py <wersja> <katalog> --notes "…" > latest.json`
+  i wgrać do wydania paczki, pliki `.sig`, `SiloWhisper.app.tar.gz` i `latest.json` bez zmiany nazw.
+  Aplikacja czyta `https://github.com/hasz2k/SiloWhisper/releases/latest/download/latest.json`, więc wydanie musi być
+  oznaczone jako „Latest” (nie pre-release). Wersje bez aktualizatora (≤ 0.4.0) trzeba zaktualizować ręcznie.
 - Opis wydania (macOS): na początku ostrzeżenie „przed instalacją zamknij i usuń `/Applications/ai-transkrypt.app`;
   modele i ustawienia zostaną; uprawnienie do nagrywania dźwięku systemowego może trzeba nadać od nowa”.
   Powód: test z 2026-12-10, obie aplikacje mają ten sam identifier i macOS otwiera starą (`docs/HANDOFF.md`).
