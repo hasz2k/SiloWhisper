@@ -8,6 +8,7 @@ import { ExportButtons } from "./components/ExportButtons";
 import { SetupWizard } from "./components/SetupWizard";
 import { ModelManager } from "./components/ModelManager";
 import { HistoryPanel } from "./components/HistoryPanel";
+import { QueueList, QueueItem } from "./components/QueueList";
 import { TesterTools } from "./components/TesterTools";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
 import {
@@ -20,6 +21,7 @@ import {
   exportDocx,
   historyAdd,
   historyGet,
+  expandMediaPaths,
   listModels,
   captureSupported,
   listAudioSources,
@@ -50,7 +52,12 @@ const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 export default function App() {
   const { t, lang, setLang } = useLanguage();
 
-  const [file, setFile] = useState<File | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  /** Pozycja kolejki, której transkrypcja jest na ekranie. */
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  /** Który plik kolejki jest teraz transkrybowany (do etykiety paska postępu). */
+  const [queuePos, setQueuePos] = useState<{ n: number; total: number } | null>(null);
+  const nextQueueId = useRef(1);
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [text, setText] = useState("");
@@ -211,18 +218,7 @@ export default function App() {
       setIsRecording(false);
 
       if (wavPath) {
-        const fileName = wavPath.split(/[/\\]/).pop() || "recording.wav";
-        const recordedFile = new File([], fileName, { type: "audio/wav" });
-        Object.defineProperty(recordedFile, "path", { value: wavPath });
-
-        setFile(recordedFile);
-        setHistoryName(null);
-        setText("");
-        setSegments([]);
-        setStatus("idle");
-        setProgress(0);
-        setError(null);
-        currentTaskId.current++;
+        addToQueue([wavPath]);
       }
     } catch (e: any) {
       setIsRecording(false);
@@ -230,8 +226,82 @@ export default function App() {
     }
   }
 
+  const selectedItem = queue.find((i) => i.id === selectedId) ?? null;
+
+  function fileName(path: string): string {
+    return path.split(/[\\/]/).pop() || path;
+  }
+
+  /** Dopisuje pliki na koniec kolejki; pomija te, które już w niej są. */
+  function addToQueue(paths: string[]) {
+    setError(null);
+    setQueue((q) => {
+      const known = new Set(q.map((i) => i.path));
+      const added: QueueItem[] = [];
+      for (const path of paths) {
+        if (known.has(path)) continue;
+        known.add(path);
+        added.push({ id: nextQueueId.current++, path, name: fileName(path), status: "waiting" });
+      }
+      return added.length ? [...q, ...added] : q;
+    });
+    if (status === "cancelled" || status === "error") setStatus("idle");
+  }
+
+  /** Upuszczone lub wybrane pliki i foldery -> pliki audio/wideo w kolejce. */
+  async function handlePaths(paths: string[]) {
+    try {
+      const files = await expandMediaPaths(paths);
+      if (files.length === 0) {
+        setError(t("queueNothingFound"));
+        return;
+      }
+      addToQueue(files);
+    } catch (e: any) {
+      setError(e?.message ?? String(e));
+    }
+  }
+
+  function patchQueueItem(id: number, patch: Partial<QueueItem>) {
+    setQueue((q) => q.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  }
+
+  function showQueueItem(id: number) {
+    const item = queue.find((i) => i.id === id);
+    if (!item || item.status !== "done") return;
+    setSelectedId(id);
+    setHistoryName(null);
+    setViewKey((k) => k + 1);
+    setText(item.text ?? "");
+    setSegments(item.segments ?? []);
+    setStatus("done");
+    setError(null);
+  }
+
+  function removeQueueItem(id: number) {
+    setQueue((q) => q.filter((i) => i.id !== id));
+    if (id === selectedId) {
+      setSelectedId(null);
+      setText("");
+      setSegments([]);
+      setStatus("idle");
+    }
+  }
+
+  function clearAll() {
+    setQueue([]);
+    setSelectedId(null);
+    setHistoryName(null);
+    setText("");
+    setSegments([]);
+    setStatus("idle");
+    setProgress(0);
+    setError(null);
+    currentTaskId.current++;
+  }
+
   function exportBaseName(): string {
-    const name = file?.name ?? historyName ?? "";
+    const name = selectedItem?.name ?? historyName ?? "";
     return name.replace(/\.[^.]+$/, "") || "transcription";
   }
 
@@ -248,7 +318,7 @@ export default function App() {
     try {
       const entry = await historyGet(id);
       currentTaskId.current++;
-      setFile(null);
+      setSelectedId(null);
       setHistoryName(entry.file_name);
       setViewKey((k) => k + 1);
       setText(entry.text);
@@ -272,8 +342,16 @@ export default function App() {
     }
   }
 
+  /** Pliki do zrobienia: czekające, przerwane i z błędem. Gdy brak, ponownie wybrany plik. */
+  function pendingItems(): QueueItem[] {
+    const pending = queue.filter((i) => i.status !== "done" && i.status !== "running");
+    if (pending.length > 0) return pending;
+    return selectedItem ? [selectedItem] : [];
+  }
+
   async function handleTranscribe() {
-    if (!file) return;
+    const pending = pendingItems();
+    if (pending.length === 0) return;
 
     const taskId = ++currentTaskId.current;
 
@@ -281,49 +359,73 @@ export default function App() {
     setProgress(0);
     setText("");
     setSegments([]);
+    setSelectedId(null);
+    setHistoryName(null);
     setError(null);
 
-    try {
-      const path = (file as any).path ?? file.name;
-      const result = await transcribeFile(path, language, activeModelId, vocabulary);
+    let anyDone = false;
+    let lastError: string | null = null;
 
-      if (currentTaskId.current !== taskId) {
-        return;
-      }
+    for (let n = 0; n < pending.length; n++) {
+      const item = pending[n];
+      setQueuePos({ n: n + 1, total: pending.length });
+      setProgress(0);
+      patchQueueItem(item.id, { status: "running", error: undefined });
 
-      setProgress(100);
-      setText(result.text);
-      setSegments(result.segments);
-      setStatus("done");
-      if (historyEnabled && result.text.trim()) {
-        historyAdd({
-          file_name: file.name,
-          language: language || "auto",
-          model_id: activeModelId,
-          text: result.text,
-          segments: result.segments,
-        }).catch((e: any) => {
-          // Błąd zapisu historii nie psuje transkrypcji: tylko komunikat.
-          setError(`${t("historySaveError")}: ${e?.message ?? String(e)}`);
-        });
-      }
-      if (!firstTranscriptionDone) {
-        setFirstTranscriptionDone(true);
-        try {
-          localStorage.setItem(FIRST_TRANSCRIPTION_DONE_KEY, "1");
-        } catch {
-          // brak localStorage: komunikat pokaże się ponownie, to nieszkodliwe
+      try {
+        const result = await transcribeFile(item.path, language, activeModelId, vocabulary);
+        // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
+        if (currentTaskId.current !== taskId) return;
+
+        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments });
+        anyDone = true;
+        setProgress(100);
+        setSelectedId(item.id);
+        setViewKey((k) => k + 1);
+        setText(result.text);
+        setSegments(result.segments);
+        if (historyEnabled && result.text.trim()) {
+          historyAdd({
+            file_name: item.name,
+            language: language || "auto",
+            model_id: activeModelId,
+            text: result.text,
+            segments: result.segments,
+          }).catch((e: any) => {
+            // Błąd zapisu historii nie psuje transkrypcji: tylko komunikat.
+            setError(`${t("historySaveError")}: ${e?.message ?? String(e)}`);
+          });
         }
+        if (!firstTranscriptionDone) {
+          setFirstTranscriptionDone(true);
+          try {
+            localStorage.setItem(FIRST_TRANSCRIPTION_DONE_KEY, "1");
+          } catch {
+            // brak localStorage: komunikat pokaże się ponownie, to nieszkodliwe
+          }
+        }
+      } catch (e: any) {
+        if (currentTaskId.current !== taskId) return;
+        lastError = e?.message ?? String(e);
+        // Błąd jednego pliku nie zatrzymuje kolejki.
+        patchQueueItem(item.id, { status: "error", error: lastError ?? undefined });
       }
-    } catch (e: any) {
-      if (currentTaskId.current !== taskId) return;
+    }
+
+    setQueuePos(null);
+    if (anyDone) {
+      setStatus("done");
+    } else {
       setStatus("error");
-      setError(e?.message ?? String(e));
+      setError(lastError);
     }
   }
 
   async function handleCancel() {
     currentTaskId.current++;
+    // Przerwany plik i wszystkie dalsze zostają w kolejce; „Transkrybuj” wznawia.
+    setQueue((q) => q.map((i) => (i.status === "running" ? { ...i, status: "cancelled" } : i)));
+    setQueuePos(null);
     setStatus("cancelled");
     setProgress(0);
     try {
@@ -463,17 +565,16 @@ export default function App() {
 
     <main className="app__main">
     <DropZone
-    file={file}
-    onFile={(f) => {
-      setFile(f);
-      setHistoryName(null);
-      setText("");
-      setSegments([]);
-      setStatus("idle");
-      setError(null);
-      setProgress(0);
-      currentTaskId.current++;
-    }}
+    hasItems={queue.length > 0}
+    onPaths={handlePaths}
+    disabled={isBusy || isRecording}
+    />
+
+    <QueueList
+    items={queue}
+    selectedId={selectedId}
+    onSelect={showQueueItem}
+    onRemove={removeQueueItem}
     disabled={isBusy || isRecording}
     />
 
@@ -556,7 +657,7 @@ export default function App() {
     {!isBusy ? (
       <button
       className="btn btn--primary"
-      disabled={!file || isRecording}
+      disabled={pendingItems().length === 0 || isRecording}
       onClick={handleTranscribe}
       >
       {t("transcribe")}
@@ -570,20 +671,8 @@ export default function App() {
       </button>
     )}
 
-    {(file || historyName) && !isBusy && !isRecording && (
-      <button
-      className="btn btn--danger"
-      onClick={() => {
-        setFile(null);
-        setHistoryName(null);
-        setText("");
-        setSegments([]);
-        setStatus("idle");
-        setProgress(0);
-        setError(null);
-        currentTaskId.current++;
-      }}
-      >
+    {(queue.length > 0 || historyName) && !isBusy && !isRecording && (
+      <button className="btn btn--danger" onClick={clearAll}>
       {t("clear")}
       </button>
     )}
@@ -611,7 +700,13 @@ export default function App() {
     {isBusy && (
       <ProgressBar
       progress={progress}
-      label={t("progressLabel")}
+      label={
+        queuePos && queuePos.total > 1
+        ? `${t("progressLabel")} · ${t("queueFileOf")
+          .replace("{n}", String(queuePos.n))
+          .replace("{total}", String(queuePos.total))}`
+        : t("progressLabel")
+      }
       />
     )}
 
@@ -628,7 +723,9 @@ export default function App() {
                                 borderColor: "var(--border)",
       }}
       >
-      {t("cancelled")}
+      {queue.some((i) => i.status === "waiting" || i.status === "cancelled") && queue.length > 1
+        ? t("queueCancelled")
+        : t("cancelled")}
       </div>
     )}
 

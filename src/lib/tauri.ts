@@ -152,6 +152,11 @@ export type HistoryEntry = {
   segments: TranscriptSegment[];
 };
 
+/** Pliki i foldery -> lista plików audio/wideo (foldery bez podfolderów, bez powtórzeń). */
+export async function expandMediaPaths(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("expand_media_paths", { paths });
+}
+
 export async function historyAdd(entry: {
   file_name: string;
   language: string;

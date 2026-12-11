@@ -187,10 +187,21 @@ Nie rób wydania, tagu ani merge do `main`.
   - Zostało: test w `npm run tauri dev`: 2–3 transkrypcje, wyszukanie bez polskich znaków, otwarcie wpisu i eksport,
     usunięcie wpisu, wyłączenie zapisu, wyczyszczenie historii, ponowne uruchomienie (wpisy zostają).
 
+- Krok 5 (kolejka wielu plików), Linux 🔨, 2026-12-11:
+  - `queue.rs`: komenda `expand_media_paths` zamienia upuszczone/wybrane pliki i foldery na listę plików audio/wideo
+    (folder bez podfolderów, sortowanie po nazwie, bez powtórzeń). 4 testy, `cargo test` 61 OK.
+  - Interfejs: wybór wielu plików, przycisk „📁 Dodaj folder”, przeciąganie wielu plików i folderów, lista kolejki
+    (`QueueList.tsx`) ze statusem każdego pliku. Pliki idą po kolei; błąd jednego pliku nie zatrzymuje kolejki.
+    „Anuluj” przerywa kolejkę: bieżący plik dostaje status „przerwane”, reszta czeka, „Transkrybuj” wznawia.
+    Kliknięcie gotowego pliku pokazuje jego transkrypcję i eksport. Każdy wynik trafia do historii (krok 4).
+    Nagranie z mikrofonu/systemu dopisuje się do kolejki. Bez automatycznego zapisu plików (decyzja użytkownika).
+  - Zostało: test w `npm run tauri dev`: 3 pliki naraz, folder, jeden zły plik w środku, anulowanie i wznowienie,
+    klik w gotowy plik i eksport, usunięcie pozycji, „Wyczyść”, nagranie dopisane do kolejki.
+
 ## Stan systemów
 | System | Co teraz |
 |---|---|
-| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 (historia) 🔨: kod gotowy, czeka na test w aplikacji |
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 (historia) 🔨 i krok 5 (kolejka) 🔨: kod gotowy, czekają na test w aplikacji |
 | macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
 | Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 

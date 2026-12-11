@@ -36,6 +36,7 @@ pub fn run() {
             commands::history::history_get,
             commands::history::history_delete,
             commands::history::history_clear,
+            commands::queue::expand_media_paths,
             commands::model::check_model,
             commands::model::list_models,
             commands::model::list_llm_models,
