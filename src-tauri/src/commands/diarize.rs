@@ -329,6 +329,19 @@ pub fn split_by_speaker(segments: Vec<TranscriptSegment>, turns: &[SpeakerTurn])
             }
         }
         snap_to_sentences(&mut groups);
+        // Krótki urwany początek segmentu („Nie, to | życie, to konstans…”) po skończonym zdaniu
+        // należy do następnego mówcy: w tym segmencie nie ma wcześniejszego końca zdania.
+        let prev_closed = out
+            .last()
+            .is_none_or(|s: &TranscriptSegment| s.text.trim_end().ends_with(['.', '?', '!', '…']));
+        if prev_closed
+            && groups.len() >= 2
+            && groups[0].1.len() <= SNAP_MAX_WORDS
+            && !groups[0].1.iter().any(ends_sentence)
+        {
+            let (_, head) = groups.remove(0);
+            groups[0].1.splice(0..0, head);
+        }
         for (id, words) in groups {
             let (Some(a), Some(b)) = (words.first(), words.last()) else {
                 continue;
@@ -473,4 +486,22 @@ mod tests {
         assert_eq!(out[0].text, "eee tak");
     }
 
+    /// Nagranie z 2026-12-12: „Nie, to | życie, to konstans…” na początku segmentu, po skończonym zdaniu.
+    #[test]
+    fn short_unfinished_segment_start_goes_to_next_speaker() {
+        let turns = [turn(0, 1450, 0), turn(1450, 9000, 2)];
+        let question = seg(vec![word("Bez", 0, 400), word("zmian?", 400, 1000)]);
+        let answer = || seg(vec![word("Nie,", 1000, 1300), word("to", 1300, 1440), word("życie,", 1450, 2000),
+            word("to", 2000, 2200), word("konstans,", 2200, 2900), word("linia", 2900, 3200), word("prosta.", 3200, 4000)]);
+        let out = split_by_speaker(vec![question, answer()], &turns);
+        assert_eq!(out.iter().map(|s| (s.speaker, s.text.as_str())).collect::<Vec<_>>(),
+            [(Some(0), "Bez zmian?"), (Some(2), "Nie, to życie, to konstans, linia prosta.")]);
+        assert_eq!((out[1].start_ms, out[1].end_ms, out[1].words.len()), (1000, 4000, 7));
+
+        // Poprzedni segment urwany w pół zdania: to może być jego dalszy ciąg, więc zostaje.
+        let open = seg(vec![word("Jak", 0, 400), word("mówię,", 400, 1000)]);
+        let out = split_by_speaker(vec![open, answer()], &turns);
+        assert_eq!(out[1].text, "Nie, to");
+        assert_eq!(out[1].speaker, Some(0));
+    }
 }
