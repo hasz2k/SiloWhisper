@@ -72,6 +72,8 @@ export type TranscriptSegment = {
   words: TranscriptWord[];
   /** Numer mówcy z rozpoznawania mówców (0, 1, …); brak, gdy go nie było. */
   speaker?: number | null;
+  /** Ścieżka nagrania „mikrofon + dźwięk systemowy”, z której pochodzi segment; brak przy zwykłych plikach. */
+  track?: "mic" | "system" | null;
 };
 
 export type TranscriptionResult = {

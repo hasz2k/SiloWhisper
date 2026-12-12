@@ -222,7 +222,7 @@ mod tests {
             .map(|&(t, s, e)| TranscriptWord { start_ms: s, end_ms: e, text: t.to_string(), p: 1.0 })
             .collect();
         let text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
-        TranscriptSegment { start_ms, end_ms, text, words, speaker: None }
+        TranscriptSegment { start_ms, end_ms, text, words, speaker: None, track: None }
     }
 
     fn long_segment() -> TranscriptSegment {

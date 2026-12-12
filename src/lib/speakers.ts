@@ -11,6 +11,13 @@ export function speakerIds(segments: TranscriptSegment[]): number[] {
   return Array.from(ids).sort((a, b) => a - b);
 }
 
+/** Mówcy z nagrania „mikrofon + dźwięk systemowy”: użytkownik i jedyny mówca z systemu (null, gdy brak albo rozpoznano kilku). */
+export function trackSpeakers(segments: TranscriptSegment[]): { me: number | null; system: number | null } {
+  const ids = (track: "mic" | "system") => speakerIds(segments.filter((s) => s.track === track));
+  const system = ids("system");
+  return { me: ids("mic")[0] ?? null, system: system.length === 1 ? system[0] : null };
+}
+
 /**
  * Tekst z etykietami mówców: kolejne segmenty tego samego mówcy łączy w jeden akapit
  * „Nazwa: tekst1 tekst2”, akapity oddziela pustą linią ("\n\n"). Segment bez mówcy

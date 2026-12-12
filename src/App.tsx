@@ -41,7 +41,7 @@ import {
   TranscriptSegment,
   WhisperModelInfo,
 } from "./lib/tauri";
-import { buildSpeakerText, speakerIds } from "./lib/speakers";
+import { buildSpeakerText, speakerIds, trackSpeakers } from "./lib/speakers";
 import { listen } from "@tauri-apps/api/event";
 import { useLanguage } from "./LanguageContext";
 
@@ -282,8 +282,14 @@ export default function App() {
   }, []);
 
   const speakers = useMemo(() => speakerIds(segments), [segments]);
+  const tracks = useMemo(() => trackSpeakers(segments), [segments]);
+  function defaultSpeakerName(id: number): string {
+    if (id === tracks.me) return t("speakerMe");
+    if (id === tracks.system) return t("speakerSystem");
+    return t("speakerDefault").replace("{n}", String(id + 1));
+  }
   function speakerName(id: number): string {
-    return speakerNames[id]?.trim() || t("speakerDefault").replace("{n}", String(id + 1));
+    return speakerNames[id]?.trim() || defaultSpeakerName(id);
   }
   /** Tekst do widoku, eksportów TXT/PDF/DOCX i podsumowania AI: z etykietami mówców, gdy są. */
   const displayText = speakers.length > 0 ? buildSpeakerText(segments, speakerName) : text;
@@ -988,8 +994,8 @@ export default function App() {
         key={id}
         className="speakers__name"
         value={speakerNames[id] ?? ""}
-        placeholder={t("speakerDefault").replace("{n}", String(id + 1))}
-        aria-label={t("speakerDefault").replace("{n}", String(id + 1))}
+        placeholder={defaultSpeakerName(id)}
+        aria-label={defaultSpeakerName(id)}
         maxLength={40}
         onChange={(e) => setSpeakerNames((names) => ({ ...names, [id]: e.target.value }))}
         />

@@ -51,6 +51,8 @@ pub async fn start_system_capture(
     mic_id: Option<String>,
     state: State<'_, CaptureState>,
 ) -> Result<(), String> {
+    // Ścieżki po przerwanym nagraniu mieszanym nie mogą przykleić się do nowego nagrania.
+    super::capture_mix::remove_tracks(&std::env::temp_dir().join("ai_transkrypt_capture.wav"));
     match mic_id {
         Some(mic) => platform::start_mixed_capture(source_id, mic, &state),
         None => platform::start_system_capture(source_id, state),

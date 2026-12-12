@@ -21,6 +21,44 @@ pub fn mix_end_aligned(a: &[i16], b: &[i16]) -> Vec<i16> {
     out
 }
 
+/// Dokłada ciszę na początku, żeby ścieżka miała `len` próbek (wyrównanie do końca, jak w `mix_end_aligned`).
+fn pad_start(x: &[i16], len: usize) -> Vec<i16> {
+    let mut out = vec![0; len.saturating_sub(x.len())];
+    out.extend_from_slice(x);
+    out
+}
+
+/// Osobne ścieżki nagrania mieszanego: (mikrofon, dźwięk systemowy), obok pliku nagrania.
+/// Whisper z miksu zapisuje tylko jeden z dwóch głosów naraz, dlatego transkrypcja bierze je osobno.
+/// Rozszerzenie inne niż audio: dodanie całego folderu do kolejki ich nie dubluje. W środku zwykły WAV.
+pub fn track_paths(recording: &Path) -> (PathBuf, PathBuf) {
+    (recording.with_extension("mic.track"), recording.with_extension("system.track"))
+}
+
+/// Usuwa osobne ścieżki nagrania, jeśli są.
+pub fn remove_tracks(recording: &Path) {
+    let (mic, sys) = track_paths(recording);
+    let _ = std::fs::remove_file(mic);
+    let _ = std::fs::remove_file(sys);
+}
+
+/// Czyta osobne ścieżki nagrania (16 kHz mono, ta sama oś czasu co nagranie). `None`, gdy to zwykły plik
+/// albo którejś ścieżki nie da się odczytać: wtedy transkrypcja idzie z samego nagrania.
+pub fn read_tracks(recording: &Path) -> Option<(Vec<f32>, Vec<f32>)> {
+    let (mic, sys) = track_paths(recording);
+    if !mic.exists() || !sys.exists() {
+        return None;
+    }
+    let to_f32 = |x: Vec<i16>| x.into_iter().map(|v| v as f32 / 32768.0).collect();
+    match (read_samples(&mic), read_samples(&sys)) {
+        (Ok(m), Ok(s)) => Some((to_f32(m), to_f32(s))),
+        (Err(e), _) | (_, Err(e)) => {
+            eprintln!("[mix] osobne ścieżki pominięte: {e}");
+            None
+        }
+    }
+}
+
 /// Docelowa głośność (RMS) każdej ścieżki przed zmiksowaniem i największe wzmocnienie.
 /// Cichy mikrofon Bluetooth nie ginie wtedy pod głośnym filmem.
 pub const TARGET_RMS: f64 = 3000.0;
@@ -116,7 +154,22 @@ fn read_samples(path: &Path) -> Result<Vec<i16>, String> {
     Ok(reader.samples::<i16>().map_while(Result::ok).collect())
 }
 
-/// Miesza dwa pliki WAV do `out` (16 kHz mono). Brakujący plik traktuje jak ciszę;
+fn write_wav(path: &Path, samples: &[i16]) -> Result<(), String> {
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut w = hound::WavWriter::create(path, spec).map_err(|e| format!("{}: {}", path.display(), e))?;
+    for &s in samples {
+        w.write_sample(s).map_err(|e| e.to_string())?;
+    }
+    w.finalize().map_err(|e| e.to_string())
+}
+
+/// Miesza mikrofon (`a`) i dźwięk systemowy (`b`) do `out` (16 kHz mono), a obok zapisuje obie ścieżki
+/// osobno (`track_paths`), tej samej długości co miks. Brakujący plik traktuje jak ciszę;
 /// błąd tylko wtedy, gdy oba są puste.
 pub fn mix_wav_files(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
     let sa = read_samples(a)?;
@@ -135,24 +188,26 @@ pub fn mix_wav_files(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
     };
     stats(&a.display().to_string(), &sa);
     stats(&b.display().to_string(), &sb);
-    let mixed = mix_end_aligned(
-        &normalize_gain(&sa, TARGET_RMS, max_gain_for(&sa)),
-        &normalize_gain(&sb, TARGET_RMS, max_gain_for(&sb)),
-    );
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: RATE,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
-    let mut w = hound::WavWriter::create(out, spec).map_err(|e| format!("{}: {}", out.display(), e))?;
-    for s in mixed {
-        w.write_sample(s).map_err(|e| e.to_string())?;
+    let sa = normalize_gain(&sa, TARGET_RMS, max_gain_for(&sa));
+    let sb = normalize_gain(&sb, TARGET_RMS, max_gain_for(&sb));
+    let mixed = mix_end_aligned(&sa, &sb);
+    write_wav(out, &mixed)?;
+    // Bez osobnych ścieżek nagranie nadal jest dobre: transkrypcja pójdzie wtedy z miksu.
+    let (mic, sys) = track_paths(out);
+    let tracks = write_wav(&mic, &pad_start(&sa, mixed.len())).and_then(|()| write_wav(&sys, &pad_start(&sb, mixed.len())));
+    if let Err(e) = tracks {
+        eprintln!("[mix] nie zapisano osobnych ścieżek: {e}");
+        remove_tracks(out);
     }
-    w.finalize().map_err(|e| e.to_string())
+    Ok(())
 }
 
-/// Przenosi gotowe nagranie pod niepowtarzalną nazwę `<stem>.wav` w tym samym katalogu
+fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
+        .or_else(|_| std::fs::copy(from, to).map(|_| ()).and_then(|()| std::fs::remove_file(from)))
+}
+
+/// Przenosi gotowe nagranie (z osobnymi ścieżkami, jeśli są) pod niepowtarzalną nazwę `<stem>.wav` w tym samym katalogu
 /// (dopisuje -2, -3…, gdy plik już jest). Zwraca nową ścieżkę.
 pub fn rename_recording(path: &Path, stem: &str) -> Result<PathBuf, String> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
@@ -163,16 +218,23 @@ pub fn rename_recording(path: &Path, stem: &str) -> Result<PathBuf, String> {
         target = dir.join(format!("{base}-{n}.wav"));
         n += 1;
     }
-    std::fs::rename(path, &target)
-        .or_else(|_| std::fs::copy(path, &target).map(|_| ()).and_then(|_| std::fs::remove_file(path)))
-        .map_err(|e| {
-            format!(
-                "Nie można zapisać nagrania jako {}: {}. Nagranie zostało w {}",
-                target.display(),
-                e,
-                path.display()
-            )
-        })?;
+    move_file(path, &target).map_err(|e| {
+        format!(
+            "Nie można zapisać nagrania jako {}: {}. Nagranie zostało w {}",
+            target.display(),
+            e,
+            path.display()
+        )
+    })?;
+    // Osobne ścieżki idą za nagraniem. Niepełny komplet nic nie daje, więc wtedy usuwamy obie.
+    let (from, to) = (track_paths(path), track_paths(&target));
+    if from.0.exists() && from.1.exists() {
+        if let Err(e) = move_file(&from.0, &to.0).and_then(|()| move_file(&from.1, &to.1)) {
+            eprintln!("[mix] nie przeniesiono osobnych ścieżek: {e}");
+            remove_tracks(&target);
+            remove_tracks(path);
+        }
+    }
     Ok(target)
 }
 
@@ -300,6 +362,30 @@ mod tests {
         assert_eq!(first, dir.join("rec.wav"));
         std::fs::copy(&first, &out).unwrap();
         assert_eq!(rename_recording(&out, "rec").unwrap(), dir.join("rec-2.wav"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn separate_tracks_share_the_time_axis_and_follow_the_recording() {
+        let dir = std::env::temp_dir().join(format!("silowhisper-tracks-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mic, sys, out) = (dir.join("m.wav"), dir.join("s.wav"), dir.join("out.wav"));
+        write_wav(&mic, &[7, -7]).unwrap();
+        write_wav(&sys, &[1, 2, 3, 4]).unwrap();
+        mix_wav_files(&mic, &sys, &out).unwrap();
+
+        // Krótszy mikrofon dostaje ciszę na początku, tak samo jak w miksie.
+        let rec = rename_recording(&out, "rec").unwrap();
+        assert!(read_tracks(&out).is_none(), "ścieżki nie mogą zostać przy starej nazwie");
+        let (m, s) = read_tracks(&rec).unwrap();
+        let back = |x: Vec<f32>| x.into_iter().map(|v| (v * 32768.0).round() as i16).collect::<Vec<_>>();
+        assert_eq!(back(m), vec![0, 0, 7, -7]);
+        assert_eq!(back(s), vec![1, 2, 3, 4]);
+
+        // Niepełny komplet: transkrypcja ma iść z samego nagrania.
+        std::fs::remove_file(track_paths(&rec).0).unwrap();
+        assert!(read_tracks(&rec).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

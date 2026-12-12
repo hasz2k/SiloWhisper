@@ -1,5 +1,5 @@
 use crate::audio::decode::decode_to_16k_mono;
-use crate::commands::{diarize, license};
+use crate::commands::{capture_mix, diarize, license};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
 use crate::AppState;
@@ -36,6 +36,25 @@ pub struct TranscriptSegment {
     /// Numer mówcy z diaryzacji (0, 1, 2…); brak, gdy diaryzacji nie było.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub speaker: Option<u32>,
+    /// Ścieżka nagrania mieszanego, z której pochodzi segment; brak przy zwykłych plikach.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<Track>,
+}
+
+/// Ścieżka nagrania „mikrofon + dźwięk systemowy”.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Track {
+    Mic,
+    System,
+}
+
+/// Dźwięk do transkrypcji: cały plik (`track: None`) albo jedna ścieżka nagrania mieszanego.
+struct Input {
+    track: Option<Track>,
+    audio: Vec<f32>,
+    /// Fragmenty po wycięciu ciszy (puste: dźwięk bez zmian).
+    spans: Vec<Span>,
 }
 
 /// Token tekstowy whispera: surowe bajty, czasy w milisekundach, prawdopodobieństwo.
@@ -217,12 +236,18 @@ async fn transcribe_inner(
     }
 
     // Dekodowanie audio (blokujące – przenieś do spawn_blocking)
-    let app_clone = app.clone();
-    let audio_samples = tokio::task::spawn_blocking(move || decode_to_16k_mono(&file_path))
+    // Nagranie mieszane ma obok osobne ścieżki mikrofonu i systemu: przepisujemy je osobno,
+    // bo z miksu Whisper zapisuje tylko jeden z dwóch głosów naraz.
+    let sources: Vec<(Option<Track>, Vec<f32>)> = tokio::task::spawn_blocking(move || {
+        match capture_mix::read_tracks(&file_path) {
+            Some((mic, system)) => Ok(vec![(Some(Track::Mic), mic), (Some(Track::System), system)]),
+            None => decode_to_16k_mono(&file_path).map(|audio| vec![(None, audio)]),
+        }
+    })
     .await
     .map_err(|e| anyhow!("Błąd zadania dekodowania: {e}"))??;
 
-    if audio_samples.is_empty() {
+    if sources.iter().all(|(_, audio)| audio.is_empty()) {
         return Err(anyhow!("Brak danych audio"));
     }
 
@@ -231,39 +256,116 @@ async fn transcribe_inner(
         return Err(anyhow!("Transkrypcja anulowana"));
     }
 
-    let diarize_cancel = cancel_flag.clone();
-    // Diaryzacja idzie na całym nagraniu (czasy segmentów są już przeliczone na oryginał).
-    let original = speakers.is_some().then(|| audio_samples.clone());
+    // Diaryzacja idzie na całym nagraniu (czasy segmentów są już przeliczone na oryginał),
+    // a w nagraniu mieszanym tylko na dźwięku systemowym: na mikrofonie mówi użytkownik.
+    let mut original: Option<Vec<f32>> = None;
 
     // Wycinanie ciszy (Silero VAD): Whisper dostaje tylko mowę, czasy przeliczamy z powrotem.
     // Błąd VAD nie psuje transkrypcji: wtedy idzie całe nagranie.
-    let vad_model = app.path().resource_dir().ok().map(|d| d.join(vad::MODEL_FILE));
-    let (audio_samples, spans): (Vec<f32>, Vec<Span>) = match vad_model.filter(|p| use_vad && p.exists()) {
-        Some(model) => tokio::task::spawn_blocking(move || apply_vad(&model, audio_samples))
+    let vad_model = app.path().resource_dir().ok().map(|d| d.join(vad::MODEL_FILE)).filter(|p| p.exists());
+    let mut inputs: Vec<Input> = Vec::new();
+    for (track, audio) in sources {
+        let keep = (speakers.is_some() && track != Some(Track::Mic)).then(|| audio.clone());
+        let model = vad_model.clone();
+        let input = tokio::task::spawn_blocking(move || prepare_input(track, audio, use_vad, model.as_deref()))
             .await
-            .map_err(|e| anyhow!("Błąd zadania VAD: {e}"))??,
-        None => (audio_samples, Vec::new()),
-    };
+            .map_err(|e| anyhow!("Błąd zadania VAD: {e}"))?;
+        if let Some(input) = input {
+            original = original.or(keep);
+            inputs.push(input);
+        }
+    }
+    if inputs.is_empty() {
+        return Err(anyhow!("Nie wykryto mowy w nagraniu. Wyłącz „Wycinaj ciszę”, jeśli to pomyłka."));
+    }
 
     // Transkrypcja
-    let app_clone2 = app_clone.clone();
-    let result = tokio::task::spawn_blocking(move || -> Result<TranscriptionResult> {
-        let ctx = WhisperContext::new_with_params(
-            model_path.to_str().unwrap(),
-                                                  WhisperContextParameters::default(),
-        )
-        .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
+    let app_progress = app.clone();
+    let cancel = cancel_flag.clone();
+    let parts = tokio::task::spawn_blocking(move || {
+        run_whisper(&model_path, &inputs, &language, vocabulary.as_deref(), &cancel, move |percent| {
+            let _ = app_progress.emit("transcription-progress", ProgressPayload { percent });
+        })
+    })
+    .await
+    .map_err(|e| anyhow!("Błąd zadania transkrypcji: {e}"))??;
 
-        let mut state = ctx
-        .create_state()
-        .map_err(|e| anyhow!("Nie można utworzyć stanu: {e}"))?;
-
-        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        if language.is_empty() {
-            params.set_language(None); // auto-detekcja
-        } else {
-            params.set_language(Some(&language));
+    let mut whole: Option<(String, Vec<TranscriptSegment>)> = None;
+    let (mut mic, mut system) = (Vec::new(), Vec::new());
+    for (track, text, segments) in parts {
+        match track {
+            None => whole = Some((text, segments)),
+            Some(Track::Mic) => mic = segments,
+            Some(Track::System) => system = segments,
         }
+    }
+
+    let mut speakers_limit_ms = None;
+    let mut diarized = false;
+    if let (Some(num_speakers), Some(original)) = (speakers, original) {
+        // Podana liczba mówców obejmuje użytkownika, jeśli odezwał się do mikrofonu.
+        let num_speakers = num_speakers.map(|n| if mic.is_empty() { n } else { (n - 1).max(1) });
+        let limit_ms = diarize::limit_ms(license::current(&app).is_some());
+        let audio_ms = original.len() as u64 / 16;
+        let app_progress = app.clone();
+        let turns = diarize::run(&app, &models_dir, &original, num_speakers, limit_ms, &cancel_flag, move |percent| {
+            let _ = app_progress.emit("diarization-progress", ProgressPayload { percent });
+        })
+        .await?;
+        let count = turns.iter().map(|t| t.speaker).collect::<std::collections::BTreeSet<_>>().len();
+        eprintln!("[diarize] {} wypowiedzi, {} mówców", turns.len(), count);
+        system = diarize::split_by_speaker(system, &turns);
+        whole = whole.map(|(text, segments)| (text, diarize::split_by_speaker(segments, &turns)));
+        speakers_limit_ms = limit_ms.filter(|l| audio_ms > *l);
+        diarized = true;
+    }
+
+    let (text, segments) = whole.unwrap_or_else(|| {
+        let segments = merge_tracks(mic, system, diarized);
+        let text = segments.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
+        (text, segments)
+    });
+    Ok(TranscriptionResult { text, segments, speakers_limit_ms })
+}
+
+/// Przygotowuje dźwięk do transkrypcji. `None`: nie ma w nim mowy.
+/// Na osobnych ścieżkach wykrywanie mowy działa zawsze, także przy wyłączonym „Wycinaj ciszę”:
+/// są na nich długie przerwy, w których Whisper gubi czasy i zmyśla tekst.
+fn prepare_input(track: Option<Track>, audio: Vec<f32>, use_vad: bool, vad_model: Option<&std::path::Path>) -> Option<Input> {
+    // Same zera: brak zgody na mikrofon albo nic nie grało.
+    if track.is_some() && audio.iter().all(|s| *s == 0.0) {
+        return None;
+    }
+    let (audio, spans) = match vad_model.filter(|_| use_vad || track.is_some()) {
+        Some(model) => apply_vad(model, audio)?,
+        None => (audio, Vec::new()),
+    };
+    Some(Input { track, audio, spans })
+}
+
+/// Przepisuje kolejno wszystkie wejścia jednym wczytanym modelem. Postęp (0–100) liczony łącznie.
+fn run_whisper(
+    model_path: &std::path::Path,
+    inputs: &[Input],
+    language: &str,
+    vocabulary: Option<&str>,
+    cancel_flag: &Arc<AtomicBool>,
+    on_progress: impl Fn(u8) + Clone + 'static,
+) -> Result<Vec<(Option<Track>, String, Vec<TranscriptSegment>)>> {
+    let model = model_path.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
+    let ctx = WhisperContext::new_with_params(model, WhisperContextParameters::default())
+        .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
+    // Słownik nazw i terminów jako podpowiedź (initial prompt).
+    let initial_prompt = vocabulary.and_then(build_initial_prompt);
+    let total = inputs.iter().map(|i| i.audio.len()).sum::<usize>().max(1);
+    let mut done = 0;
+    let mut out = Vec::with_capacity(inputs.len());
+
+    for input in inputs {
+        let mut state = ctx.create_state().map_err(|e| anyhow!("Nie można utworzyć stanu: {e}"))?;
+        let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+        // Pusty język: auto-detekcja.
+        params.set_language(Some(language).filter(|l| !l.is_empty()));
         params.set_print_special(false);
         params.set_print_progress(false);
         params.set_print_realtime(false);
@@ -272,92 +374,72 @@ async fn transcribe_inner(
         params.set_translate(false);
         // Znaczniki czasu dla pojedynczych tokenów, z których składamy słowa.
         params.set_token_timestamps(true);
-        // Słownik nazw i terminów jako podpowiedź (initial prompt).
-        let initial_prompt = vocabulary.as_deref().and_then(build_initial_prompt);
         if let Some(prompt) = initial_prompt.as_deref() {
             params.set_initial_prompt(prompt);
         }
 
-        // Callback progresu
-        let app_for_cb = app_clone2.clone();
+        let report = on_progress.clone();
+        let len = input.audio.len();
         params.set_progress_callback_safe(move |progress: i32| {
-            let percent = (progress.clamp(0, 100)) as u8;
-            let _ = app_for_cb.emit("transcription-progress", ProgressPayload { percent });
+            report(((done * 100 + len * progress.clamp(0, 100) as usize) / total) as u8);
         });
 
-        // Przygotuj wskaźnik do flagi – musi żyć przez cały czas trwania state.full()
+        // Wskaźnik do flagi musi żyć przez cały czas trwania state.full().
         let flag_ptr = Arc::into_raw(cancel_flag.clone()) as *mut c_void;
-
         unsafe {
             params.set_abort_callback(Some(abort_callback_trampoline));
             params.set_abort_callback_user_data(flag_ptr);
         }
-
-        let full_res = state.full(params, &audio_samples);
-
-        // Po zakończeniu (sukces lub błąd) – odzyskaj wskaźnik, żeby uniknąć wycieku pamięci
+        let full_res = state.full(params, &input.audio);
+        // Po zakończeniu (sukces lub błąd) odzyskaj wskaźnik, żeby uniknąć wycieku pamięci.
         unsafe {
             let _ = Arc::from_raw(flag_ptr as *const AtomicBool);
         }
-
         if cancel_flag.load(Ordering::Relaxed) {
             return Err(anyhow!("Transkrypcja anulowana"));
         }
-
         full_res.map_err(|e| anyhow!("Błąd transkrypcji: {e}"))?;
 
-        let (full_text, segments) = collect_segments(&ctx, &state, &spans);
-
-        let _ = app_clone2.emit(
-            "transcription-progress",
-            ProgressPayload { percent: 100 },
-        );
-
-        Ok(TranscriptionResult {
-            text: full_text,
-            segments,
-            speakers_limit_ms: None,
-        })
-    })
-    .await
-    .map_err(|e| anyhow!("Błąd zadania transkrypcji: {e}"))??;
-
-    let (Some(num_speakers), Some(original)) = (speakers, original) else {
-        return Ok(result);
-    };
-    let limit_ms = diarize::limit_ms(license::current(&app).is_some());
-    let audio_ms = original.len() as u64 / 16;
-    let app_progress = app.clone();
-    let turns = diarize::run(&app, &models_dir, &original, num_speakers, limit_ms, &diarize_cancel, move |percent| {
-        let _ = app_progress.emit("diarization-progress", ProgressPayload { percent });
-    })
-    .await?;
-    let count = turns.iter().map(|t| t.speaker).collect::<std::collections::BTreeSet<_>>().len();
-    eprintln!("[diarize] {} wypowiedzi, {} mówców", turns.len(), count);
-    Ok(TranscriptionResult {
-        text: result.text,
-        segments: diarize::split_by_speaker(result.segments, &turns),
-        speakers_limit_ms: limit_ms.filter(|l| audio_ms > *l),
-    })
+        let (text, segments) = collect_segments(&ctx, &state, &input.spans);
+        out.push((input.track, text, segments));
+        done += len;
+    }
+    on_progress(100);
+    Ok(out)
 }
 
-/// Zbiera tekst i segmenty (ze słowami) z zakończonego przebiegu whispera.
+/// Składa segmenty obu ścieżek w jedną rozmowę według czasu (przy równym czasie najpierw mikrofon).
+/// Użytkownik (mikrofon) to mówca 0, dźwięk systemowy to mówca 1, a po diaryzacji mówcy 1, 2…
+fn merge_tracks(mut mic: Vec<TranscriptSegment>, mut system: Vec<TranscriptSegment>, diarized: bool) -> Vec<TranscriptSegment> {
+    for s in &mut mic {
+        s.track = Some(Track::Mic);
+        s.speaker = Some(0);
+    }
+    for s in &mut system {
+        s.track = Some(Track::System);
+        s.speaker = if diarized { s.speaker.map(|id| id + 1) } else { Some(1) };
+    }
+    mic.append(&mut system);
+    mic.sort_by_key(|s| s.start_ms);
+    mic
+}
+
 /// Najmniejsza część nagrania, której wycięcie się opłaca: poniżej 5% ciszy zostawiamy całość
 /// (sklejanie dodaje przerwy między fragmentami, a nic nie zyskujemy).
 const MIN_VAD_CUT: f64 = 0.05;
 
 /// Wykrywa mowę i wycina ciszę. Zwraca nagranie do transkrypcji i fragmenty do przeliczenia czasów
-/// (pusta lista: nagranie bez zmian). Bez wykrytej mowy zwraca błąd.
-fn apply_vad(model: &std::path::Path, audio: Vec<f32>) -> Result<(Vec<f32>, Vec<Span>)> {
+/// (pusta lista: nagranie bez zmian). `None`: nie ma mowy.
+fn apply_vad(model: &std::path::Path, audio: Vec<f32>) -> Option<(Vec<f32>, Vec<Span>)> {
     let speech = match vad::detect_speech(model, &audio) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("[vad] pominięty: {e}");
-            return Ok((audio, Vec::new()));
+            return Some((audio, Vec::new()));
         }
     };
     if speech.is_empty() {
-        return Err(anyhow!("Nie wykryto mowy w nagraniu. Wyłącz „Wycinaj ciszę”, jeśli to pomyłka."));
+        return None;
     }
     let (compacted, spans) = vad::compact(&audio, &speech, vad::GAP_SAMPLES);
     let speech_len: usize = spans.iter().map(|s| s.len).sum();
@@ -369,11 +451,12 @@ fn apply_vad(model: &std::path::Path, audio: Vec<f32>) -> Result<(Vec<f32>, Vec<
         spans.len()
     );
     if (total - speech_len.min(total)) as f64 / (total as f64) < MIN_VAD_CUT {
-        return Ok((audio, Vec::new()));
+        return Some((audio, Vec::new()));
     }
-    Ok((compacted, spans))
+    Some((compacted, spans))
 }
 
+/// Zbiera tekst i segmenty (ze słowami) z zakończonego przebiegu whispera.
 fn collect_segments(
     ctx: &WhisperContext,
     state: &WhisperState,
@@ -420,6 +503,7 @@ fn collect_segments(
                     text: cleaned,
                     words,
                     speaker: None,
+                    track: None,
                 });
             }
         }
@@ -629,5 +713,76 @@ mod tests {
             assert!(s.words.iter().all(|w| w.start_ms >= s.start_ms && w.end_ms <= s.end_ms));
             assert!(!joined.contains('\u{FFFD}'), "zepsute znaki: {joined}");
         }
+    }
+
+    fn at(start_ms: u64, text: &str, speaker: Option<u32>) -> TranscriptSegment {
+        TranscriptSegment { start_ms, end_ms: start_ms + 500, text: text.into(), words: vec![], speaker, track: None }
+    }
+
+    #[test]
+    fn merged_tracks_are_ordered_by_time_and_labeled() {
+        let mic = vec![at(2000, "ja1", None), at(9000, "ja2", None)];
+        let sys = vec![at(0, "film1", None), at(2000, "film2", None), at(5000, "film3", None)];
+        let out = merge_tracks(mic, sys, false);
+        let got: Vec<_> = out.iter().map(|s| (s.text.as_str(), s.speaker, s.track)).collect();
+        assert_eq!(got, [
+            ("film1", Some(1), Some(Track::System)),
+            ("ja1", Some(0), Some(Track::Mic)),
+            ("film2", Some(1), Some(Track::System)),
+            ("film3", Some(1), Some(Track::System)),
+            ("ja2", Some(0), Some(Track::Mic)),
+        ]);
+    }
+
+    #[test]
+    fn diarized_system_speakers_are_numbered_after_the_user() {
+        let sys = vec![at(0, "a", Some(0)), at(1000, "b", Some(1)), at(2000, "c", None)];
+        let out = merge_tracks(vec![], sys, true);
+        assert_eq!(out.iter().map(|s| s.speaker).collect::<Vec<_>>(), [Some(1), Some(2), None]);
+    }
+
+    #[test]
+    fn track_survives_history_json_and_old_entries_still_load() {
+        let seg = &merge_tracks(vec![at(0, "a", None)], vec![], false)[0];
+        let json = serde_json::to_string(seg).unwrap();
+        assert!(json.contains(r#""track":"mic""#), "{json}");
+        assert_eq!(serde_json::from_str::<TranscriptSegment>(&json).unwrap().track, Some(Track::Mic));
+        let old = r#"{"start_ms":0,"end_ms":1,"text":"x"}"#;
+        assert_eq!(serde_json::from_str::<TranscriptSegment>(old).unwrap().track, None);
+    }
+
+    #[test]
+    fn silent_track_is_skipped() {
+        assert!(prepare_input(Some(Track::Mic), vec![0.0; 16_000], false, None).is_none());
+        assert!(prepare_input(None, vec![0.0; 16_000], false, None).is_some());
+    }
+
+    /// Prawdziwe ścieżki mikrofonu i systemu. Uruchom:
+    /// AI_TRANSKRYPT_TEST_MIC=... AI_TRANSKRYPT_TEST_SYS=... AI_TRANSKRYPT_TEST_MODEL=... \
+    ///   cargo test separate_tracks_from_files -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn separate_tracks_from_files() {
+        let env = |k: &str| PathBuf::from(std::env::var(k).expect(k));
+        let dir = std::env::temp_dir().join(format!("silowhisper-e2e-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("out.wav");
+        capture_mix::mix_wav_files(&env("AI_TRANSKRYPT_TEST_MIC"), &env("AI_TRANSKRYPT_TEST_SYS"), &out).unwrap();
+        let (mic, sys) = capture_mix::read_tracks(&out).unwrap();
+        let vad_model = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
+        let inputs: Vec<Input> = [(Track::Mic, mic), (Track::System, sys)]
+            .into_iter()
+            .filter_map(|(t, a)| prepare_input(Some(t), a, true, Some(&vad_model)))
+            .collect();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let parts = run_whisper(&env("AI_TRANSKRYPT_TEST_MODEL"), &inputs, "pl", None, &cancel, |_| {}).unwrap();
+        let (mut mic, mut sys) = (vec![], vec![]);
+        for (t, _, segs) in parts {
+            if t == Some(Track::Mic) { mic = segs } else { sys = segs }
+        }
+        for s in merge_tracks(mic, sys, false) {
+            eprintln!("[{:>5.1}-{:>5.1}] {:?}: {}", s.start_ms as f64 / 1e3, s.end_ms as f64 / 1e3, s.track.unwrap(), s.text);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

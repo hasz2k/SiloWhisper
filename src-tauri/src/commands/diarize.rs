@@ -355,6 +355,7 @@ pub fn split_by_speaker(segments: Vec<TranscriptSegment>, turns: &[SpeakerTurn])
                 text: words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "),
                 words,
                 speaker: Some(id),
+                track: seg.track,
             });
         }
     }
@@ -378,7 +379,7 @@ mod tests {
         let start_ms = words.first().map(|w| w.start_ms).unwrap_or(0);
         let end_ms = words.last().map(|w| w.end_ms).unwrap_or(0);
         let text = words.iter().map(|w| w.text.clone()).collect::<Vec<_>>().join(" ");
-        TranscriptSegment { start_ms, end_ms, text, words, speaker: None }
+        TranscriptSegment { start_ms, end_ms, text, words, speaker: None, track: None }
     }
 
     #[test]
@@ -473,7 +474,7 @@ mod tests {
         assert_eq!(out[0].speaker, Some(0));
         assert_eq!(out[0].end_ms, 5300);
 
-        let empty = TranscriptSegment { start_ms: 200, end_ms: 800, text: "x".into(), words: vec![], speaker: None };
+        let empty = TranscriptSegment { start_ms: 200, end_ms: 800, text: "x".into(), words: vec![], speaker: None, track: None };
         let out = split_by_speaker(vec![empty], &turns);
         assert_eq!(out[0].speaker, Some(0));
         assert_eq!(out[0].text, "x");

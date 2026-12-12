@@ -205,7 +205,7 @@ mod tests {
             .map(|&(t, a, b)| TranscriptWord { start_ms: a, end_ms: b, text: t.into(), p: 0.9 })
             .collect();
         let text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
-        TranscriptSegment { start_ms, end_ms, text, words, speaker: None }
+        TranscriptSegment { start_ms, end_ms, text, words, speaker: None, track: None }
     }
     fn ospan(a_ms: usize, b_ms: usize) -> Span {
         Span { orig_start: a_ms * 16, out_start: 0, len: (b_ms - a_ms) * 16 }
