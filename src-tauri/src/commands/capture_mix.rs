@@ -97,6 +97,8 @@ pub fn sanitize_stem(stem: &str) -> String {
     out
 }
 
+/// Czyta nagranie jako 16 kHz mono. Inne formaty przelicza dekoder aplikacji
+/// (mikrofon na macOS nagrywa z częstotliwością urządzenia, zwykle 44,1 albo 48 kHz).
 fn read_samples(path: &Path) -> Result<Vec<i16>, String> {
     if !path.exists() {
         return Ok(Vec::new());
@@ -104,19 +106,17 @@ fn read_samples(path: &Path) -> Result<Vec<i16>, String> {
     let mut reader = hound::WavReader::open(path).map_err(|e| format!("{}: {}", path.display(), e))?;
     let spec = reader.spec();
     if spec.channels != 1 || spec.sample_rate != RATE || spec.bits_per_sample != 16 {
-        return Err(format!(
-            "{}: oczekiwano 16 kHz mono 16 bit, jest {} Hz, {} kan., {} bit",
-            path.display(),
-            spec.sample_rate,
-            spec.channels,
-            spec.bits_per_sample
-        ));
+        if reader.len() == 0 {
+            return Ok(Vec::new());
+        }
+        let samples = crate::audio::decode::decode_to_16k_mono(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        return Ok(samples.into_iter().map(|v| (v.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).collect());
     }
     // Nagranie przerwane w trakcie zapisu może mieć uciętą ostatnią próbkę: bierzemy tyle, ile się da.
     Ok(reader.samples::<i16>().map_while(Result::ok).collect())
 }
 
-/// Miesza dwa pliki WAV (16 kHz mono) do `out`. Brakujący plik traktuje jak ciszę;
+/// Miesza dwa pliki WAV do `out` (16 kHz mono). Brakujący plik traktuje jak ciszę;
 /// błąd tylko wtedy, gdy oba są puste.
 pub fn mix_wav_files(a: &Path, b: &Path, out: &Path) -> Result<(), String> {
     let sa = read_samples(a)?;
@@ -247,6 +247,35 @@ mod tests {
         assert_eq!(sanitize_stem(""), "nagranie");
         assert_eq!(sanitize_stem(&"x".repeat(100)).len(), 64);
         assert_eq!(sanitize_stem("łódź"), "__d_");
+    }
+
+    #[test]
+    fn microphone_at_48_khz_is_resampled_before_mixing() {
+        let dir = std::env::temp_dir().join(format!("silowhisper-mix48-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (mic, sys, out) = (dir.join("mic.wav"), dir.join("sys.wav"), dir.join("out.wav"));
+        // Mikrofon 48 kHz: 1 s ciszy, potem 1 s tonu 440 Hz. Dźwięk systemowy 16 kHz: 2 s ciszy.
+        let spec = |rate| hound::WavSpec { channels: 1, sample_rate: rate, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+        let mut w = hound::WavWriter::create(&mic, spec(48_000)).unwrap();
+        for i in 0..96_000u32 {
+            let v = if i < 48_000 { 0.0 } else { (i as f64 * 440.0 * std::f64::consts::TAU / 48_000.0).sin() * 4000.0 };
+            w.write_sample(v as i16).unwrap();
+        }
+        w.finalize().unwrap();
+        let mut w = hound::WavWriter::create(&sys, spec(RATE)).unwrap();
+        for _ in 0..32_000 { w.write_sample(0i16).unwrap(); }
+        w.finalize().unwrap();
+
+        mix_wav_files(&mic, &sys, &out).unwrap();
+        let mixed = read_samples(&out).unwrap();
+        assert!((31_500..=32_500).contains(&mixed.len()), "{} próbek", mixed.len());
+        // Ton zaczyna się w 1. sekundzie, ma właściwą wysokość (440 okresów) i słyszalną głośność.
+        assert!(track_rms(&mixed[..14_000]) < 50.0);
+        let tone = &mixed[17_000..31_000];
+        assert!(track_rms(tone) > 1000.0, "rms {}", track_rms(tone));
+        let rising = tone.windows(2).filter(|p| p[0] < 0 && p[1] >= 0).count();
+        assert!((380..=390).contains(&rising), "{rising} okresów w 0,875 s");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
