@@ -3,6 +3,41 @@
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
 Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
+## Windows: ZACZNIJ TU (2026-12-12)
+
+Linux ma wszystkie kroki v0.4.5. macOS ma kroki 1–8 (użytkownik, Beta 0.4.5-101); zostały aktualizacja (krok 9) i eksport VTT/PDF.
+**Teraz kolej na Windows.** Użytkownik nie zna Windowsa: podawaj po jednym poleceniu do wklejenia i mów, w którym PowerShellu
+(zwykły czy administratora). Odpowiadaj po polsku. Przeglądy rób lokalnym pomocnikiem (`helper`), bez `/100x`.
+Nie rób wydania, tagu ani merge do `main`. Przed `git push` zapytaj użytkownika.
+
+1. **Kod i narzędzia** (`C:\dev\SiloWhisper`, `CARGO_TARGET_DIR=C:\t`):
+   `git status` (ma być czysto), `git pull --ff-only`, `npm ci`,
+   `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1`,
+   `powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1` (nowe od v0.4.5: rozpoznawanie mówców),
+   `npm run build`, `cd src-tauri; cargo test; cd ..`. Wszystko musi przejść.
+   Sprawdź też wynik na GitHubie (Actions, „Check”, zadanie Windows); poprawka ścieżki modułu mówców to `01bde0e`.
+2. **Napisz nagrywanie mikrofonu i dźwięku systemowego naraz** w `src-tauri/src/commands/capture_windows.rs`. Wzór: `capture_macos.rs`.
+   - Wydziel z `start_system_capture` funkcję, która nagrywa jedno źródło do podanego pliku, i użyj jej dwa razy.
+     Sesja: jedno nagranie albo dwa (mikrofon + system) z plikami `silowhisper-mix-mic-<czas>.wav` i `silowhisper-mix-sys-<czas>.wav`.
+   - Najpierw mikrofon, potem dźwięk systemowy: otwarcie mikrofonu Bluetooth przełącza słuchawki w tryb zestawu słuchawkowego,
+     a domyślne wyjście może się wtedy zmienić. Wyjście wybrane przez użytkownika (`system_id`) ma być użyte.
+   - Błąd drugiego źródła zatrzymuje pierwsze i usuwa jego plik. Sprawdź, że mikrofon to wejście, a system to wyjście.
+   - Stop: zamknij oba pliki w tej samej chwili (mikser wyrównuje ścieżki do końca), potem zatrzymaj strumienie,
+     wywołaj `mix_wav_files(mic, sys, ai_transkrypt_capture.wav)`. Surowe pliki usuń tylko po udanym miksie.
+   - `silence_keepalive` zostaje przy dźwięku systemowym: bez niego loopback gubi ciszę i ścieżki się rozjadą.
+   - Ustaw `MIX_SUPPORTED = true`. Osobna transkrypcja z podpisami „Ja” i „System” działa wtedy bez dalszych zmian (kod wspólny).
+3. **Testy z użytkownikiem** (`npm run tauri dev`), słuchawki na uszach, język polski:
+   - [ ] „Mikrofon + dźwięk systemowy”, 20 s: użytkownik mówi w trakcie filmu. W tekście są „Ja” i „System”.
+         Mikrofon USB i Bluetooth (JBL); film nie pauzuje, po nagraniu słuchawki wracają do jakości muzycznej.
+   - [ ] Sam dźwięk systemowy i sam mikrofon nadal działają, także zaraz po nagraniu mieszanym.
+   - [ ] Kolejka 2–3 plików i folder, anulowanie i wznowienie; słownik; historia z wyszukiwaniem po ponownym uruchomieniu.
+   - [ ] Wycinanie ciszy (w logu `[vad] mowa …`), rozpoznawanie mówców na rozmowie dwóch osób.
+   - [ ] Eksport SRT, VTT, DOCX, PDF i TXT: polskie znaki, podpisy mówców. Nakładające się napisy „Ja”/„System” w SRT nie były jeszcze sprawdzane.
+4. **Instalator:** `npm run tauri build`. Paczki aktualizacji wymagają klucza podpisu, którego celowo nie ma na Windows:
+   do testu wyłącz je przez `-- --config` z `{"bundle":{"createUpdaterArtifacts":false}}`. Zainstaluj i powtórz pierwszy test.
+   Test samej aktualizacji (krok 9) robimy później, wspólnie z Linuksem.
+5. **Koniec:** ✅/❌ w kolumnie Windows w `docs/PLAN.md`, uwagi w tej sekcji, commit, zgoda użytkownika, `git push`.
+
 ## NOWE 2026-12-10: kierunek rozwoju po v0.4.5
 
 Wycinanie ciszy (Silero VAD) weszło do v0.4.5 jako **krok 7**; diaryzacja to teraz krok 8, auto-aktualizacje krok 9.
