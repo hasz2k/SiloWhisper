@@ -205,8 +205,11 @@ pub async fn run(
 /// Najwięcej słów przenoszonych przy dociąganiu zmiany mówcy do granicy zdania.
 pub const SNAP_MAX_WORDS: usize = 3;
 
-fn ends_sentence(w: &TranscriptWord) -> bool {
-    w.text.trim_end().ends_with(['.', '?', '!', '…'])
+/// Czy słowo kończy zdanie (także z cudzysłowem lub nawiasem po kropce: `days."`).
+pub(crate) fn ends_sentence(w: &TranscriptWord) -> bool {
+    w.text
+        .trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '"' | '”' | '’' | '\'' | '»' | ')'))
+        .ends_with(['.', '?', '!', '…'])
 }
 
 /// Dociąga zmiany mówcy do granic zdań (czasy słów z Whispera bywają przesunięte o słowo-dwa).

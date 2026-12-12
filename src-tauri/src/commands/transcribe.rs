@@ -424,6 +424,7 @@ fn collect_segments(
             }
         }
     }
+    vad::fix_pause_times(&mut segments, spans);
     (full_text, segments)
 }
 
@@ -542,7 +543,8 @@ mod tests {
         let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
         let mut state = ctx.create_state().unwrap();
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-        params.set_language(Some("pl"));
+        let lang = std::env::var("AI_TRANSKRYPT_TEST_LANG").unwrap_or_else(|_| "pl".into());
+        params.set_language(Some(&lang));
         params.set_token_timestamps(true);
         state.full(params, &compacted).unwrap();
         let (_, segments) = collect_segments(&ctx, &state, &spans);

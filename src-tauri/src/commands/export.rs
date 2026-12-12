@@ -28,13 +28,17 @@ struct Cue {
     text: String,
 }
 
-/// Dzieli długie segmenty na krótsze napisy według czasów słów.
-/// Krótkie segmenty i segmenty bez słów zostają bez zmian.
+/// Po dłuższej przerwie między słowami zaczynamy nowy napis, żeby stary nie wisiał w ciszy.
+const PAUSE_BREAK_MS: u64 = 1000;
+
+/// Dzieli długie segmenty i segmenty z pauzą na krótsze napisy według czasów słów.
+/// Krótkie segmenty bez pauzy i segmenty bez słów zostają bez zmian.
 fn subtitle_cues(segments: &[TranscriptSegment]) -> Vec<Cue> {
     let mut cues = Vec::new();
     for seg in segments {
         let text = seg.text.trim();
-        if text.chars().count() <= MAX_CUE_CHARS || seg.words.is_empty() {
+        let has_pause = seg.words.windows(2).any(|p| p[1].start_ms.saturating_sub(p[0].end_ms) > PAUSE_BREAK_MS);
+        if seg.words.is_empty() || (text.chars().count() <= MAX_CUE_CHARS && !has_pause) {
             cues.push(Cue { start_ms: seg.start_ms, end_ms: seg.end_ms, text: text.to_string() });
             continue;
         }
@@ -46,6 +50,9 @@ fn subtitle_cues(segments: &[TranscriptSegment]) -> Vec<Cue> {
         for w in &seg.words {
             let len = cur.chars().count();
             if !cur.is_empty() && len + 1 + w.text.chars().count() > MAX_CUE_CHARS {
+                cues.push(Cue { start_ms: cur_start, end_ms: cur_end, text: std::mem::take(&mut cur) });
+            }
+            if !cur.is_empty() && w.start_ms.saturating_sub(cur_end) > PAUSE_BREAK_MS {
                 cues.push(Cue { start_ms: cur_start, end_ms: cur_end, text: std::mem::take(&mut cur) });
             }
             if cur.is_empty() {
@@ -232,6 +239,18 @@ mod tests {
         let c = subtitle_cues(&[s]);
         assert_eq!(c.len(), 1);
         assert_eq!((c[0].start_ms, c[0].end_ms, c[0].text.as_str()), (0, 2000, "Dzień dobry."));
+    }
+
+    #[test]
+    fn long_pause_between_words_starts_a_new_cue() {
+        // Krótki segment z pauzą 5,9 s w środku: napis nie może wisieć w ciszy.
+        let s = seg(19_000, 28_000, &[("few", 19_640, 19_780), ("days.", 20_240, 20_570), ("And", 26_300, 26_300), ("an", 26_300, 26_500)]);
+        let c = subtitle_cues(&[s]);
+        let got: Vec<_> = c.iter().map(|c| (c.start_ms, c.end_ms, c.text.as_str())).collect();
+        assert_eq!(got, [(19_000, 20_570, "few days."), (26_300, 28_000, "And an")]);
+        // Przerwa równa 1 s albo krótsza nie dzieli.
+        let s = seg(0, 2000, &[("raz", 0, 500), ("dwa", 1500, 2000)]);
+        assert_eq!(subtitle_cues(&[s]).len(), 1);
     }
 
     #[test]
