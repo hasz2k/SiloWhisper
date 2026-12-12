@@ -212,8 +212,8 @@ Nie rób wydania, tagu ani merge do `main`.
   - `cargo test` 71 OK; test ręczny z wirtualnym wyjściem: `cargo test mixed_capture_records_system_audio -- --ignored`.
   - Test użytkownika 2026-12-11 (JBL TUNE510BT + soundbar): film i głos w transkrypcji, film nie pauzuje.
     Dźwięk w słuchawkach rwie się w trybie z mikrofonem (stara karta Intel 7260 + dwa urządzenia BT), nagranie OK.
-  - macOS i Windows: na razie komunikat „niedostępne” (`MIX_SUPPORTED = false`); do zrobienia w `capture_macos.rs`
-    (ScreenCaptureKit + mikrofon) i `capture_windows.rs` (WASAPI loopback + mikrofon), mikser `capture_mix.rs` jest wspólny.
+  - macOS: działa w `capture_macos.rs` (ScreenCaptureKit + mikrofon). Windows: na razie „niedostępne”
+    (`MIX_SUPPORTED = false`), do zrobienia w `capture_windows.rs` (WASAPI loopback + mikrofon); mikser jest wspólny.
   - **Uwaga dla macOS i Windows: słuchawki Bluetooth z mikrofonem.** Na Linuxie trzeba było ręcznie wymusić profil
     z mikrofonem 16 kHz (mSBC), czekać na odtworzenie wyjścia słuchawek przy zmianie profilu i przenosić strumienie
     w odpowiedniej kolejności (inaczej przeglądarka pauzowała film). Na macOS i Windows system sam przełącza słuchawki
@@ -225,7 +225,12 @@ Nie rób wydania, tagu ani merge do `main`.
     4. czy po zatrzymaniu słuchawki wracają do jakości muzycznej (A2DP),
     5. głośność mikrofonu w miksie: mikrofon BT był ~4× cichszy od filmu, wyrównanie głośności w `capture_mix.rs`
        powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
-    Głos i film nagrywają się dobrze, gdy mówi się w przerwach; dwa głosy naraz Whisper sprowadza do jednego.
+  - **Osobna transkrypcja ścieżek (2026-12-12):** z miksu Whisper zapisuje tylko jeden z dwóch głosów naraz (test na Macu:
+    zdanie użytkownika zginęło w 3 z 3 nagrań, choć na ścieżce mikrofonu było czyste). Mikser zapisuje więc obok nagrania
+    `<nazwa>.mic.track` i `<nazwa>.system.track` (WAV 16 kHz, ta sama oś czasu), a `transcribe.rs` przepisuje je osobno,
+    zawsze z wykrywaniem mowy, i składa według czasu (`merge_tracks`). Mówca 0 to „Ja”, 1 to „System”; przy rozpoznawaniu
+    mówców dzielony jest tylko dźwięk systemowy. Bez plików `.track` transkrypcja idzie z samego nagrania, jak dawniej.
+    Wspólne dla Linuksa i macOS. Test na prawdziwych plikach: `cargo test separate_tracks_from_files -- --ignored`.
 
 - Licencje Pro (po v0.4.5, pierwszy krok Open Core), Linux ✅ 2026-12-11:
   - Klucz `SW1.<base64url(JSON)>.<base64url(Ed25519)>`; JSON: v, id, name, email, edition "pro", issued. Dożywotnia,
