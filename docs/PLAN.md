@@ -63,6 +63,17 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - Licencja sprawdzana offline (podpisany token Ed25519 po jednorazowej aktywacji).
 - Rdzeń na AGPL. W prywatnym module tylko zależności MIT/Apache/BSD. Przed przyjęciem cudzego kodu ustalić zgodę autorów (CLA).
 
+**v0.5.0: natywna transkrypcja Apple na macOS (decyzja użytkownika 2026-12-12, najpierw próba):**
+- Angielski i niemiecki na Macu: SpeechAnalyzer + SpeechTranscriber, bez pobierania modelu Whisper.
+  Modele językowe dostarcza macOS (może je dociągnąć przy pierwszym użyciu).
+- Polski: bez zmian, Whisper z pobieranym modelem (SpeechTranscriber nie obsługuje `pl`, sprawdzone na macOS 27.3).
+- O silniku decyduje język wybrany **w programie**, nigdy język systemu macOS.
+- Linux i Windows: bez zmian, Whisper dla wszystkich języków. Mówcy: nadal sherpa-onnx (Apple tego nie ma).
+- Do zrobienia: dodać niemiecki do listy języków transkrypcji (teraz: polski, angielski, automatycznie).
+- Propozycje do potwierdzenia: „automatycznie” i macOS starszy niż 26 zostają przy Whisperze.
+- Próba przed wdrożeniem: te same nagrania EN i DE w obu silnikach; porównać błędy, szybkość,
+  czasy słów (potrzebne do mówców i napisów) oraz działanie słownika nazw.
+
 **Inne (kolejność nieustalona):**
 - Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
 - Pytania do transkrypcji (czat z nagraniem).
