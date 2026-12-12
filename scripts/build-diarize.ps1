@@ -14,5 +14,7 @@ try {
 $bin = Join-Path $root "src-tauri/binaries"
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 $dest = Join-Path $bin "ai-transkrypt-diarize-$triple.exe"
-Copy-Item (Join-Path $root "sidecars/diarize/target/release/ai-transkrypt-diarize.exe") $dest -Force
+# CARGO_TARGET_DIR (np. krótka ścieżka C:\t) zmienia miejsce, w którym cargo zapisuje wynik.
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root "sidecars/diarize/target" }
+Copy-Item (Join-Path $target "release/ai-transkrypt-diarize.exe") $dest -Force
 Write-Host "==> $dest"

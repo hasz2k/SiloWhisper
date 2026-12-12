@@ -10,6 +10,8 @@ triple="$(rustc -vV | sed -n 's/^host: //p')"
 mkdir -p "$ROOT/src-tauri/binaries"
 ext=""
 case "$triple" in *windows*) ext=".exe" ;; esac
-cp "$ROOT/sidecars/diarize/target/release/ai-transkrypt-diarize$ext" \
+# CARGO_TARGET_DIR (np. krótka ścieżka C:\t na Windows) zmienia miejsce, w którym cargo zapisuje wynik.
+target_dir="${CARGO_TARGET_DIR:-$ROOT/sidecars/diarize/target}"
+cp "$target_dir/release/ai-transkrypt-diarize$ext" \
    "$ROOT/src-tauri/binaries/ai-transkrypt-diarize-$triple$ext"
 echo "==> src-tauri/binaries/ai-transkrypt-diarize-$triple$ext"
