@@ -3,6 +3,9 @@
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
 Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
+**Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
+sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
+
 ## Linux: ZACZNIJ TU (2026-12-13)
 
 Praca wraca na Linuksa. Kod przyszedł z Windows w pliku `SiloWhisper.bundle` na pendrivie TRANSKRYPT
