@@ -85,9 +85,13 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 ## Zasady wydania
 - Wydanie dopiero, gdy wszystkie kroki działają na trzech systemach albo użytkownik zdecyduje inaczej.
 - Wersja 0.4.5 w `package.json`, `src-tauri/Cargo.toml` i `src-tauri/tauri.conf.json`.
-- Załączniki: deb, rpm, AppImage, `ai-transkrypt-<wersja>-linux-x86_64.tar.gz`, dmg, setup.exe
-  oraz `ai-transkrypt-<wersja>-src.tar.gz` z tagu.
-- Tarball dla Linuxa musi zawierać: `ai-transkrypt`, `ai-transkrypt-llama-server`, `ai-transkrypt-diarize`,
+- Paczki Linux i Windows buduje GitHub (`.github/workflows/packages.yml`, push na gałąź `release/<wersja>`), nie komputer z CachyOS:
+  paczki z CachyOS wymagają glibc 2.43 i nie ruszą np. na Debianie 13 i Ubuntu 24.04. `GGML_NATIVE=OFF`, żeby program działał
+  na każdym procesorze z AVX2, a nie tylko na takim jak na serwerze. GitHub nie ma klucza podpisu: pliki `.sig` powstają
+  u właściciela (`npx tauri signer sign`) po pobraniu i sprawdzeniu paczek. Dmg powstaje na Macu.
+- Załączniki: deb, rpm, AppImage, `silowhisper-<wersja>-linux-x86_64.tar.gz`, dmg, setup.exe
+  oraz `silowhisper-<wersja>-src.tar.gz` z tagu.
+- Tarball dla Linuxa musi zawierać: `silowhisper`, `ai-transkrypt-llama-server`, `ai-transkrypt-diarize`,
   `resources/fonts/`, `resources/llama-libs/`, `resources/vad/`.
 - **Aktualizacje (od 0.4.5):** każdy `tauri build` musi mieć klucz podpisu:
   `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/silowhisper-updater.key)"`,

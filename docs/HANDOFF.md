@@ -6,6 +6,15 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Wydanie 0.4.5: stan (2026-12-13)
+
+- [x] Wersja 0.4.5, README, scalenie `main`, limit rozpoznawania mówców wyłączony, budowanie paczek Linux i Windows na GitHubie
+      (`.github/workflows/packages.yml`; próbna budowa całości na Linuksie przeszła, na GitHubie jeszcze nieuruchomiona).
+- [ ] Push na `release/0.4.5`, pobranie paczek z artefaktów.
+- [ ] Paczka na Macu (dmg i `.app.tar.gz`).
+- [ ] Test paczek i aktualizacji (krok 9) na trzech systemach; SRT z nagrania „Ja”/„System” na Linuksie i Macu.
+- [ ] Podpisy `.sig`, `latest.json`, tarball źródeł, merge do `main`, tag, wydanie. Potem AUR (`silowhisper-bin` z tar.gz).
+
 ## Linux: ZACZNIJ TU (2026-12-13)
 
 Praca wraca na Linuksa. Kod przyszedł z Windows w pliku `SiloWhisper.bundle` na pendrivie TRANSKRYPT
