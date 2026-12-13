@@ -12,7 +12,10 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
       (`.github/workflows/packages.yml`; próbna budowa całości na Linuksie przeszła, na GitHubie jeszcze nieuruchomiona).
 - [x] Paczki Linux z GitHuba (przebieg 49129478550, commit `83d0ad1`, kod programu jak w `49c9f3b`): glibc najwyżej 2.38, AppImage i tar.gz
       uruchamiają się na CachyOS, serwer AI widzi obie karty. Leżą w `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`.
-- [ ] Test użytkownika na Linuksie (AppImage). Debian i Ubuntu: nie uruchamiano.
+- [x] Test użytkownika na Linuksie (AppImage): transkrypcja, rozpoznawanie mówców z własnymi imionami, nagranie „Ja”/„System” i eksport SRT ✅
+      (numeracja i kolejność poprawne, podpis przy każdej zmianie mówcy, napisy nakładają się tylko, gdy obie strony mówią naraz).
+      Asystent AI: czeka na potwierdzenie. Debian i Ubuntu: nie uruchamiano.
+- [x] Zapasowy instalator Windows z GitHuba (ten sam przebieg): `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie/zapas-windows-z-githuba`, nieuruchamiany.
 - [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release` (kopia na Linuksie: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`).
       Test użytkownika ✅. Aktualizacja (krok 9) ✅: 0.4.5-200 → 0.4.5 przez lokalny serwer i klucz testowy, po niej aplikacja identyczna z wydaniem.
       dmg SHA-256 `5135de87a887ea2cf5bea910dd8fc11f97f0578e23ad87b50628522b5d75bacc`.
