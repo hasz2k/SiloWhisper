@@ -21,7 +21,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ✅ | ✅ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI Windows: test 2026-12-13 |
 | 7 | Wycinanie ciszy (Silero VAD) | ✅ | ✅ | ✅ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) Windows: test 2026-12-13 |
 | 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ✅ | ✅ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) Windows: test 2026-12-13 |
-| 9 | Auto-aktualizacje | ✅ | ✅ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). macOS: test 2026-12-13 (0.4.5-200 → 0.4.5). Do zrobienia: opis „Co nowego” w wersji PL/EN/DE (patrz „Inne”) |
+| 9 | Auto-aktualizacje | ✅ | ✅ | ✅ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). macOS: test 2026-12-13 (0.4.5-200 → 0.4.5). Windows: test 2026-12-13 (0.4.5-200 → 0.4.5). Do zrobienia: opis „Co nowego” w wersji PL/EN/DE (patrz „Inne”) |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.
 
@@ -80,6 +80,13 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - Propozycje do potwierdzenia: „automatycznie” i macOS starszy niż 26 zostają przy Whisperze.
 - Próba przed wdrożeniem: te same nagrania EN i DE w obu silnikach; porównać błędy, szybkość,
   czasy słów (potrzebne do mówców i napisów) oraz działanie słownika nazw.
+
+**Na później: Windows AI na Windows 11 (pomysł użytkownika 2026-12-13, opcjonalnie, tylko sprawdzić):**
+- Sprawdzić, czy na Windows 11 da się zastąpić Whispera i pobierane modele (także model asystenta AI)
+  silnikiem wbudowanym w Windows (Windows AI). Tak jak przy Apple: o silniku decyduje język wybrany w programie,
+  Windows 10 i brak obsługi języka zostają przy Whisperze.
+- Do ustalenia: czy jest polski, czy działa bez internetu, czy wymaga komputera Copilot+ (NPU), czy daje czasy słów
+  (potrzebne do mówców i napisów) oraz jak wypada w porównaniu z Whisperem na tych samych nagraniach.
 
 **Inne (kolejność nieustalona):**
 - Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.

@@ -19,7 +19,8 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
 - [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release` (kopia na Linuksie: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`).
       Test użytkownika ✅. Aktualizacja (krok 9) ✅: 0.4.5-200 → 0.4.5 przez lokalny serwer i klucz testowy, po niej aplikacja identyczna z wydaniem.
       dmg SHA-256 `5135de87a887ea2cf5bea910dd8fc11f97f0578e23ad87b50628522b5d75bacc`.
-- [ ] Instalator Windows: buduje i testuje Windows, patrz „Windows: ZACZNIJ TU”.
+- [x] Instalator Windows z `1e88dc9` (kod programu jak w `49c9f3b`): test użytkownika i aktualizacja ✅, patrz „Windows: wyniki 0.4.5”.
+      Plik na pendrivie w `WYDANIE-0.4.5/windows/`, SHA-256 `cae1c0c0c8504698e1c6e994d6b3a69619d085084c3269979d8404cd8f23deeb`.
 - [ ] Test paczek i aktualizacji (krok 9) na trzech systemach; SRT z nagrania „Ja”/„System” na Linuksie i Macu.
 - [ ] Podpisy `.sig`, `latest.json`, tarball źródeł, merge do `main`, tag, wydanie. Potem AUR (`silowhisper-bin` z tar.gz).
 
@@ -110,6 +111,19 @@ Gdy PowerShell blokuje `npm`/`npx`, użyj `npm.cmd`/`npx.cmd`.
 
 **Gdy coś nie działa:** pasek aktualizacji się nie pokazuje → czy okno serwera wypisało `/latest.json`? Jeśli nie, uruchomiona jest inna
 wersja programu. Błąd podpisu → `.sig` zrobiono dla innego pliku albo innym kluczem; powtórz ostatnie polecenie z punktu 4.
+
+## Windows: wyniki 0.4.5 (2026-12-13, Windows 10 Pro N 22H2, Claude + użytkownik)
+
+- ✅ Kod z bundla: `feat/v0.4.5` = `1e88dc9`, `package.json` 0.4.5.
+- ✅ Instalator `SiloWhisper_0.4.5_x64-setup.exe` (32 610 780 B), `GGML_NATIVE:BOOL=OFF` w `CMakeCache.txt` whisper-rs-sys.
+  SHA-256 `CAE1C0C0C8504698E1C6E994D6B3A69619D085084C3269979D8404CD8F23DEEB` (ta sama po podpisie testowym i po kopii na pendrive).
+- ✅ Aktualizacja (krok 9): 0.4.5-200 (na 0.4.5-106) → 0.4.5 przez lokalny serwer i jednorazowy klucz testowy. Pasek „Dostępna nowa wersja 0.4.5”,
+  „Co nowego”, instalacja i ponowny start; serwer zapisał `/latest.json` i pobranie instalatora. W systemie jedna pozycja SiloWhisper 0.4.5.
+  Modele, ustawienia, historia i licencja zostały. Po aktualizacji zainstalowany jest dokładnie plik do wydania.
+- ✅ Test 0.4.5 z menu Start: transkrypcja pliku po polsku, „Mikrofon + dźwięk systemowy” („Ja”/„System”, słuchawki wracają do stereo),
+  eksport SRT i DOCX z polskimi znakami, streszczenie asystenta AI.
+- ✅ Rozpoznawanie mówców na nagraniu dłuższym niż 3 min, **z licencją** (decyzja użytkownika: licencji nie usuwano). Bez licencji nie sprawdzono.
+- Klucz testowy i testowy `.sig` usunięte; na pendrivie tylko instalator, `SHA256.txt`, bundle, pamięć i lekcje. Prawdziwy `.sig` robi Linux.
 
 ## Linux: powrót z Windows (2026-12-13, zrobione)
 
