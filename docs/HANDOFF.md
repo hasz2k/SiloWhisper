@@ -10,7 +10,9 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
 
 - [x] Wersja 0.4.5, README, scalenie `main`, limit rozpoznawania mówców wyłączony, budowanie paczek Linux i Windows na GitHubie
       (`.github/workflows/packages.yml`; próbna budowa całości na Linuksie przeszła, na GitHubie jeszcze nieuruchomiona).
-- [ ] Paczki Linux z GitHuba (push na `release/0.4.5` zrobiony): pobrać z artefaktów, sprawdzić.
+- [x] Paczki Linux z GitHuba (przebieg 49129478550, commit `83d0ad1`, kod programu jak w `49c9f3b`): glibc najwyżej 2.38, AppImage i tar.gz
+      uruchamiają się na CachyOS, serwer AI widzi obie karty. Leżą w `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`.
+- [ ] Test użytkownika na Linuksie (AppImage). Debian i Ubuntu: nie uruchamiano.
 - [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release` (kopia na Linuksie: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`).
       Test użytkownika ✅. Aktualizacja (krok 9) ✅: 0.4.5-200 → 0.4.5 przez lokalny serwer i klucz testowy, po niej aplikacja identyczna z wydaniem.
       dmg SHA-256 `5135de87a887ea2cf5bea910dd8fc11f97f0578e23ad87b50628522b5d75bacc`.

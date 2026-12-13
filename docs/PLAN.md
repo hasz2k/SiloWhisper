@@ -67,6 +67,8 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - Okno kolejki plików: przemyśleć układ, żeby było czytelniejsze i lepiej rozplanowane wizualnie (prośba użytkownika).
   Najpierw projekt do akceptacji, potem kod. Przy okazji poprawić licznik po wznowieniu
   („plik 1 z 25” zamiast „plik 3 z 27”, patrz „Odłożone” w `docs/HANDOFF.md`).
+- Zależności paczek: program wymaga `libvulkan.so.1`, a `.deb` i `.rpm` deklarują tylko WebKit i GTK. Dopisać `libvulkan1` /
+  `vulkan-loader` oraz narzędzia do nagrywania (`pactl`, `pw-record`) jako zależności zalecane.
 
 **v0.5.0: natywna transkrypcja Apple na macOS (decyzja użytkownika 2026-12-12, najpierw próba):**
 - Angielski i niemiecki na Macu: SpeechAnalyzer + SpeechTranscriber, bez pobierania modelu Whisper.
