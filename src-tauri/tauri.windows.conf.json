@@ -5,6 +5,7 @@
     "resources": {
       "resources/fonts/Inter-Regular.ttf": "resources/fonts/Inter-Regular.ttf",
       "resources/llama-libs/*": "resources/llama-libs/",
+      "resources/vad/*": "resources/vad/",
       "resources/vcruntime/*": "./"
     }
   }
