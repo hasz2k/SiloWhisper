@@ -2,11 +2,14 @@
 //! Urządzenie wyjściowe (głośniki, słuchawki) nagrywa się w trybie loopback, czyli to, co słychać.
 //! Urządzenie wejściowe (mikrofon) nagrywa się zwyczajnie.
 //! Plik WAV ma jeden kanał i częstotliwość urządzenia; dekoder przy transkrypcji przelicza na 16 kHz.
+use crate::commands::audio_route_windows::{self as route, Switched};
 use super::AudioSource;
+use crate::commands::capture_mix::mix_wav_files;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Data, SampleFormat};
 use std::fs::File;
 use std::io::BufWriter;
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -17,10 +20,49 @@ pub const SUPPORTED: bool = true;
 
 type SharedWriter = Arc<Mutex<Option<hound::WavWriter<BufWriter<File>>>>>;
 
-struct Session {
+/// Jedno trwające nagranie jednego urządzenia do jednego pliku WAV.
+/// Strumień cpal żyje w osobnym wątku (nie musi być Send), który kończy go na sygnał stopu.
+struct Recording {
     stop_tx: mpsc::Sender<()>,
-    handle: JoinHandle<Result<(), String>>,
-    path: String,
+    handle: JoinHandle<()>,
+    writer: SharedWriter,
+}
+
+impl Recording {
+    /// Zatrzymuje strumień i zamyka plik (jeśli nie został zamknięty wcześniej).
+    fn finish(self) -> Result<(), String> {
+        let _ = self.stop_tx.send(());
+        let joined = self.handle.join();
+        close_wav(&self.writer)?;
+        joined.map_err(|_| "Wątek nagrywania zakończył się błędem".to_string())
+    }
+}
+
+enum Session {
+    /// Jedno źródło, od razu do `capture_path()`.
+    Single(Recording),
+    /// Mikrofon i dźwięk systemowy naraz, każde do swojego pliku; po zatrzymaniu miksowane do `capture_path()`.
+    Mixed {
+        mic: Recording,
+        system: Recording,
+        mic_part: PathBuf,
+        sys_part: PathBuf,
+        /// Domyślne wyjście przełączone na zestaw słuchawkowy; przywracane po zatrzymaniu.
+        route: Option<Switched>,
+    },
+}
+
+/// Kończy zapis pliku; późniejsze próbki są ignorowane. Drugie wywołanie nic nie robi.
+fn close_wav(writer: &SharedWriter) -> Result<(), String> {
+    let wav = writer.lock().map_err(|_| "Błąd blokady pliku WAV".to_string())?.take();
+    match wav {
+        Some(w) => w.finalize().map_err(|e| format!("Błąd zapisu nagłówka WAV: {}", e)),
+        None => Ok(()),
+    }
+}
+
+fn capture_path() -> PathBuf {
+    std::env::temp_dir().join("ai_transkrypt_capture.wav")
 }
 
 #[derive(Default)]
@@ -151,6 +193,7 @@ fn build_stream(
     device: &cpal::Device,
     config: &cpal::SupportedStreamConfig,
     writer: SharedWriter,
+    label: &'static str,
 ) -> Result<cpal::Stream, String> {
     let format = config.sample_format();
     if !matches!(format, SampleFormat::F32 | SampleFormat::I16 | SampleFormat::I32) {
@@ -176,7 +219,7 @@ fn build_stream(
         }
         _ => {}
     };
-    let err_cb = |e: cpal::Error| eprintln!("Błąd strumienia audio: {}", e);
+    let err_cb = move |e: cpal::Error| eprintln!("[capture] błąd strumienia ({label}): {e}");
 
     device
         .build_input_stream_raw(
@@ -189,55 +232,70 @@ fn build_stream(
         .map_err(|e| format!("Nie można otworzyć strumienia audio: {}", e))
 }
 
-pub fn start_system_capture(
-    source_id: Option<String>,
-    state: State<CaptureState>,
-) -> Result<(), String> {
-    let mut session_guard = state.session.lock().unwrap();
-    if session_guard.is_some() {
-        return Err("Nagrywanie już trwa".to_string());
-    }
+/// Jakiego rodzaju urządzenia oczekujemy (nagranie mieszane sprawdza, że źródła nie są zamienione).
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Any,
+    Mic,
+    System,
+}
 
-    let selected = source_id.unwrap_or_else(|| "default-system".to_string());
-    let temp_path = std::env::temp_dir().join("ai_transkrypt_capture.wav");
-    let path_str = temp_path.to_string_lossy().to_string();
-
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+/// Nagrywa jedno urządzenie (`selected`) do pliku `path`. Wraca, gdy strumień już działa.
+fn start_recording(selected: String, path: PathBuf, kind: Kind) -> Result<Recording, String> {
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<SharedWriter, String>>();
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
 
-    // Strumień cpal żyje w osobnym wątku: nie musi być Send, a wątek kończy go na sygnał stopu.
-    let handle = std::thread::spawn(move || -> Result<(), String> {
+    let handle = std::thread::spawn(move || {
         let setup = (|| {
             let (device, config) = pick_device(&selected)?;
+            let loopback = is_loopback(&device);
+            eprintln!(
+                "[capture] {} „{}”: {} Hz, {} kan., {:?}",
+                if loopback { "dźwięk systemowy" } else { "mikrofon" },
+                device_name(&device),
+                config.sample_rate(),
+                config.channels(),
+                config.sample_format()
+            );
+            match kind {
+                Kind::Mic if loopback => {
+                    return Err("Jako mikrofon wybrano urządzenie wyjściowe".to_string())
+                }
+                Kind::System if !loopback => {
+                    return Err("Jako dźwięk systemowy wybrano urządzenie wejściowe".to_string())
+                }
+                _ => {}
+            }
             let spec = hound::WavSpec {
                 channels: 1,
                 sample_rate: config.sample_rate(),
                 bits_per_sample: 16,
                 sample_format: hound::SampleFormat::Int,
             };
-            let wav = hound::WavWriter::create(&temp_path, spec)
+            let wav = hound::WavWriter::create(&path, spec)
                 .map_err(|e| format!("Nie można utworzyć pliku WAV: {}", e))?;
             let writer: SharedWriter = Arc::new(Mutex::new(Some(wav)));
-            let keepalive = if is_loopback(&device) {
+            let keepalive = if loopback {
                 Some(silence_keepalive(&device, &config)?)
             } else {
                 None
             };
-            let stream = build_stream(&device, &config, Arc::clone(&writer))?;
+            let label = if loopback { "dźwięk systemowy" } else { "mikrofon" };
+            let stream = build_stream(&device, &config, Arc::clone(&writer), label)?;
             stream
                 .play()
                 .map_err(|e| format!("Nie udało się uruchomić nagrywania: {}", e))?;
             Ok::<_, String>((stream, keepalive, writer))
         })();
 
-        let (stream, keepalive, writer) = match setup {
-            Ok(v) => {
-                let _ = ready_tx.send(Ok(()));
-                v
+        let (stream, keepalive) = match setup {
+            Ok((stream, keepalive, writer)) => {
+                let _ = ready_tx.send(Ok(writer));
+                (stream, keepalive)
             }
             Err(e) => {
-                let _ = ready_tx.send(Err(e.clone()));
-                return Err(e);
+                let _ = ready_tx.send(Err(e));
+                return;
             }
         };
 
@@ -245,24 +303,10 @@ pub fn start_system_capture(
         let _ = stop_rx.recv();
         drop(stream);
         drop(keepalive);
-
-        let wav = writer.lock().map_err(|_| "Błąd blokady pliku WAV".to_string())?.take();
-        if let Some(w) = wav {
-            w.finalize()
-                .map_err(|e| format!("Błąd zapisu nagłówka WAV: {}", e))?;
-        }
-        Ok(())
     });
 
     match ready_rx.recv() {
-        Ok(Ok(())) => {
-            *session_guard = Some(Session {
-                stop_tx,
-                handle,
-                path: path_str,
-            });
-            Ok(())
-        }
+        Ok(Ok(writer)) => Ok(Recording { stop_tx, handle, writer }),
         Ok(Err(e)) => {
             let _ = handle.join();
             Err(e)
@@ -274,7 +318,91 @@ pub fn start_system_capture(
     }
 }
 
+pub fn start_system_capture(
+    source_id: Option<String>,
+    state: State<CaptureState>,
+) -> Result<(), String> {
+    let mut session_guard = state.session.lock().unwrap();
+    if session_guard.is_some() {
+        return Err("Nagrywanie już trwa".to_string());
+    }
+
+    let selected = source_id.unwrap_or_else(|| "default-system".to_string());
+    let recording = start_recording(selected, capture_path(), Kind::Any)?;
+    *session_guard = Some(Session::Single(recording));
+    Ok(())
+}
+
+pub const MIX_SUPPORTED: bool = true;
+
+/// Nagrywa mikrofon i dźwięk systemowy (loopback wybranego wyjścia) naraz, każde do osobnego pliku;
+/// miksuje je `stop_system_capture`.
+pub fn start_mixed_capture(
+    system_id: Option<String>,
+    mic_id: String,
+    state: &CaptureState,
+) -> Result<(), String> {
+    let mut session_guard = state.session.lock().unwrap();
+    if session_guard.is_some() {
+        return Err("Nagrywanie już trwa".to_string());
+    }
+
+    let tmp = std::env::temp_dir();
+    // Nazwa z czasem startu: gdy miksowanie się nie uda, następne nagranie nie skasuje surowych plików.
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let mic_part = tmp.join(format!("silowhisper-mix-mic-{id}.wav"));
+    let sys_part = tmp.join(format!("silowhisper-mix-sys-{id}.wav"));
+
+    // Najpierw mikrofon: jego otwarcie przełącza słuchawki Bluetooth w tryb zestawu słuchawkowego,
+    // a domyślne wyjście może się wtedy zmienić. Wyjście wybrane przez użytkownika otwieramy po tym.
+    let mic_endpoint = endpoint_id(&mic_id);
+    let mic = start_recording(mic_id, mic_part.clone(), Kind::Mic).inspect_err(|_| {
+        let _ = std::fs::remove_file(&mic_part);
+    })?;
+    let system_id = system_id.unwrap_or_else(|| "default-system".to_string());
+
+    // Słuchawki Bluetooth z otwartym mikrofonem nie grają w trybie stereo: dźwięk przenosimy na ich
+    // wyjście „zestaw słuchawkowy” i to wyjście nagrywamy. Błąd przełączenia nie przerywa nagrania.
+    let (system_id, route) = match route::switch_to_headset(mic_endpoint, endpoint_id(&system_id)) {
+        Ok(Some((headset, switched))) => {
+            eprintln!("[capture] wyjście przełączone na zestaw słuchawkowy na czas nagrania");
+            (cpal::DeviceId::new(cpal::HostId::Wasapi, headset).to_string(), Some(switched))
+        }
+        Ok(None) => (system_id, None),
+        Err(e) => {
+            eprintln!("[capture] nie przełączono wyjścia na zestaw słuchawkowy: {e}");
+            (system_id, None)
+        }
+    };
+
+    let system = match start_recording(system_id, sys_part.clone(), Kind::System) {
+        Ok(s) => s,
+        Err(e) => {
+            let _ = mic.finish();
+            if let Some(r) = route {
+                r.restore();
+            }
+            let _ = std::fs::remove_file(&mic_part);
+            let _ = std::fs::remove_file(&sys_part);
+            return Err(e);
+        }
+    };
+    *session_guard = Some(Session::Mixed { mic, system, mic_part, sys_part, route });
+    Ok(())
+}
+
+/// Identyfikator punktu końcowego WASAPI z identyfikatora źródła; `None` dla „domyślnego” urządzenia.
+fn endpoint_id(source_id: &str) -> Option<String> {
+    match source_id {
+        "default-system" | "default-mic" => None,
+        other => other.parse::<cpal::DeviceId>().ok().map(|id| id.id().to_string()),
+    }
+}
+
 pub fn stop_system_capture(state: State<CaptureState>) -> Result<String, String> {
+    // Blokada tylko na czas zabrania sesji: miksowanie długiego nagrania jej nie trzyma.
     let session = state
         .session
         .lock()
@@ -282,10 +410,27 @@ pub fn stop_system_capture(state: State<CaptureState>) -> Result<String, String>
         .take()
         .ok_or_else(|| "Nagrywanie nie jest aktywne".to_string())?;
 
-    let _ = session.stop_tx.send(());
-    session
-        .handle
-        .join()
-        .map_err(|_| "Wątek nagrywania zakończył się błędem".to_string())??;
-    Ok(session.path)
+    let out = capture_path();
+    match session {
+        Session::Single(recording) => recording.finish()?,
+        Session::Mixed { mic, system, mic_part, sys_part, route } => {
+            // Oba pliki zamykamy w tej samej chwili (mikser wyrównuje ścieżki do końca),
+            // a dopiero potem zatrzymujemy strumienie, bo to może potrwać.
+            let closed = [close_wav(&mic.writer), close_wav(&system.writer)];
+            let stopped = [mic.finish(), system.finish()];
+            for e in closed.iter().chain(&stopped).filter_map(|r| r.as_ref().err()) {
+                eprintln!("[capture] zatrzymanie nagrywania mieszanego: {e}");
+            }
+            // Po zamknięciu mikrofonu słuchawki wracają do trybu stereo; wtedy przywracamy wyjście.
+            if let Some(r) = route {
+                r.restore();
+            }
+            mix_wav_files(&mic_part, &sys_part, &out).map_err(|e| {
+                format!("{e}. Surowe nagrania zostały w {} i {}", mic_part.display(), sys_part.display())
+            })?;
+            let _ = std::fs::remove_file(&mic_part);
+            let _ = std::fs::remove_file(&sys_part);
+        }
+    }
+    Ok(out.to_string_lossy().into_owned())
 }

@@ -23,6 +23,8 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             commands::transcribe::transcribe_file,
             commands::transcribe::cancel_transcription,
@@ -30,15 +32,27 @@ pub fn run() {
             commands::export::export_srt,
             commands::export::export_vtt,
             commands::export_pdf::export_pdf,
+            commands::export_docx::export_docx,
+            commands::history::history_add,
+            commands::history::history_list,
+            commands::history::history_get,
+            commands::history::history_delete,
+            commands::history::history_clear,
+            commands::queue::expand_media_paths,
             commands::model::check_model,
             commands::model::list_models,
             commands::model::list_llm_models,
+            commands::model::list_diarization_models,
+            commands::license::license_status,
+            commands::license::license_activate,
+            commands::license::license_remove,
             commands::model::download_model,
             commands::model::delete_model,
             commands::capture::capture_supported,
             commands::capture::list_audio_sources,
             commands::capture::start_system_capture,
             commands::capture::stop_system_capture,
+            commands::capture::capture_mix_supported,
             commands::diagnostics::get_diagnostic_logs,
             commands::summarize::check_llm_backend,
             commands::summarize::summarize_transcript,

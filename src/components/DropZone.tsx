@@ -3,19 +3,22 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useLanguage } from "../LanguageContext";
 
+// Ta sama lista jest w src-tauri/src/commands/queue.rs (MEDIA_EXTENSIONS).
 const ACCEPTED = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".mkv", ".webm"];
 
 type Props = {
-  file: File | null;
-  onFile: (file: File) => void;
+  /** Kolejka ma już pliki: pole jest wtedy mniejsze. */
+  hasItems: boolean;
+  /** Ścieżki plików lub folderów; rozwija je App (expand_media_paths). */
+  onPaths: (paths: string[]) => void;
   disabled?: boolean;
 };
 
-export function DropZone({ file, onFile, disabled }: Props) {
+export function DropZone({ hasItems, onPaths, disabled }: Props) {
   const { t } = useLanguage();
   const [active, setActive] = useState(false);
 
-  // Nasłuchuj natywnych zdarzeń przeciągania Tauri
+  // Natywne przeciąganie Tauri: można upuścić wiele plików i foldery.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
 
@@ -24,21 +27,10 @@ export function DropZone({ file, onFile, disabled }: Props) {
       if (disabled) return;
 
       if (event.payload.type === "over") {
-        // Przeciąganie w obszarze okna
         setActive(true);
       } else if (event.payload.type === "drop") {
-        // Upuszczenie pliku
         setActive(false);
-        const paths = event.payload.paths;
-        if (paths.length > 0) {
-          const fullPath = paths[0];
-          // Wyodrębnij nazwę pliku ze ścieżki
-          const name = fullPath.split(/[\\/]/).pop() ?? fullPath;
-          // Utwórz tymczasowy obiekt File do przechowywania ścieżki
-          const pseudo = new File([], name, { type: "" });
-          (pseudo as any).path = fullPath;
-          onFile(pseudo);
-        }
+        if (event.payload.paths.length > 0) onPaths(event.payload.paths);
       } else {
         // leave lub cancelled
         setActive(false);
@@ -51,13 +43,12 @@ export function DropZone({ file, onFile, disabled }: Props) {
     return () => {
       if (unlisten) unlisten();
     };
-  }, [disabled, onFile]);
+  }, [disabled, onPaths]);
 
-  // Wybór pliku przez dialog (już działa)
   const handlePick = useCallback(async () => {
     if (disabled) return;
     const selected = await open({
-      multiple: false,
+      multiple: true,
       filters: [
         {
           name: "Audio / Wideo",
@@ -65,42 +56,44 @@ export function DropZone({ file, onFile, disabled }: Props) {
         },
       ],
     });
-    if (typeof selected === "string") {
-      const name = selected.split(/[\\/]/).pop() ?? selected;
-      const pseudo = new File([], name, { type: "" });
-      (pseudo as any).path = selected;
-      onFile(pseudo);
-    }
-  }, [disabled, onFile]);
+    if (Array.isArray(selected) && selected.length > 0) onPaths(selected);
+    else if (typeof selected === "string") onPaths([selected]);
+  }, [disabled, onPaths]);
+
+  const handlePickFolder = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      if (disabled) return;
+      const dir = await open({ directory: true, multiple: false });
+      if (typeof dir === "string") onPaths([dir]);
+    },
+    [disabled, onPaths]
+  );
 
   return (
     <div
     className={
       "dropzone" +
       (active ? " dropzone--active" : "") +
-      (file ? " dropzone--has-file" : "")
+      (hasItems ? " dropzone--compact" : "")
     }
-    onClick={file ? undefined : handlePick}
+    onClick={handlePick}
     >
-    {file ? (
-      <div className="dropzone__file">
-      <div className="dropzone__file-info">
-      <div className="dropzone__file-name">📄 {file.name}</div>
-      <div className="dropzone__file-meta">{t("dropzoneFileSelected")}</div>
-      </div>
-      </div>
-    ) : (
+    {!hasItems && <div className="dropzone__icon">🎙️</div>}
+    <div className="dropzone__text">
+    <strong>{t("dropzoneTitle")}</strong>
+    <br />
+    {t("dropzoneOr")}
+    {!hasItems && (
       <>
-      <div className="dropzone__icon">🎙️</div>
-      <div className="dropzone__text">
-      <strong>{t("dropzoneTitle")}</strong>
-      <br />
-      {t("dropzoneOr")}
       <br />
       <span style={{ fontSize: 11 }}>{ACCEPTED.join(", ")}</span>
-      </div>
       </>
     )}
+    </div>
+    <button className="btn dropzone__folder" disabled={disabled} onClick={handlePickFolder}>
+    {t("queueAddFolder")}
+    </button>
     </div>
   );
 }

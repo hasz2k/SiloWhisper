@@ -1,0 +1,4 @@
+ggml-silero-v5.1.2.bin: Silero VAD v5.1.2 (https://github.com/snakers4/silero-vad),
+converted to ggml by the whisper.cpp project (https://huggingface.co/ggml-org/whisper-vad).
+License: MIT. Copyright (c) 2020-present Silero Team.
+SHA-256: 29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf

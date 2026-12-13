@@ -64,6 +64,11 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-llama.ps1
 
+      # Sidecar rozpoznawania mówców (externalBin): budowany z sidecars/diarize, nie ma go w repo.
+      - name: Diarization sidecar
+        shell: bash
+        run: bash scripts/build-diarize.sh
+
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --locked

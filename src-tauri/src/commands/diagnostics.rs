@@ -333,7 +333,7 @@ pub async fn get_diagnostic_logs(app: AppHandle) -> Result<String, String> {
     let llama_status = llama_server_info(&app).await;
 
     let report = format!(
-        "=== AI Transkrypt — Raport diagnostyczny ===\n\
+        "=== SiloWhisper — Raport diagnostyczny ===\n\
 Wersja aplikacji: {} v{}\n\
 System / Arch: {} ({})\n\
 Kernel / OS ver: {}\n\

@@ -3,8 +3,8 @@
 <plist version="1.0">
 <dict>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>AI-transkrypt wymaga dostępu do nagrywania ekranu i dźwięku systemowego w celu transkrypcji spotkań oraz materiałów audio.</string>
+	<string>SiloWhisper wymaga dostępu do nagrywania ekranu i dźwięku systemowego w celu transkrypcji spotkań oraz materiałów audio.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>AI-transkrypt wymaga dostępu do mikrofonu w celu nagrywania i transkrypcji głosu.</string>
+	<string>SiloWhisper wymaga dostępu do mikrofonu w celu nagrywania i transkrypcji głosu.</string>
 </dict>
 </plist>

@@ -17,7 +17,7 @@ export function BetaBanner() {
         <span>
         {t("betaMessage").replace("{version}", label)}{" "}
         <a
-        href="https://github.com/hasz2k/AI-transkrypt/issues"
+        href="https://github.com/hasz2k/SiloWhisper/issues"
         target="_blank"
         rel="noreferrer"
         style={{ color: "var(--accent)" }}

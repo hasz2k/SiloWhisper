@@ -1,0 +1,106 @@
+# Buduje paczki do wydania dla Linuksa i Windows (macOS powstaje na Macu, docs/MAC.md).
+# Start: push na gałąź release/<wersja> albo ręcznie. Wynik: artefakty przebiegu, bez publikowania wydania.
+# Paczki są bez podpisu aktualizacji: klucz ma tylko właściciel i podpisuje je u siebie (docs/PLAN.md).
+name: Packages (Linux, Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'release/**'
+
+permissions:
+  contents: read
+
+env:
+  # Bez tego whisper.cpp kompiluje się pod procesor serwera (np. AVX-512) i pada na zwykłych komputerach.
+  # OFF oznacza zestaw do AVX2 włącznie.
+  GGML_NATIVE: 'OFF'
+
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Ubuntu 24.04 wyznacza najstarszy obsługiwany glibc (2.39).
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev \
+            cmake clang libvulkan-dev glslc patchelf xdg-utils file
+
+      - name: Windows Vulkan SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install vulkan-sdk -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name | Select-Object -Last 1
+          if (-not $sdk) { throw 'Vulkan SDK not found' }
+          "VULKAN_SDK=$($sdk.FullName)" >> $env:GITHUB_ENV
+          "$($sdk.FullName)\Bin" >> $env:GITHUB_PATH
+
+      # MSVC fails on paths over about 260 characters (whisper.cpp Vulkan build).
+      - name: Windows short build path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"CARGO_TARGET_DIR=C:\t" >> $env:GITHUB_ENV'
+
+      - run: npm ci
+
+      - name: llama-server (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/fetch-llama.sh
+
+      - name: llama-server (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/fetch-llama.ps1
+
+      - name: Diarization sidecar
+        run: bash scripts/build-diarize.sh
+
+      - name: Build packages
+        env:
+          # Serwer nie ma FUSE, więc narzędzia AppImage muszą się rozpakować.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          echo '{"bundle":{"createUpdaterArtifacts":false}}' > unsigned.json
+          # linuxdeploy (AppImage) szuka bibliotek llama-server w systemie, a one są w resources/llama-libs.
+          if [ "$RUNNER_OS" = Linux ]; then export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/src-tauri/resources/llama-libs"; fi
+          npm run tauri build -- --verbose --config unsigned.json
+
+      - name: Collect and check (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/collect-linux-packages.sh out
+
+      - name: Collect and check (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cache="$(find /c/t/release/build -path '*whisper-rs-sys*/out/build/CMakeCache.txt' | head -n 1)"
+          grep '^GGML_NATIVE:.*=OFF' "$cache"
+          mkdir -p out
+          cp /c/t/release/bundle/nsis/*-setup.exe out/
+          (cd out && sha256sum * | tee SHA256SUMS-windows)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ runner.os }}
+          path: out/
+          if-no-files-found: error

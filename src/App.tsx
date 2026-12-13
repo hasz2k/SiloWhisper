@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { BetaBanner } from "./components/BetaBanner";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { LicensePanel } from "./components/LicensePanel";
 import { DropZone } from "./components/DropZone";
 import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
 import { ExportButtons } from "./components/ExportButtons";
 import { SetupWizard } from "./components/SetupWizard";
 import { ModelManager } from "./components/ModelManager";
+import { HistoryPanel } from "./components/HistoryPanel";
+import { QueueList, QueueItem } from "./components/QueueList";
 import { TesterTools } from "./components/TesterTools";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
 import {
@@ -16,8 +20,17 @@ import {
   exportSrt,
   exportVtt,
   exportPdf,
+  exportDocx,
+  historyAdd,
+  historyGet,
+  expandMediaPaths,
   listModels,
+  listDiarizationModels,
+  licenseStatus,
+  LicenseInfo,
+  downloadModel,
   captureSupported,
+  captureMixSupported,
   listAudioSources,
   startSystemCapture,
   stopSystemCapture,
@@ -28,6 +41,7 @@ import {
   TranscriptSegment,
   WhisperModelInfo,
 } from "./lib/tauri";
+import { buildSpeakerText, speakerIds, trackSpeakers } from "./lib/speakers";
 import { listen } from "@tauri-apps/api/event";
 import { useLanguage } from "./LanguageContext";
 
@@ -40,22 +54,85 @@ const ACTIVE_LLM_STORAGE_KEY = "ai-transkrypt.active-llm-model";
 const SETUP_DONE_STORAGE_KEY = "ai-transkrypt.setup-done";
 // Pierwsza transkrypcja na karcie trwa dłużej: sterownik przygotowuje shadery i zapamiętuje je na później.
 const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
+const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
+const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
+const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
+const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
 
 export default function App() {
   const { t, lang, setLang } = useLanguage();
 
-  const [file, setFile] = useState<File | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  /** Pozycja kolejki, której transkrypcja jest na ekranie. */
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  /** Który plik kolejki jest teraz transkrybowany (do etykiety paska postępu). */
+  const [queuePos, setQueuePos] = useState<{ n: number; total: number } | null>(null);
+  const nextQueueId = useRef(1);
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [text, setText] = useState("");
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>(() => (lang === "pl" ? "pl" : ""));
+  const [vocabulary, setVocabulary] = useState<string>(() => {
+    try {
+      return localStorage.getItem(VOCABULARY_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [showVocabulary, setShowVocabulary] = useState(false);
+  const [historyEnabled, setHistoryEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(HISTORY_ENABLED_STORAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const [showHistory, setShowHistory] = useState(false);
+  /** Wycinanie ciszy przed transkrypcją (Silero VAD), domyślnie włączone. */
+  const [vadEnabled, setVadEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(VAD_ENABLED_STORAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  /** Rozpoznawanie mówców (diaryzacja), domyślnie wyłączone. Modele pobierane przy pierwszym włączeniu. */
+  const [diarizeEnabled, setDiarizeEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DIARIZE_ENABLED_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  /** Podana liczba mówców ("" = automatycznie). */
+  const [numSpeakers, setNumSpeakers] = useState("");
+  /** Postęp pobierania modeli diaryzacji (null = nie trwa). */
+  const [diarizeDownload, setDiarizeDownload] = useState<number | null>(null);
+  /** Etap pracy: transkrypcja albo rozpoznawanie mówców (do etykiety paska postępu). */
+  const [stage, setStage] = useState<"transcribe" | "diarize">("transcribe");
+  /** Licencja Pro (null = wersja darmowa). */
+  const [license, setLicense] = useState<LicenseInfo | null>(null);
+  const [showLicense, setShowLicense] = useState(false);
+  /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms) w bieżącym wyniku. */
+  const [speakersLimitMs, setSpeakersLimitMs] = useState<number | null>(null);
+  /** Nazwy mówców nadane przez użytkownika (klucz: numer mówcy). */
+  const [speakerNames, setSpeakerNames] = useState<Record<number, string>>({});
+  /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
+  const [historyName, setHistoryName] = useState<string | null>(null);
+  /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
+  const [viewKey, setViewKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [canRecord, setCanRecord] = useState(true);
 
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string>("default-system");
+  /** Nagrywanie mieszane (opcja „mix”): osobno wybrany dźwięk systemowy i mikrofon. */
+  const [mixSupported, setMixSupported] = useState(false);
+  const [mixSystemId, setMixSystemId] = useState<string>("default-system");
+  const [mixMicId, setMixMicId] = useState<string>("default-mic");
+  const [isStartingCapture, setIsStartingCapture] = useState(false);
 
   const [models, setModels] = useState<WhisperModelInfo[]>([]);
   const [activeModelId, setActiveModelId] = useState<string>(() => {
@@ -152,6 +229,9 @@ export default function App() {
     captureSupported()
     .then(setCanRecord)
     .catch(() => {});
+    captureMixSupported()
+    .then(setMixSupported)
+    .catch(() => {});
     listAudioSources()
     .then(setAudioSources)
     .catch(() => {});
@@ -164,38 +244,92 @@ export default function App() {
     }).then((fn) => {
       unlisten = fn;
     });
+    let unlistenDiar: (() => void) | undefined;
+    listen<ProgressPayload>("diarization-progress", (event) => {
+      if (!isBusy) return;
+      setStage("diarize");
+      setProgress(event.payload.percent);
+    }).then((fn) => {
+      unlistenDiar = fn;
+    });
     return () => {
       if (unlisten) unlisten();
+      if (unlistenDiar) unlistenDiar();
     };
   }, [isBusy]);
 
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    listen<{ model_id: string; percent: number }>("model-download-progress", (event) => {
+      if (event.payload.model_id.startsWith("diar-")) setDiarizeDownload(event.payload.percent);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  // Nowy wynik (transkrypcja, kolejka, historia): nazwy mówców od nowa.
+  useEffect(() => {
+    setSpeakerNames({});
+  }, [segments]);
+
+  useEffect(() => {
+    licenseStatus()
+      .then(setLicense)
+      .catch(() => {});
+  }, []);
+
+  const speakers = useMemo(() => speakerIds(segments), [segments]);
+  const tracks = useMemo(() => trackSpeakers(segments), [segments]);
+  function defaultSpeakerName(id: number): string {
+    if (id === tracks.me) return t("speakerMe");
+    if (id === tracks.system) return t("speakerSystem");
+    return t("speakerDefault").replace("{n}", String(id + 1));
+  }
+  function speakerName(id: number): string {
+    return speakerNames[id]?.trim() || defaultSpeakerName(id);
+  }
+  /** Tekst do widoku, eksportów TXT/PDF/DOCX i podsumowania AI: z etykietami mówców, gdy są. */
+  const displayText = speakers.length > 0 ? buildSpeakerText(segments, speakerName) : text;
+  /** Nazwy dla napisów SRT/VTT (indeks = numer mówcy). */
+  function speakerNameList(): string[] {
+    const max = speakers.length > 0 ? speakers[speakers.length - 1] : -1;
+    return Array.from({ length: max + 1 }, (_, id) => speakerName(id));
+  }
+
   async function handleStartCapture() {
+    setError(null);
+    setIsStartingCapture(true);
     try {
-      setError(null);
-      await startSystemCapture(selectedSourceId);
+      if (selectedSourceId === "mix") {
+        await startSystemCapture(mixSystemId, mixMicId);
+      } else {
+        await startSystemCapture(selectedSourceId);
+      }
       setIsRecording(true);
     } catch (e: any) {
       setError(e?.message ?? String(e));
+    } finally {
+      setIsStartingCapture(false);
     }
+  }
+
+  /** Niepowtarzalna nazwa nagrania z lokalną datą i godziną, np. nagranie-2026-12-11_14-05-09. */
+  function recordingStem(): string {
+    const d = new Date();
+    const p = (n: number) => String(n).padStart(2, "0");
+    return `${t("recordingPrefix")}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
   }
 
   async function handleStopCapture() {
     try {
-      const wavPath = await stopSystemCapture();
+      const wavPath = await stopSystemCapture(recordingStem());
       setIsRecording(false);
 
       if (wavPath) {
-        const fileName = wavPath.split(/[/\\]/).pop() || "recording.wav";
-        const recordedFile = new File([], fileName, { type: "audio/wav" });
-        Object.defineProperty(recordedFile, "path", { value: wavPath });
-
-        setFile(recordedFile);
-        setText("");
-        setSegments([]);
-        setStatus("idle");
-        setProgress(0);
-        setError(null);
-        currentTaskId.current++;
+        addToQueue([wavPath]);
       }
     } catch (e: any) {
       setIsRecording(false);
@@ -203,8 +337,172 @@ export default function App() {
     }
   }
 
+  const selectedItem = queue.find((i) => i.id === selectedId) ?? null;
+
+  function fileName(path: string): string {
+    return path.split(/[\\/]/).pop() || path;
+  }
+
+  /** Dopisuje pliki na koniec kolejki; pomija te, które już w niej są. */
+  function addToQueue(paths: string[]) {
+    setError(null);
+    setQueue((q) => {
+      const known = new Set(q.map((i) => i.path));
+      const added: QueueItem[] = [];
+      for (const path of paths) {
+        if (known.has(path)) continue;
+        known.add(path);
+        added.push({ id: nextQueueId.current++, path, name: fileName(path), status: "waiting" });
+      }
+      return added.length ? [...q, ...added] : q;
+    });
+    if (status === "cancelled" || status === "error") setStatus("idle");
+  }
+
+  /** Upuszczone lub wybrane pliki i foldery -> pliki audio/wideo w kolejce. */
+  async function handlePaths(paths: string[]) {
+    try {
+      const files = await expandMediaPaths(paths);
+      if (files.length === 0) {
+        setError(t("queueNothingFound"));
+        return;
+      }
+      addToQueue(files);
+    } catch (e: any) {
+      setError(e?.message ?? String(e));
+    }
+  }
+
+  function patchQueueItem(id: number, patch: Partial<QueueItem>) {
+    setQueue((q) => q.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  }
+
+  function showQueueItem(id: number) {
+    const item = queue.find((i) => i.id === id);
+    if (!item || item.status !== "done") return;
+    setSelectedId(id);
+    setHistoryName(null);
+    setViewKey((k) => k + 1);
+    setText(item.text ?? "");
+    setSegments(item.segments ?? []);
+    setSpeakersLimitMs(null);
+    setStatus("done");
+    setError(null);
+  }
+
+  function removeQueueItem(id: number) {
+    setQueue((q) => q.filter((i) => i.id !== id));
+    if (id === selectedId) {
+      setSelectedId(null);
+      setText("");
+      setSegments([]);
+      setSpeakersLimitMs(null);
+      setStatus("idle");
+    }
+  }
+
+  function clearAll() {
+    setQueue([]);
+    setSelectedId(null);
+    setHistoryName(null);
+    setText("");
+    setSegments([]);
+    setSpeakersLimitMs(null);
+    setStatus("idle");
+    setProgress(0);
+    setError(null);
+    currentTaskId.current++;
+  }
+
+  function exportBaseName(): string {
+    const name = selectedItem?.name ?? historyName ?? "";
+    return name.replace(/\.[^.]+$/, "") || "transcription";
+  }
+
+  function updateHistoryEnabled(value: boolean) {
+    setHistoryEnabled(value);
+    try {
+      localStorage.setItem(HISTORY_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
+  async function openHistoryEntry(id: number) {
+    try {
+      const entry = await historyGet(id);
+      currentTaskId.current++;
+      setSelectedId(null);
+      setHistoryName(entry.file_name);
+      setViewKey((k) => k + 1);
+      setText(entry.text);
+      setSegments(entry.segments);
+      setSpeakersLimitMs(null);
+      setProgress(0);
+      setError(null);
+      setStatus("done");
+      setShowHistory(false);
+    } catch (e: any) {
+      setError(e?.message ?? String(e));
+      setShowHistory(false);
+    }
+  }
+
+  function toggleVad() {
+    const value = !vadEnabled;
+    setVadEnabled(value);
+    try {
+      localStorage.setItem(VAD_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
+  async function toggleDiarize() {
+    const value = !diarizeEnabled;
+    if (value) {
+      setError(null);
+      try {
+        // Modele pobieramy przy pierwszym włączeniu (razem ~45 MB).
+        const missing = (await listDiarizationModels()).filter((m) => !m.installed);
+        for (const m of missing) {
+          setDiarizeDownload(0);
+          await downloadModel(m.id);
+        }
+      } catch (e: any) {
+        setError(e?.message ?? String(e));
+        return;
+      } finally {
+        setDiarizeDownload(null);
+      }
+    }
+    setDiarizeEnabled(value);
+    try {
+      localStorage.setItem(DIARIZE_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
+  function updateVocabulary(value: string) {
+    setVocabulary(value);
+    try {
+      localStorage.setItem(VOCABULARY_STORAGE_KEY, value);
+    } catch {
+      // brak localStorage: słownik działa do zamknięcia aplikacji
+    }
+  }
+
+  /** Pliki do zrobienia: czekające, przerwane i z błędem. Gdy brak, ponownie wybrany plik. */
+  function pendingItems(): QueueItem[] {
+    const pending = queue.filter((i) => i.status !== "done" && i.status !== "running");
+    if (pending.length > 0) return pending;
+    return selectedItem ? [selectedItem] : [];
+  }
+
   async function handleTranscribe() {
-    if (!file) return;
+    const pending = pendingItems();
+    if (pending.length === 0) return;
 
     const taskId = ++currentTaskId.current;
 
@@ -212,37 +510,85 @@ export default function App() {
     setProgress(0);
     setText("");
     setSegments([]);
+    setSpeakersLimitMs(null);
+    setSelectedId(null);
+    setHistoryName(null);
     setError(null);
 
-    try {
-      const path = (file as any).path ?? file.name;
-      const result = await transcribeFile(path, language, activeModelId);
+    let anyDone = false;
+    let lastError: string | null = null;
 
-      if (currentTaskId.current !== taskId) {
-        return;
-      }
+    const speakersCount = parseInt(numSpeakers, 10);
+    for (let n = 0; n < pending.length; n++) {
+      const item = pending[n];
+      setQueuePos({ n: n + 1, total: pending.length });
+      setProgress(0);
+      setStage("transcribe");
+      patchQueueItem(item.id, { status: "running", error: undefined });
 
-      setProgress(100);
-      setText(result.text);
-      setSegments(result.segments);
-      setStatus("done");
-      if (!firstTranscriptionDone) {
-        setFirstTranscriptionDone(true);
-        try {
-          localStorage.setItem(FIRST_TRANSCRIPTION_DONE_KEY, "1");
-        } catch {
-          // brak localStorage: komunikat pokaże się ponownie, to nieszkodliwe
+      try {
+        const result = await transcribeFile(
+          item.path,
+          language,
+          activeModelId,
+          vocabulary,
+          vadEnabled,
+          diarizeEnabled,
+          speakersCount > 0 ? speakersCount : undefined
+        );
+        // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
+        if (currentTaskId.current !== taskId) return;
+
+        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments });
+        anyDone = true;
+        setProgress(100);
+        setSelectedId(item.id);
+        setViewKey((k) => k + 1);
+        setText(result.text);
+        setSegments(result.segments);
+        setSpeakersLimitMs(result.speakers_limit_ms ?? null);
+        if (historyEnabled && result.text.trim()) {
+          historyAdd({
+            file_name: item.name,
+            language: language || "auto",
+            model_id: activeModelId,
+            text: result.text,
+            segments: result.segments,
+          }).catch((e: any) => {
+            // Błąd zapisu historii nie psuje transkrypcji: tylko komunikat.
+            setError(`${t("historySaveError")}: ${e?.message ?? String(e)}`);
+          });
         }
+        if (!firstTranscriptionDone) {
+          setFirstTranscriptionDone(true);
+          try {
+            localStorage.setItem(FIRST_TRANSCRIPTION_DONE_KEY, "1");
+          } catch {
+            // brak localStorage: komunikat pokaże się ponownie, to nieszkodliwe
+          }
+        }
+      } catch (e: any) {
+        if (currentTaskId.current !== taskId) return;
+        lastError = e?.message ?? String(e);
+        // Błąd jednego pliku nie zatrzymuje kolejki.
+        patchQueueItem(item.id, { status: "error", error: lastError ?? undefined });
       }
-    } catch (e: any) {
-      if (currentTaskId.current !== taskId) return;
+    }
+
+    setQueuePos(null);
+    if (anyDone) {
+      setStatus("done");
+    } else {
       setStatus("error");
-      setError(e?.message ?? String(e));
+      setError(lastError);
     }
   }
 
   async function handleCancel() {
     currentTaskId.current++;
+    // Przerwany plik i wszystkie dalsze zostają w kolejce; „Transkrybuj” wznawia.
+    setQueue((q) => q.map((i) => (i.status === "running" ? { ...i, status: "cancelled" } : i)));
+    setQueuePos(null);
     setStatus("cancelled");
     setProgress(0);
     try {
@@ -254,8 +600,8 @@ export default function App() {
 
   async function handleExportTxt() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
-      await exportTxt(text, `${baseName}.txt`);
+      const baseName = exportBaseName();
+      await exportTxt(displayText, `${baseName}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -263,8 +609,8 @@ export default function App() {
 
   async function handleExportSrt() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
-      await exportSrt(segments, `${baseName}.srt`);
+      const baseName = exportBaseName();
+      await exportSrt(segments, `${baseName}.srt`, speakerNameList());
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -272,8 +618,8 @@ export default function App() {
 
   async function handleExportVtt() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
-      await exportVtt(segments, `${baseName}.vtt`);
+      const baseName = exportBaseName();
+      await exportVtt(segments, `${baseName}.vtt`, speakerNameList());
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -281,8 +627,17 @@ export default function App() {
 
   async function handleExportPdf() {
     try {
-      const baseName = file?.name.replace(/\.[^.]+$/, "") || "transcription";
-      await exportPdf(text, `${baseName}.pdf`);
+      const baseName = exportBaseName();
+      await exportPdf(displayText, `${baseName}.pdf`);
+    } catch (e: any) {
+      setError(e?.message ?? String(e));
+    }
+  }
+
+  async function handleExportDocx() {
+    try {
+      const baseName = exportBaseName();
+      await exportDocx(displayText, `${baseName}.docx`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -346,9 +701,23 @@ export default function App() {
     <button
     className="btn"
     disabled={isBusy || isRecording}
+    onClick={() => setShowHistory(true)}
+    >
+    {t("historyButton")}
+    </button>
+    <button
+    className="btn"
+    disabled={isBusy || isRecording}
     onClick={() => setShowModelManager(true)}
     >
     {t("modelsButton")}
+    </button>
+    <button
+    className="btn"
+    disabled={isBusy || isRecording}
+    onClick={() => setShowLicense(true)}
+    >
+    {license ? t("licenseButtonPro") : t("licenseButton")}
     </button>
     <TesterTools lang={lang} />
     <select
@@ -363,19 +732,20 @@ export default function App() {
     </header>
 
     <BetaBanner />
+    <UpdateBanner busy={isBusy || isRecording || isStartingCapture} />
 
     <main className="app__main">
     <DropZone
-    file={file}
-    onFile={(f) => {
-      setFile(f);
-      setText("");
-      setSegments([]);
-      setStatus("idle");
-      setError(null);
-      setProgress(0);
-      currentTaskId.current++;
-    }}
+    hasItems={queue.length > 0}
+    onPaths={handlePaths}
+    disabled={isBusy || isRecording}
+    />
+
+    <QueueList
+    items={queue}
+    selectedId={selectedId}
+    onSelect={showQueueItem}
+    onRemove={removeQueueItem}
     disabled={isBusy || isRecording}
     />
 
@@ -387,6 +757,7 @@ export default function App() {
       onChange={(e) => setSelectedSourceId(e.target.value)}
       disabled={isBusy || isRecording}
       >
+      {mixSupported && <option value="mix">{t("sourceMix")}</option>}
       {audioSources.map((src) => {
         const label =
         src.id === "default-system"
@@ -403,13 +774,48 @@ export default function App() {
       </select>
     )}
 
+    {selectedSourceId === "mix" && (
+      <>
+      <select
+      className="btn"
+      aria-label={t("mixSystemLabel")}
+      title={t("mixSystemLabel")}
+      value={mixSystemId}
+      onChange={(e) => setMixSystemId(e.target.value)}
+      disabled={isBusy || isRecording || isStartingCapture}
+      >
+      {audioSources.filter((src) => src.kind === "system").map((src) => (
+        <option key={src.id} value={src.id}>
+        🔊 {src.id === "default-system" ? t("sourceDefaultSystem") : src.name}
+        </option>
+      ))}
+      </select>
+      <select
+      className="btn"
+      aria-label={t("mixMicLabel")}
+      title={t("mixMicLabel")}
+      value={mixMicId}
+      onChange={(e) => setMixMicId(e.target.value)}
+      disabled={isBusy || isRecording || isStartingCapture}
+      >
+      {audioSources.filter((src) => src.kind === "mic").map((src) => (
+        <option key={src.id} value={src.id}>
+        🎤 {src.id === "default-mic" ? t("sourceDefaultMic") : src.name}
+        </option>
+      ))}
+      </select>
+      </>
+    )}
+
     {canRecord && (!isRecording ? (
       <button
       className="btn"
-      disabled={isBusy}
+      disabled={isBusy || isStartingCapture}
       onClick={handleStartCapture}
       >
-      {lang === "pl" ? "🎙 Nagraj dźwięk" : "🎙 Record audio"}
+      {isStartingCapture
+        ? t("recordStarting")
+        : lang === "pl" ? "🎙 Nagraj dźwięk" : "🎙 Record audio"}
       </button>
     ) : (
       <button
@@ -446,10 +852,55 @@ export default function App() {
     <option value="">{t("langAuto")}</option>
     </select>
 
+    <button
+    className="btn"
+    aria-expanded={showVocabulary}
+    onClick={() => setShowVocabulary((v) => !v)}
+    disabled={isBusy || isRecording}
+    >
+    {t("vocabularyButton")}{vocabulary.trim() ? " •" : ""}
+    </button>
+
+    <button
+    className="btn"
+    aria-pressed={vadEnabled}
+    title={t("vadHint")}
+    onClick={toggleVad}
+    disabled={isBusy || isRecording}
+    >
+    {vadEnabled ? t("vadOn") : t("vadOff")}
+    </button>
+
+    <button
+    className="btn"
+    aria-pressed={diarizeEnabled}
+    title={t("diarizeHint")}
+    onClick={toggleDiarize}
+    disabled={isBusy || isRecording || diarizeDownload !== null}
+    >
+    {diarizeEnabled ? t("diarizeOn") : t("diarizeOff")}
+    </button>
+
+    {diarizeEnabled && (
+      <label className="speakers-count" title={t("diarizeCountLabel")}>
+      {t("diarizeCountLabel")}
+      <input
+      type="number"
+      min={1}
+      max={20}
+      className="speakers-count__input"
+      value={numSpeakers}
+      placeholder={t("diarizeCountAuto")}
+      onChange={(e) => setNumSpeakers(e.target.value)}
+      disabled={isBusy || isRecording}
+      />
+      </label>
+    )}
+
     {!isBusy ? (
       <button
       className="btn btn--primary"
-      disabled={!file || isRecording}
+      disabled={pendingItems().length === 0 || isRecording}
       onClick={handleTranscribe}
       >
       {t("transcribe")}
@@ -463,28 +914,54 @@ export default function App() {
       </button>
     )}
 
-    {file && !isBusy && !isRecording && (
-      <button
-      className="btn btn--danger"
-      onClick={() => {
-        setFile(null);
-        setText("");
-        setSegments([]);
-        setStatus("idle");
-        setProgress(0);
-        setError(null);
-        currentTaskId.current++;
-      }}
-      >
+    {(queue.length > 0 || historyName) && !isBusy && !isRecording && (
+      <button className="btn btn--danger" onClick={clearAll}>
       {t("clear")}
       </button>
     )}
     </div>
 
+    {selectedSourceId === "mix" && !isBusy && (
+      <div className="progress__hint">🎧 {t("mixHint")}</div>
+    )}
+
+    {diarizeDownload !== null && (
+      <div className="progress__hint">
+      {t("diarizeDownloading").replace("{p}", String(diarizeDownload))}
+      </div>
+    )}
+
+    {showVocabulary && (
+      <div className="vocabulary">
+      <label className="vocabulary__label" htmlFor="vocabulary-input">
+      {t("vocabularyLabel")}
+      </label>
+      <textarea
+      id="vocabulary-input"
+      className="vocabulary__input"
+      rows={3}
+      maxLength={2000}
+      value={vocabulary}
+      placeholder={t("vocabularyPlaceholder")}
+      onChange={(e) => updateVocabulary(e.target.value)}
+      disabled={isBusy || isRecording}
+      />
+      <div className="vocabulary__hint">{t("vocabularyHint")}</div>
+      </div>
+    )}
+
     {isBusy && (
       <ProgressBar
       progress={progress}
-      label={t("progressLabel")}
+      label={
+        queuePos && queuePos.total > 1
+        ? `${stage === "diarize" ? t("diarizeProgress") : t("progressLabel")} · ${t("queueFileOf")
+          .replace("{n}", String(queuePos.n))
+          .replace("{total}", String(queuePos.total))}`
+        : stage === "diarize"
+          ? t("diarizeProgress")
+          : t("progressLabel")
+      }
       />
     )}
 
@@ -501,36 +978,70 @@ export default function App() {
                                 borderColor: "var(--border)",
       }}
       >
-      {t("cancelled")}
+      {queue.some((i) => i.status === "waiting" || i.status === "cancelled") && queue.length > 1
+        ? t("queueCancelled")
+        : t("cancelled")}
       </div>
     )}
 
     {error && <div className="error">⚠ {error}</div>}
 
+    {speakers.length > 0 && (
+      <div className="speakers" title={t("speakerRenameHint")}>
+      <span className="speakers__title">{t("speakersTitle")}:</span>
+      {speakers.map((id) => (
+        <input
+        key={id}
+        className="speakers__name"
+        value={speakerNames[id] ?? ""}
+        placeholder={defaultSpeakerName(id)}
+        aria-label={defaultSpeakerName(id)}
+        maxLength={40}
+        onChange={(e) => setSpeakerNames((names) => ({ ...names, [id]: e.target.value }))}
+        />
+      ))}
+      </div>
+    )}
+
+    {speakers.length > 0 && speakersLimitMs !== null && (
+      <div className="progress__hint">
+      {t("speakersLimited").replace("{min}", String(Math.round(speakersLimitMs / 60000)))}{" "}
+      {!license && (
+        <button className="btn" onClick={() => setShowLicense(true)}>
+        {t("licenseButton")}
+        </button>
+      )}
+      </div>
+    )}
+
     <TranscriptionView
-    text={text}
+    text={displayText}
     segments={segments}
+    speakerName={speakers.length > 0 ? speakerName : undefined}
     placeholder={t("transcriptionPlaceholder")}
     timestampsLabel={t("showTimestamps")}
     />
 
     <ExportButtons
-    disabled={!text}
+    disabled={!displayText}
     onExportTxt={handleExportTxt}
     onExportSrt={handleExportSrt}
     onExportVtt={handleExportVtt}
     onExportPdf={handleExportPdf}
+    onExportDocx={handleExportDocx}
     exportTxtLabel={t("exportTxt")}
     exportSrtLabel={t("exportSrt")}
     exportVttLabel={t("exportVtt")}
     exportPdfLabel={t("exportPdf")}
+    exportDocxLabel={t("exportDocx")}
     />
 
     {text && status === "done" && (
       <AiSummaryPanel
-      text={text}
+      key={viewKey}
+      text={displayText}
       language={language}
-      baseName={file?.name.replace(/\.[^.]+$/, "") || "transcription"}
+      baseName={exportBaseName()}
       disabled={isBusy || isRecording}
       backend={llmBackend}
       activeLlmId={activeLlmId}
@@ -539,6 +1050,23 @@ export default function App() {
       />
     )}
     </main>
+
+    {showHistory && (
+      <HistoryPanel
+      enabled={historyEnabled}
+      onEnabledChange={updateHistoryEnabled}
+      onOpen={openHistoryEntry}
+      onClose={() => setShowHistory(false)}
+      />
+    )}
+
+    {showLicense && (
+      <LicensePanel
+      license={license}
+      onChange={setLicense}
+      onClose={() => setShowLicense(false)}
+      />
+    )}
 
     {showModelManager && (
       <ModelManager

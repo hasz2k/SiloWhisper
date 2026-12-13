@@ -1,39 +1,494 @@
-# Stan prac nad 0.4.0
+# Stan prac nad 0.4.5
 
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
+Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
-## Etap: paczki do wydania
-Zrobione: gałąź, wersja 0.4.0, końce linii, DLL llama.cpp, skrypt `fetch-llama.ps1`,
-sprawdzanie na GitHubie dla trzech systemów, port na Windows (nagrywanie WASAPI,
-RAM/VRAM, diagnostyka, biblioteki Visual C++), README zaktualizowane do 0.4.0.
+**Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
+sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
-## Stan systemów (2026-12-05)
-| System | Paczka 0.4.0 | Co dalej |
-|---|---|---|
-| Linux | gotowa (deb, rpm, AppImage, pacman, tar.gz) | nic |
-| macOS | gotowa (dmg, SHA-256 niżej) | nic, **Mac skończył** |
-| Windows | instalator gotowy | na później (nie blokuje 0.4.0): mikrofon i Windows 11 (`docs/WINDOWS.md`) |
+## Wydanie 0.4.5: stan (2026-12-13)
 
-Wydanie v0.4.0: użytkownik zdecydował 2026-12-05, że otwarte punkty Windows nie blokują.
-Nie rób tagu, wydania ani merge do `main` bez polecenia użytkownika.
-Jeśli przed wydaniem zmieni się kod, paczki trzeba zbudować ponownie na wszystkich trzech systemach.
+- [x] Wersja 0.4.5, README, scalenie `main`, limit rozpoznawania mówców wyłączony, budowanie paczek Linux i Windows na GitHubie
+      (`.github/workflows/packages.yml`; próbna budowa całości na Linuksie przeszła, na GitHubie jeszcze nieuruchomiona).
+- [x] Paczki Linux z GitHuba (przebieg 49129478550, commit `83d0ad1`, kod programu jak w `49c9f3b`): glibc najwyżej 2.38, AppImage i tar.gz
+      uruchamiają się na CachyOS, serwer AI widzi obie karty. Leżą w `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`.
+- [x] Test użytkownika na Linuksie (AppImage): transkrypcja, rozpoznawanie mówców z własnymi imionami, nagranie „Ja”/„System” i eksport SRT ✅
+      (numeracja i kolejność poprawne, podpis przy każdej zmianie mówcy, napisy nakładają się tylko, gdy obie strony mówią naraz).
+      Asystent AI (streszczenie) ✅. Debian i Ubuntu: nie uruchamiano.
+- [x] Zapasowy instalator Windows z GitHuba (ten sam przebieg): `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie/zapas-windows-z-githuba`, nieuruchamiany.
+- [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release` (kopia na Linuksie: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`).
+      Test użytkownika ✅. Aktualizacja (krok 9) ✅: 0.4.5-200 → 0.4.5 przez lokalny serwer i klucz testowy, po niej aplikacja identyczna z wydaniem.
+      dmg SHA-256 `5135de87a887ea2cf5bea910dd8fc11f97f0578e23ad87b50628522b5d75bacc`.
+- [x] Instalator Windows z `1e88dc9` (kod programu jak w `49c9f3b`): test użytkownika i aktualizacja ✅, patrz „Windows: wyniki 0.4.5”.
+      Plik na pendrivie w `WYDANIE-0.4.5/windows/`, SHA-256 `cae1c0c0c8504698e1c6e994d6b3a69619d085084c3269979d8404cd8f23deeb`.
+- [x] Test aktualizacji (krok 9) na trzech systemach: Linux 2026-12-11 (0.4.90 → 0.4.91), macOS i Windows 2026-12-13 (0.4.5-200 → 0.4.5).
+- [ ] Eksport SRT z nagrania „Ja”/„System” na Macu: brak osobnego potwierdzenia (Linux i Windows ✅).
+- [x] Podpisy `.sig` (sprawdzone kluczem publicznym z `tauri.conf.json`), `latest.json` i opis wydania: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`.
+- [ ] Merge do `main`, tag, tarball źródeł z tagu, wydanie (po zgodzie użytkownika). Potem AUR (`silowhisper-bin` z tar.gz).
 
-## Dalej
-1. Linux: paczki 0.4.0 zbudowane 2026-12-05 (deb, rpm, AppImage, pacman, tar.gz).
-2. macOS: test 0.4.0 zrobiony 2026-12-05 na Apple M1 (macOS 27.3), według `docs/MAC.md`.
-   - `npm run build` i `cargo test` (23 testy) przechodzą, bez ostrzeżeń.
-   - Tryb deweloperski: baner 0.4.0, pamięć na ekranie wyboru modeli, transkrypcja na Metal,
-     komunikat o pierwszej transkrypcji (tylko raz), nagrywanie ScreenCaptureKit i jego transkrypcja,
-     asystent AI z przerywaniem, eksport TXT/SRT/VTT/PDF, raport diagnostyczny: działają.
-   - Tekst komunikatu o pierwszej transkrypcji zostaje bez zmian (decyzja użytkownika).
-   - dmg zbudowany: `ai-transkrypt_0.4.0_aarch64.dmg` (18,7 MB, macOS 13.0+),
-     SHA-256 `f79a20f555f5417c6313e405f3a2b1aa369dd6c03c6dc900b11b1bab4938f11f`.
-     Zainstalowana wersja w `/Applications` działa. Plik dmg jest u użytkownika, nie w repo.
-3. Windows: działa, instalator zbudowany 2026-12-05. Otwarte punkty w `docs/WINDOWS.md`.
-4. Wydanie v0.4.0: wszystkie paczki naraz (Linux: deb, rpm, AppImage, tar.gz; macOS: dmg;
-   Windows: setup.exe) oraz `ai-transkrypt-0.4.0-src.tar.gz` z tagu.
+## Windows: ZACZNIJ TU (2026-12-13, paczka do wydania 0.4.5)
+
+Cel: zbudować na Windows instalator 0.4.5, sprawdzić go i aktualizację, a gotowy plik zanieść na pendrivie na Linuksa.
+Stamtąd użytkownik wyśle wydanie na GitHub razem z paczkami Linux i macOS.
+
+**Zasady:** użytkownik nie zna Windowsa: jedno polecenie naraz, zawsze mów, w którym PowerShellu. Po polsku.
+Nie rób wydania, tagu, merge do `main` ani `git push`. **Nie zmieniaj kodu programu.** Paczki Linux i macOS powstały z `49c9f3b`
+(późniejsze commity to tylko dokumentacja); poprawka w kodzie oznacza budowanie wszystkich paczek od nowa, więc opisz błąd i zapytaj.
+Nie proś o klucz podpisu właściciela i nie szukaj go: zostaje na Linuksie, tam powstanie prawdziwy `.sig`.
+Na Windows paczka instalacyjna i aktualizacyjna to **ten sam plik** `SiloWhisper_0.4.5_x64-setup.exe`.
+
+Ścieżki: kod `C:\dev\SiloWhisper`, budowanie `C:\t`, pendrive `D:` (sprawdź literę), `$P = "D:\WINDOWS-2026-12-13"`.
+Wszystkie polecenia w **jednym** zwykłym PowerShellu (nie administratora), bo zmienne znikają po zamknięciu okna.
+Gdy PowerShell blokuje `npm`/`npx`, użyj `npm.cmd`/`npx.cmd`.
+
+1. **Kod.** `git status` ma być czysty (pliki nieśledzone zostaw), potem:
+   ```powershell
+   cd C:\dev\SiloWhisper
+   $P = "D:\WINDOWS-2026-12-13"
+   git switch feat/v0.4.5
+   git fetch "$P\SiloWhisper.bundle" feat/v0.4.5
+   git merge --ff-only FETCH_HEAD
+   Select-String '"version"' package.json    # ma być 0.4.5
+   ```
+   Sprawdź wolne miejsce na `C:` (około 10 GB). Gdy brakuje, zaproponuj usunięcie `C:\t\debug`.
+2. **Przygotowanie.** `GGML_NATIVE=OFF` jest konieczne: inaczej whisper.cpp kompiluje się pod ten jeden procesor.
+   Sama zmienna nie wystarczy, bo cargo użyje starej kompilacji, dlatego `cargo clean`:
+   ```powershell
+   $env:CARGO_TARGET_DIR = "C:\t"
+   $env:GGML_NATIVE = "OFF"
+   npm ci
+   powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
+   cd src-tauri; cargo clean --release -p whisper-rs-sys; cd ..
+   ```
+3. **Instalator do wydania:**
+   ```powershell
+   [IO.File]::WriteAllText("C:\t\bez-podpisu.json", '{"bundle":{"createUpdaterArtifacts":false}}')
+   npm run tauri build -- --config C:\t\bez-podpisu.json
+   Get-ChildItem C:\t\release\build -Recurse -Filter CMakeCache.txt | Where-Object FullName -like '*whisper-rs-sys*\out\build\CMakeCache.txt' | Select-String '^GGML_NATIVE:'
+   New-Item -ItemType Directory -Force C:\t\wydanie | Out-Null
+   Copy-Item C:\t\release\bundle\nsis\SiloWhisper_0.4.5_x64-setup.exe C:\t\wydanie\
+   Get-FileHash C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe
+   ```
+   Musi być `GGML_NATIVE…=OFF`. Przy `ON` nie idź dalej. Zapisz SHA-256. Tego pliku już nie buduj od nowa.
+4. **Starsza wersja testowa** (`0.4.5-200` jest niższa niż `0.4.5`), z jednorazowym kluczem i lokalnym serwerem:
+   ```powershell
+   $T = "C:\t\test-aktualizacji"
+   Copy-Item "$P\test-aktualizacji" $T -Recurse -Force
+   npx tauri signer generate --ci -p test -w "$T\test.key"
+   node "$T\aktualizacja.mjs" config "$T\test.key.pub" 0.4.5-200 "$T\test.json"
+   npm run tauri build -- --config "$T\test.json"
+   npx tauri signer sign -f "$T\test.key" -p test C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe
+   ```
+   Powstają `C:\t\release\bundle\nsis\SiloWhisper_0.4.5-200_x64-setup.exe` i **testowy** plik `.sig` obok instalatora do wydania.
+5. **Test aktualizacji.** W drugim PowerShellu uruchom serwer (okno ma zostać otwarte):
+   ```powershell
+   node C:\t\test-aktualizacji\aktualizacja.mjs serwer C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe 0.4.5
+   ```
+   - [ ] Użytkownik zamyka SiloWhisper, instaluje `0.4.5-200` (na zainstalowaną 0.4.5-106) i uruchamia.
+   - [ ] Widać pasek „Dostępna nowa wersja 0.4.5”, a „Co nowego” pokazuje „Test aktualizacji Windows”.
+   - [ ] „Zainstaluj i uruchom ponownie”: pobieranie, instalacja, program sam startuje.
+   - [ ] W Zainstalowanych aplikacjach jest wersja 0.4.5 (jedna pozycja SiloWhisper), pasek aktualizacji zniknął.
+   - [ ] Modele, ustawienia, historia i licencja zostały.
+   Po aktualizacji zainstalowany jest dokładnie ten plik, który pójdzie na GitHub. Zatrzymaj serwer (Ctrl+C).
+6. **Krótki test 0.4.5** (z menu Start):
+   - [ ] Transkrypcja pliku po polsku.
+   - [ ] „Mikrofon + dźwięk systemowy”, 20 s: w tekście „Ja” i „System”, po Stop słuchawki wracają do stereo.
+   - [ ] Rozpoznawanie mówców na nagraniu **dłuższym niż 3 minuty**: bez licencji działa do końca (limit wyłączony w 0.4.5).
+         Użytkownik ma licencję: usuń ją na czas testu tylko za jego zgodą i po upewnieniu się, że ma klucz pod ręką.
+   - [ ] Eksport SRT i DOCX, polskie znaki. Asystent AI: krótkie streszczenie.
+7. **Na pendrive.** Testowy `.sig` nie może tam trafić:
+   ```powershell
+   $W = "D:\WYDANIE-0.4.5\windows"
+   New-Item -ItemType Directory -Force $W | Out-Null
+   Copy-Item C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe $W
+   Get-FileHash "$W\SiloWhisper_0.4.5_x64-setup.exe" | Format-List | Out-File "$W\SHA256.txt" -Encoding ascii
+   Remove-Item C:\t\test-aktualizacji -Recurse
+   Remove-Item C:\t\wydanie\*.sig
+   ```
+   SHA-256 ma być taka sama jak w punkcie 3.
+8. **Koniec.** Wyniki (✅/❌, uwagi, SHA-256) dopisz w `docs/HANDOFF.md` pod „Windows: wyniki 0.4.5”, krok 9 w `docs/PLAN.md`, commit
+   (bez push), potem `git bundle create D:\WYDANIE-0.4.5\windows\SiloWhisper.bundle feat/v0.4.5`.
+   Skopiuj do `D:\WYDANIE-0.4.5\windows\` nowe pliki pamięci i nowe lekcje pomocnika. Przypomnij o bezpiecznym wysunięciu pendrive'a.
+
+**Gdy coś nie działa:** pasek aktualizacji się nie pokazuje → czy okno serwera wypisało `/latest.json`? Jeśli nie, uruchomiona jest inna
+wersja programu. Błąd podpisu → `.sig` zrobiono dla innego pliku albo innym kluczem; powtórz ostatnie polecenie z punktu 4.
+
+## Windows: wyniki 0.4.5 (2026-12-13, Windows 10 Pro N 22H2, Claude + użytkownik)
+
+- ✅ Kod z bundla: `feat/v0.4.5` = `1e88dc9`, `package.json` 0.4.5.
+- ✅ Instalator `SiloWhisper_0.4.5_x64-setup.exe` (32 610 780 B), `GGML_NATIVE:BOOL=OFF` w `CMakeCache.txt` whisper-rs-sys.
+  SHA-256 `CAE1C0C0C8504698E1C6E994D6B3A69619D085084C3269979D8404CD8F23DEEB` (ta sama po podpisie testowym i po kopii na pendrive).
+- ✅ Aktualizacja (krok 9): 0.4.5-200 (na 0.4.5-106) → 0.4.5 przez lokalny serwer i jednorazowy klucz testowy. Pasek „Dostępna nowa wersja 0.4.5”,
+  „Co nowego”, instalacja i ponowny start; serwer zapisał `/latest.json` i pobranie instalatora. W systemie jedna pozycja SiloWhisper 0.4.5.
+  Modele, ustawienia, historia i licencja zostały. Po aktualizacji zainstalowany jest dokładnie plik do wydania.
+- ✅ Test 0.4.5 z menu Start: transkrypcja pliku po polsku, „Mikrofon + dźwięk systemowy” („Ja”/„System”, słuchawki wracają do stereo),
+  eksport SRT i DOCX z polskimi znakami, streszczenie asystenta AI.
+- ✅ Rozpoznawanie mówców na nagraniu dłuższym niż 3 min, **z licencją** (decyzja użytkownika: licencji nie usuwano). Bez licencji nie sprawdzono.
+- Klucz testowy i testowy `.sig` usunięte; na pendrivie tylko instalator, `SHA256.txt`, bundle, pamięć i lekcje. Prawdziwy `.sig` robi Linux.
+
+## Linux: powrót z Windows (2026-12-13, zrobione)
+
+Praca wraca na Linuksa. Kod przyszedł z Windows w pliku `SiloWhisper.bundle` na pendrivie TRANSKRYPT
+(folder `LINUX-2026-12-13`, opis w `INSTRUKCJA.txt`), bo commitów jeszcze nie wysłano na GitHub.
+1. Pobierz gałąź z pliku (`git fetch <pendrive>/LINUX-2026-12-13/SiloWhisper.bundle feat/v0.4.5`, potem `git merge --ff-only FETCH_HEAD`)
+   i zapytaj użytkownika o zgodę na `git push`. Sprawdź „Check” na GitHubie na trzech systemach.
+2. Poprawka napisów SRT/VTT (`b4c0207`) dotyczy też Linuksa i macOS: sprawdzić eksport nagrania „Ja”/„System” w aplikacji.
+3. Dalej: krok 9 (aktualizacje) na macOS i Windows albo sprawy z listy „Odłożone” niżej. Decyduje użytkownik.
+
+## NOWE 2026-12-13: Windows ma kroki 1–8
+
+Windows 10 (RX 5500 XT), słuchawki Bluetooth JBL TUNE510BT i soundbar; mikrofonu USB nie było, więc go nie sprawdzono.
+Kroki 1–8 działają w zainstalowanej aplikacji (instalator NSIS, wersja 0.4.5-106). Krok 9 (aktualizacje) później, razem z macOS.
+- **Mikrofon + dźwięk systemowy** (`b46be0e`): słuchawki Bluetooth nie grają stereo przy otwartym mikrofonie, więc na czas
+  nagrania domyślne wyjście Windows przełącza się na zestaw słuchawkowy tego samego urządzenia (`audio_route_windows.rs`,
+  nieudokumentowany `IPolicyConfig`, dopasowanie po ContainerId), a po Stop wraca. Sprawdzone: film słychać, stereo wraca.
+- **Model ciszy w instalatorze** (`8b6092c`): `tauri.windows.conf.json` wymienia zasoby ręcznie i brakowało `resources/vad`.
+  Wersja deweloperska też go nie ma (`C:\t\debug\resources\vad` trzeba skopiować ręcznie), więc VAD tam po cichu się wyłącza.
+- **SRT/VTT z dwóch ścieżek** (`b4c0207`): napisy układane po czasie, podpis „Ja”/„System” przy każdej zmianie mówcy
+  (dotyczy wszystkich systemów).
+- Wycinanie ciszy na samym dźwięku systemowym z pauzami: bez VAD napisy „[muzyka]” w pauzach i zgubione słowa, z VAD poprawnie.
+  W nagraniu mieszanym cisza jest wycinana zawsze, niezależnie od przełącznika.
+
+**Odłożone (wszystkie systemy):** zamknięcie aplikacji w trakcie nagrania mieszanego nie przywraca wyjścia (Linux tak samo);
+licznik kolejki po wznowieniu pokazuje „plik 1 z 25” zamiast „plik 3 z 27”; zmyślony tekst Whispera z szumu mikrofonu w ścieżce
+„Ja”; bardzo krótkie napisy (0,02 s) z czasów słów długiego segmentu; test Windows 11 i mikrofonu USB.
+
+## Windows: instrukcja z 2026-12-12 (zrobione)
+
+Linux ma wszystkie kroki v0.4.5. macOS ma kroki 1–8 (użytkownik, Beta 0.4.5-101); zostały aktualizacja (krok 9) i eksport VTT/PDF.
+**Teraz kolej na Windows.** Użytkownik nie zna Windowsa: podawaj po jednym poleceniu do wklejenia i mów, w którym PowerShellu
+(zwykły czy administratora). Odpowiadaj po polsku. Przeglądy rób lokalnym pomocnikiem (`helper`), bez `/100x`.
+Nie rób wydania, tagu ani merge do `main`. Przed `git push` zapytaj użytkownika.
+
+1. **Kod i narzędzia** (`C:\dev\SiloWhisper`, `CARGO_TARGET_DIR=C:\t`):
+   `git status` (ma być czysto), `git pull --ff-only`, `npm ci`,
+   `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1`,
+   `powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1` (nowe od v0.4.5: rozpoznawanie mówców),
+   `npm run build`, `cd src-tauri; cargo test; cd ..`. Wszystko musi przejść.
+   Sprawdź też wynik na GitHubie (Actions, „Check”, zadanie Windows); poprawka ścieżki modułu mówców to `01bde0e`.
+2. **Napisz nagrywanie mikrofonu i dźwięku systemowego naraz** w `src-tauri/src/commands/capture_windows.rs`. Wzór: `capture_macos.rs`.
+   - Wydziel z `start_system_capture` funkcję, która nagrywa jedno źródło do podanego pliku, i użyj jej dwa razy.
+     Sesja: jedno nagranie albo dwa (mikrofon + system) z plikami `silowhisper-mix-mic-<czas>.wav` i `silowhisper-mix-sys-<czas>.wav`.
+   - Najpierw mikrofon, potem dźwięk systemowy: otwarcie mikrofonu Bluetooth przełącza słuchawki w tryb zestawu słuchawkowego,
+     a domyślne wyjście może się wtedy zmienić. Wyjście wybrane przez użytkownika (`system_id`) ma być użyte.
+   - Błąd drugiego źródła zatrzymuje pierwsze i usuwa jego plik. Sprawdź, że mikrofon to wejście, a system to wyjście.
+   - Stop: zamknij oba pliki w tej samej chwili (mikser wyrównuje ścieżki do końca), potem zatrzymaj strumienie,
+     wywołaj `mix_wav_files(mic, sys, ai_transkrypt_capture.wav)`. Surowe pliki usuń tylko po udanym miksie.
+   - `silence_keepalive` zostaje przy dźwięku systemowym: bez niego loopback gubi ciszę i ścieżki się rozjadą.
+   - Ustaw `MIX_SUPPORTED = true`. Osobna transkrypcja z podpisami „Ja” i „System” działa wtedy bez dalszych zmian (kod wspólny).
+3. **Testy z użytkownikiem** (`npm run tauri dev`), słuchawki na uszach, język polski:
+   - [ ] „Mikrofon + dźwięk systemowy”, 20 s: użytkownik mówi w trakcie filmu. W tekście są „Ja” i „System”.
+         Mikrofon USB i Bluetooth (JBL); film nie pauzuje, po nagraniu słuchawki wracają do jakości muzycznej.
+   - [ ] Sam dźwięk systemowy i sam mikrofon nadal działają, także zaraz po nagraniu mieszanym.
+   - [ ] Kolejka 2–3 plików i folder, anulowanie i wznowienie; słownik; historia z wyszukiwaniem po ponownym uruchomieniu.
+   - [ ] Wycinanie ciszy (w logu `[vad] mowa …`), rozpoznawanie mówców na rozmowie dwóch osób.
+   - [ ] Eksport SRT, VTT, DOCX, PDF i TXT: polskie znaki, podpisy mówców. Nakładające się napisy „Ja”/„System” w SRT nie były jeszcze sprawdzane.
+4. **Instalator:** `npm run tauri build`. Paczki aktualizacji wymagają klucza podpisu, którego celowo nie ma na Windows:
+   do testu wyłącz je przez `-- --config` z `{"bundle":{"createUpdaterArtifacts":false}}`. Zainstaluj i powtórz pierwszy test.
+   Test samej aktualizacji (krok 9) robimy później, wspólnie z Linuksem.
+5. **Koniec:** ✅/❌ w kolumnie Windows w `docs/PLAN.md`, uwagi w tej sekcji, commit, zgoda użytkownika, `git push`.
+
+## NOWE 2026-12-10: kierunek rozwoju po v0.4.5
+
+Wycinanie ciszy (Silero VAD) weszło do v0.4.5 jako **krok 7**; diaryzacja to teraz krok 8, auto-aktualizacje krok 9.
+W `docs/PLAN.md` jest nowa sekcja „Po v0.4.5: kierunek rozwoju”: AUR, Push-to-Talk,
+napisy na żywo, asystent spotkań, model Open Core. Nic z tego jeszcze nie zaczynaj, dalej obowiązują kroki v0.4.5.
+
+## NOWE 2026-12-10: v0.4.0 kompletne na wszystkich systemach
+
+Na macOS działa już nagrywanie z mikrofonu (cpal / CoreAudio, commit `1cee7ef`, test na iMacu M1: wbudowany mikrofon
+i dźwięk systemowy ✅). Tego brakowało z v0.4.0. Teraz Linux, macOS i Windows nagrywają dźwięk systemowy i mikrofon
+(osobno). Na Linuxie nic z tym nie trzeba robić: dalej krok 1 z `docs/PLAN.md`.
+
+## NOWE 2026-12-10: zmiana nazwy na SiloWhisper — test aktualizacji (Linux, potem macOS)
+
+Aplikacja nazywa się teraz **SiloWhisper** (dawniej AI-transkrypt). Projekt: `docs/superpowers/specs/2026-12-10-rename-silowhisper-design.md`,
+plan: `docs/superpowers/plans/2026-12-10-rename-silowhisper.md` (to jest zadanie 5 z planu).
+Zmieniono tylko to, co widać: `productName` i tytuł okna (`tauri.conf.json`), nagłówki (`i18n.ts`), README i linki.
+**Celowo NIE zmieniono** `identifier` (`pl.hasz2k.ai-transkrypt`), kluczy `localStorage`, nazw crate'ów ani sidecara.
+Dzięki temu modele i ustawienia z v0.4.0 mają zostać. To trzeba teraz potwierdzić na prawdziwej instalacji.
+Repozytorium na GitHubie nazywa się od 2026-12-10 `hasz2k/SiloWhisper` (stare adresy przekierowują). Na Macu i Windows raz wykonaj:
+`git remote set-url origin https://github.com/hasz2k/SiloWhisper.git`
+
+**Po teście Maca (2026-12-10, Linux):** zmieniono jeszcze plik programu na `silowhisper` (`mainBinaryName`, w `.app`: `Contents/MacOS/silowhisper`)
+i teksty próśb o uprawnienia w `Info.plist` (były „AI-transkrypt wymaga…”). Nie trzeba powtarzać testu teraz. Przy budowie dmg przed wydaniem
+sprawdź tylko, że aplikacja startuje, okno uprawnień mówi „SiloWhisper” i nagrywanie działa.
+
+### macOS: ✅ SKOŃCZONE 2026-12-10. Nic tu już nie rób
+Instrukcja zostaje tylko dla porządku. Wyniki są niżej, w sekcji „macOS: wyniki”.
+
+#### macOS: co było do zrobienia (Claude na Macu prowadzi, użytkownik klika)
+Nie rób wydania, tagu ani merge do `main`.
+1. Kod: `git fetch && git switch feat/v0.4.5 && git pull --ff-only && npm ci && bash scripts/fetch-llama.sh && bash scripts/build-diarize.sh`.
+2. Sprawdzenie: `npm run build` oraz `cd src-tauri && cargo test && cd ..`. Oba muszą przejść.
+3. Paczka: `MACOSX_DEPLOYMENT_TARGET=13.0 CMAKE_OSX_DEPLOYMENT_TARGET=13.0 npm run tauri build`.
+   Oczekiwany plik: `src-tauri/target/release/bundle/dmg/SiloWhisper_0.4.0_aarch64.dmg` (wersja nie jest jeszcze podbita).
+   Zapisz dokładną nazwę pliku i nazwę `.app` w środku.
+4. Warunek wstępny: w `/Applications` jest stara `ai-transkrypt.app` (v0.4.0) z pobranym co najmniej jednym modelem.
+   Jeśli jej nie ma, zainstaluj `ai-transkrypt_0.4.0_aarch64.dmg` z wydania v0.4.0, pobierz model `tiny` i zamknij aplikację.
+5. Zainstaluj nowy dmg (`SiloWhisper.app` do `/Applications`, potem `xattr -cr /Applications/SiloWhisper.app`) i uruchom. Sprawdź:
+   - [ ] W Docku, na pasku menu i w tytule okna widać „SiloWhisper”.
+   - [ ] Pobrany wcześniej model jest na liście bez ponownego pobierania.
+   - [ ] Kreator pierwszego uruchomienia się NIE pokazuje, a wybrany model i język interfejsu zostały (dane w `localStorage`).
+   - [ ] Transkrypcja pliku działa.
+   - [ ] Nagrywanie dźwięku systemowego działa. Uprawnienie „Nagrywanie ekranu i dźwięku” może trzeba nadać od nowa,
+         bo zmieniła się nazwa `.app`. Zapisz, czy było potrzebne.
+   - [ ] W `/Applications` są teraz dwie aplikacje (`ai-transkrypt.app` i `SiloWhisper.app`)? Zapisz to. Starą można usunąć
+         dopiero po sprawdzeniu powyższych punktów. Po usunięciu uruchom SiloWhisper jeszcze raz: model ma nadal być widoczny.
+6. Wyniki zapisz w tej sekcji (✅/❌ przy każdym punkcie plus uwagi), zrób commit `docs: macOS SiloWhisper upgrade test results` i `git push`.
+   Jeśli coś nie działa, nie poprawiaj kodu sam: opisz objaw i wróć do użytkownika.
+
+### macOS: wyniki (2026-12-10, iMac M1, Claude + użytkownik)
+- ✅ Kroki 1–2: `npm run build` OK, `cargo test` 36 OK (1 ignored).
+- ✅ Krok 3: `SiloWhisper_0.4.0_aarch64.dmg` (18,7 MiB,
+  SHA-256 `a246433caee5cf4063f04d2411d7afc0f06f5d5e5e922513052f920d398cd02b`), w środku `SiloWhisper.app`.
+  `CFBundleName`/`CFBundleDisplayName` = SiloWhisper, `CFBundleExecutable` = `ai-transkrypt`, identifier bez zmian.
+- ✅ Krok 4: stara `ai-transkrypt.app` 0.4.0 w `/Applications`, modele `small`, `medium`, `qwen2.5-3b` pobrane.
+- ✅ Nazwa „SiloWhisper” w Docku, na pasku menu i w tytule okna (potwierdził użytkownik).
+- ✅ Modele widoczne bez ponownego pobierania, kreator się nie pokazał, model i język zostały
+  (użytkownik; klucze `localStorage` z v0.4.0 nietknięte).
+- ✅ Transkrypcja działa (potwierdził użytkownik).
+- ✅ Nagrywanie dźwięku systemowego działa (nagranie 35 s z 10:56). Uprawnienie „Nagrywanie ekranu i dźwięku”
+  trzeba było nadać od nowa.
+- ❌ / ⚠️ **Dwie aplikacje w `/Applications`** (`ai-transkrypt.app` i `SiloWhisper.app`) z tym samym identifierem
+  `pl.hasz2k.ai-transkrypt` mylą macOS. Ikona w Docku, Spotlight i przycisk „Zakończ i otwórz ponownie” w oknie uprawnień
+  otwierały **starą** `ai-transkrypt.app` (macOS otwiera aplikację po identifierze, nie po ścieżce). Gdy jedna kopia działa,
+  otwarcie drugiej tylko przełącza na tę pierwszą. Po zamknięciu starej i otwarciu `SiloWhisper.app` po ścieżce wszystko działało.
+  Kodu nie zmieniono. Użytkownik wybrał (a), zrobione: ostrzeżenie w README (EN i PL) i punkt w zasadach wydania w `docs/PLAN.md`. Opcje były: (a) w README i opisie wydania napisać „najpierw usuń starą ai-transkrypt.app”,
+  albo (b) zostawić nazwę pliku `.app` jak dawniej, a „SiloWhisper” pokazywać tylko w interfejsie.
+- ✅ Stara `ai-transkrypt.app` usunięta (przez użytkownika). Potem `open -b pl.hasz2k.ai-transkrypt` otwiera
+  `SiloWhisper.app`, a modele (`small`, `medium`, `qwen2.5-3b`) są nadal w `~/Library/Application Support/pl.hasz2k.ai-transkrypt/models`.
+  Czyli po usunięciu starej kopii aktualizacja działa w pełni.
+
+### macOS: ponowne sprawdzenie po zmianie `mainBinaryName` (2026-12-10, po commitach Linuxa `c90debf`, `d248386`)
+- ✅ dmg przebudowany: `SiloWhisper_0.4.0_aarch64.dmg`,
+  SHA-256 `61959107ff9b3547a5d84a144a75b8adb44ce63a6ec38acd8395aaf5bd34a524`.
+  W `.app`: `Contents/MacOS/silowhisper` i `ai-transkrypt-llama-server`; `CFBundleExecutable=silowhisper`, identifier bez zmian.
+- ✅ Aplikacja startuje, modele są na liście (potwierdził użytkownik).
+- ✅ macOS znowu poprosił o uprawnienie „Nagrywanie ekranu i dźwięku” (zmienił się plik programu). Po nadaniu
+  „Zakończ i otwórz ponownie” otworzyło `SiloWhisper.app` (stara `ai-transkrypt.app` była już usunięta).
+- ✅ Nagrywanie dźwięku systemowego i transkrypcja działają (użytkownik; nagranie z 11:16).
+- Teksty próśb o uprawnienia w `Info.plist` to „SiloWhisper wymaga…”. Przed wydaniem na macOS nie trzeba już nic sprawdzać
+  w tej sprawie, chyba że znowu zmieni się `mainBinaryName`, identifier albo `Info.plist`.
+
+### Linux: wyniki (2026-12-10)
+- ✅ v0.4.0 (tarball z wydania) uruchomiona na istniejących danych: modele widoczne, język przestawiony na English, transkrypcja OK.
+- ✅ SiloWhisper AppImage na tych samych danych działa (modele i ustawienia zostały).
+- ❌→🔧 Użytkownik widział starą nazwę (prawdopodobnie nazwa pliku programu `ai-transkrypt` na pasku zadań). Poprawka: `mainBinaryName: silowhisper`.
+  Po przebudowie: `/usr/bin/silowhisper`, `.desktop`: `Name=SiloWhisper`, `Exec=silowhisper`. ✅ Użytkownik potwierdził: pasek zadań KDE pokazuje „SiloWhisper”.
+- ✅ Raport diagnostyczny z AppImage: modele i Bielik widoczne, llama-server na Vulkan (RX 5500 XT). Nagłówek raportu poprawiony na SiloWhisper (`d248386`).
+- ✅ **Linux: test aktualizacji zakończony 2026-12-10.**
+- 🔧 Paczka .deb nazywa się teraz `silo-whisper`, a stara `ai-transkrypt`. Obie miały `/usr/bin/ai-transkrypt-llama-server`, więc apt by odmówił.
+  Dodano `Provides/Conflicts/Replaces: ai-transkrypt` (deb) i `Provides/Obsoletes: ai-transkrypt` (rpm). Sprawdzone w zbudowanych paczkach.
+
+### Windows: co zrobić (Claude na Windows prowadzi, użytkownik klika) — NOWE 2026-12-10
+Sytuacja: **nowy Windows 10 Pro N 22H2 na SSD** (USB, BIOSTAR 120 GB). Stary Windows z v0.4.0 jest na HDD (Hitachi), podłączonym jako drugi dysk.
+Użytkownik nie zna Windowsa: dawaj polecenia do wklejenia, po jednym kroku, i mów, w którym PowerShellu (zwykły czy administratora).
+Środowisko i dane przeniósł skrypt `migruj.ps1` z pendrive'a TRANSKRYPT (`SiloWhisper-migracja-windows\POLECENIA-WINDOWS.txt`).
+Folder `CARGO_TARGET_DIR` to `C:\t` (krótka ścieżka, inaczej whisper.cpp się nie zbuduje). Lokalny helper: Ollama `qwen3.5:9b`.
+Nie rób wydania, tagu ani merge do `main`.
+
+1. Sprawdź: `git status` (gałąź `feat/v0.4.5`), `npm ci`, `powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1`,
+   `powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1`,
+   `npm run build`, `cd src-tauri; cargo test; cd ..`. Muszą przejść.
+2. **Stara wersja:** zainstaluj `ai-transkrypt_0.4.0_x64-setup.exe` z pendrive'a (SmartScreen: „Więcej informacji” → „Uruchom mimo to”).
+   Uruchom. Dane z HDD są już skopiowane do `%APPDATA%\pl.hasz2k.ai-transkrypt` i `%LOCALAPPDATA%\pl.hasz2k.ai-transkrypt`.
+   - [ ] Modele (`small`, Qwen 2.5 3B, Bielik) są widoczne bez pobierania. Kreatora nie ma albo jest z gotowymi modelami.
+   - [ ] Transkrypcja krótkiego pliku działa (Vulkan). Zamknij aplikację.
+3. **Nowa wersja:** `npm run tauri build`. Oczekiwany instalator: `C:\t\release\bundle\nsis\SiloWhisper_0.4.0_x64-setup.exe`
+   (zapisz dokładną nazwę i SHA-256: `Get-FileHash <plik>`). Zainstaluj go i uruchom. Sprawdź:
+   - [ ] „SiloWhisper” w tytule okna, na pasku zadań i w menu Start.
+   - [ ] Modele i ustawienia z kroku 2 zostały (bez kreatora, ten sam model i język).
+   - [ ] Transkrypcja działa. Nagrywanie dźwięku systemowego (WASAPI) działa.
+   - [ ] **Mikrofon** (zaległy test z v0.4.0): nagranie z mikrofonu i transkrypcja.
+   - [ ] Ustawienia → Aplikacje → Zainstalowane aplikacje: czy są **dwie** pozycje (ai-transkrypt i SiloWhisper)?
+         Jeśli tak: odinstaluj starą ai-transkrypt i sprawdź, że SiloWhisper nadal startuje i widzi modele.
+         Wtedy dopisz w README (EN i PL, sekcja Windows) ostrzeżenie jak dla macOS i punkt w `docs/PLAN.md` do opisu wydania.
+   - [ ] Raport diagnostyczny zaczyna się od „=== SiloWhisper — Raport diagnostyczny ===”.
+4. Wyniki (✅/❌ + uwagi) zapisz tu pod „Windows: wyniki”, commit `docs: Windows SiloWhisper upgrade test results`, `git push`.
+   Jeśli coś nie działa, nie poprawiaj kodu sam: opisz objaw i wróć do użytkownika.
+
+### Windows: wyniki (2026-12-10, nowy Windows 10 Pro N 22H2 na SSD, Claude + użytkownik)
+- ✅ Krok 1: `npm ci`, `fetch-llama.ps1` (llama b12843, Vulkan0: RX 5500 XT), `npm run build` OK, `cargo test` 36 OK (1 ignored).
+  Na świeżym systemie brakowało CMake w PATH (winget zainstalował go jako paczkę przenośną; nowe okno PowerShell go widzi).
+- ✅ Krok 2: ai-transkrypt v0.4.0 z pendrive'a na danych skopiowanych z HDD: modele widoczne bez pobierania, transkrypcja działa.
+- ✅ Krok 3: `C:\t\release\bundle\nsis\SiloWhisper_0.4.0_x64-setup.exe` (24,51 MiB,
+  SHA-256 `07F95A38903B0E11C2C18E97A088EDB1FAD2670DDAFB29205B897A758BAA86C5`). Instaluje się do `%LOCALAPPDATA%\SiloWhisper`
+  (stara: `%LOCALAPPDATA%\ai-transkrypt`).
+- ✅ „SiloWhisper” w tytule okna, na pasku zadań i w menu Start (użytkownik).
+- ✅ Modele i ustawienia zostały, bez kreatora (użytkownik).
+- ✅ Transkrypcja pliku i nagrywanie dźwięku systemowego (WASAPI) działają (użytkownik).
+- ✅ Mikrofon (zaległy test z v0.4.0): słuchawki USB, źródło „Mikrofon”, nagranie przetranskrybowane (użytkownik).
+  Raport diagnostyczny pokazał „mikrofon: brak”, bo powstał przy odłączonych słuchawkach (raport pokazuje domyślne
+  urządzenie wejściowe w chwili generowania). Notka w README zmieniona na „działa”.
+- ✅ Słuchawki z mikrofonem na Bluetooth: nagrywanie z mikrofonu i transkrypcja działają (użytkownik).
+  Raport z podłączonymi słuchawkami: „wyjście: Słuchawki (JBL TUNE510BT Stereo); mikrofon: Zestaw słuchawkowy
+  (JBL TUNE510BT Hands-Free AG Audio)”, czyli raport poprawnie pokazuje mikrofon, gdy jest podłączony.
+- Decyzja użytkownika (2026-12-10): Windows 11 testujemy później (skoro działa 10, powinien działać 11).
+  Teraz wracamy na Linuksa i rozwijamy funkcje 0.4.5.
+- ⚠️ W Zainstalowanych aplikacjach były **dwie** pozycje (ai-transkrypt 0.4.0 i SiloWhisper 0.4.0), bo to dwa osobne katalogi instalacji.
+  Stara odinstalowana (bez usuwania danych aplikacji). Potem SiloWhisper startuje i widzi modele ✅.
+  Dopisano ostrzeżenie w README (EN i PL, sekcja Windows) i punkt w zasadach wydania w `docs/PLAN.md`.
+- ✅ Raport diagnostyczny zaczyna się od „=== SiloWhisper — Raport diagnostyczny ===”. Vulkan na RX 5500 XT, modele small, Qwen 2.5 3B, Bielik.
+- ✅ **Windows: test aktualizacji zakończony 2026-12-10** (razem z mikrofonem).
+
+## Gdzie jesteśmy (2026-12-05)
+- v0.4.0 wydane (tag `v0.4.0`, `main`). Gałąź `feat/v0.4.0` usunięta.
+- Gałąź robocza: `feat/v0.4.5`, utworzona z `main`.
+- Etap: krok 1 (znaczniki czasu słów), Linux ✅ 2026-12-10.
+  - Zrobione 2026-12-05: `TranscriptSegment.words` (`TranscriptWord`: start_ms, end_ms, text, p) w `transcribe.rs`,
+    składanie tokenów w słowa (`group_words`, bajty łączone przed UTF-8) i `collect_segments`.
+  - Napisy SRT/VTT: segmenty dłuższe niż 84 znaki są dzielone według czasów słów (`subtitle_cues` w `export.rs`).
+  - Testy: `cargo test` 36 OK. Test na prawdziwym modelu (`small`, polskie nagranie) jest oznaczony `#[ignore]`:
+    `AI_TRANSKRYPT_TEST_MODEL=<ggml-small.bin> AI_TRANSKRYPT_TEST_WAV=<plik.wav> cargo test real_model -- --ignored --nocapture`
+  - ✅ 2026-12-10 test w `npm run tauri dev`: nagranie 3 min (dźwięk systemowy), eksport SRT i VTT. 34 napisy po 4–8 s,
+    najdłuższy 80 znaków (limit 84), czasy w SRT i VTT identyczne. Krok 1 na Linuxie zrobiony.
+  - Na macOS i Windows: przetranskrybuj kilkuminutowe nagranie, wyeksportuj SRT/VTT i sprawdź, że napisy są krótkie
+    (do 84 znaków) i zgrane z mową; potem ✅ w `docs/PLAN.md`.
+
+- Krok 2 (słownik nazw), Linux ✅ 2026-12-10:
+  - `build_initial_prompt` w `transcribe.rs`: pozycje rozdzielone przecinkiem, średnikiem lub nową linią, bez powtórzeń
+    i znaków NUL, do 400 znaków; trafia do Whispera jako `initial_prompt`. Pusty słownik = bez zmian w transkrypcji.
+  - Interfejs: przycisk „📖 Słownik” obok wyboru języka, pole tekstowe, klucz `ai-transkrypt.vocabulary` w `localStorage`.
+  - `cargo test` 40 OK. ✅ Test w `npm run tauri dev` (użytkownik): nazwisko „Grzegorz Brzęczyszczykiewicz-Żółkiewski”
+    poprawne ze słownikiem, słownik został po ponownym uruchomieniu; w logu Whispera słownik widać jako `[_PREV_]`.
+  - Na macOS i Windows: wpisz w słownik trudne nazwisko z nagrania, przetranskrybuj, uruchom aplikację ponownie
+    i sprawdź, że słownik został; potem ✅ w `docs/PLAN.md`.
+
+- Krok 3 (eksport DOCX), Linux ✅ 2026-12-10:
+  - `export_docx.rs`: plik budowany ręcznie (ZIP z `[Content_Types].xml`, `.rels`, `styles.xml`, `document.xml`),
+    A4, Calibri 11 pt, język pl-PL, jedna linia tekstu = jeden akapit. Nowa zależność: `zip` (tylko `deflate`).
+  - Przycisk „Eksport DOCX” obok PDF. `cargo test` 44 OK.
+  - Przykładowy plik bez aplikacji: `AI_TRANSKRYPT_DOCX_OUT=/tmp/test.docx cargo test write_sample_docx -- --ignored`.
+  - ✅ Test w `npm run tauri dev` (użytkownik): plik otwiera się, wygląda dobrze, polskie znaki i akapity OK.
+  - Na macOS i Windows: eksport DOCX po transkrypcji i otwarcie w Pages / Wordzie; potem ✅ w `docs/PLAN.md`.
+
+- Krok 4 (historia transkrypcji), Linux ✅ 2026-12-11:
+  - `history.rs`: baza `history.sqlite3` w katalogu danych aplikacji (obok `models/`), tabela `transcripts`
+    + indeks FTS5 `transcripts_fts` ze „złożonym” tekstem (małe litery, ą→a, ł→l…), schemat w `PRAGMA user_version`.
+    Komendy `history_add/list/get/delete/clear`. Nowa zależność: `rusqlite` (`bundled`, SQLite wkompilowany).
+  - Interfejs: przycisk „🕘 Historia” w nagłówku, wyszukiwanie, otwieranie wpisu, usuwanie i czyszczenie z potwierdzeniem
+    w oknie (bez `window.confirm`), przełącznik „zapisuj historię” (domyślnie włączony, klucz `ai-transkrypt.history-enabled`).
+  - Każda udana transkrypcja zapisuje się sama. `cargo test` 56 OK.
+  - ✅ Test w `npm run tauri dev` (użytkownik, 2026-12-11): wyniki zapisują się i otwierają z historii.
+  - Na macOS i Windows: kilka transkrypcji, wyszukanie bez polskich znaków, otwarcie wpisu, ponowne uruchomienie (wpisy zostają).
+
+- Krok 5 (kolejka wielu plików), Linux ✅ 2026-12-11:
+  - `queue.rs`: komenda `expand_media_paths` zamienia upuszczone/wybrane pliki i foldery na listę plików audio/wideo
+    (folder bez podfolderów, sortowanie po nazwie, bez powtórzeń). 4 testy, `cargo test` 61 OK.
+  - Interfejs: wybór wielu plików, przycisk „📁 Dodaj folder”, przeciąganie wielu plików i folderów, lista kolejki
+    (`QueueList.tsx`) ze statusem każdego pliku. Pliki idą po kolei; błąd jednego pliku nie zatrzymuje kolejki.
+    „Anuluj” przerywa kolejkę: bieżący plik dostaje status „przerwane”, reszta czeka, „Transkrybuj” wznawia.
+    Kliknięcie gotowego pliku pokazuje jego transkrypcję i eksport. Każdy wynik trafia do historii (krok 4).
+    Nagranie z mikrofonu/systemu dopisuje się do kolejki. Bez automatycznego zapisu plików (decyzja użytkownika).
+  - ✅ Test w `npm run tauri dev` (użytkownik, 2026-12-11): 3 pliki w dwóch językach, każdy wynik na liście i w historii,
+    klik w gotowy plik pokazuje właściwą transkrypcję; nagranie z mikrofonu Bluetooth działa.
+  - Na macOS i Windows: kolejka 2–3 plików, folder, anulowanie i wznowienie; potem ✅ w `docs/PLAN.md`.
+
+- Krok 6 (mikrofon + dźwięk systemowy naraz), Linux ✅ 2026-12-11:
+  - Źródło „🎙+🔊 Mikrofon + dźwięk systemowy”: osobno wybierane wyjście i mikrofon. Dwa procesy `pw-record`,
+    po zatrzymaniu `capture_mix.rs` wyrównuje głośność każdej ścieżki (RMS 3000, wzmocnienie ≤ 8) i miksuje,
+    wyrównując do końca (mikrofon Bluetooth startuje później). W logu `[mix]` długość i głośność obu ścieżek.
+  - Słuchawki Bluetooth: przed nagraniem karta przełączana na mSBC (`headset-head-unit`, 16 kHz; sam WirePlumber
+    wybierał CVSD 8 kHz), po nagraniu profil wraca. Wybrane wyjście staje się na czas nagrywania domyślnym,
+    strumienie (np. film) są na nie przenoszone i potem wracają na swoje wyjścia. Kolejność ma znaczenie:
+    najpierw profil, potem przeniesienie (inaczej przeglądarka pauzuje film); przy stopie odwrotnie.
+  - Nagrania mają nazwy `nagranie-RRRR-MM-DD_GG-MM-SS.wav` (wcześniej jedna nazwa nadpisywana w kolejce).
+  - `cargo test` 71 OK; test ręczny z wirtualnym wyjściem: `cargo test mixed_capture_records_system_audio -- --ignored`.
+  - Test użytkownika 2026-12-11 (JBL TUNE510BT + soundbar): film i głos w transkrypcji, film nie pauzuje.
+    Dźwięk w słuchawkach rwie się w trybie z mikrofonem (stara karta Intel 7260 + dwa urządzenia BT), nagranie OK.
+  - macOS: działa w `capture_macos.rs` (ScreenCaptureKit + mikrofon). Windows: na razie „niedostępne”
+    (`MIX_SUPPORTED = false`), do zrobienia w `capture_windows.rs` (WASAPI loopback + mikrofon); mikser jest wspólny.
+  - **Uwaga dla macOS i Windows: słuchawki Bluetooth z mikrofonem.** Na Linuxie trzeba było ręcznie wymusić profil
+    z mikrofonem 16 kHz (mSBC), czekać na odtworzenie wyjścia słuchawek przy zmianie profilu i przenosić strumienie
+    w odpowiedniej kolejności (inaczej przeglądarka pauzowała film). Na macOS i Windows system sam przełącza słuchawki
+    na tryb „zestaw słuchawkowy” (HFP) po otwarciu mikrofonu, ale nie wiemy jeszcze, jak zachowa się przy tym
+    przechwytywanie dźwięku systemowego. Sprawdzić na każdym systemie:
+    1. czy film grający w słuchawkach nie pauzuje i nie przerywa się po starcie nagrywania mieszanego,
+    2. czy ścieżka dźwięku systemowego nie jest cicha po przełączeniu słuchawek na HFP (w logu `[mix] … rms`),
+    3. jaką jakość ma mikrofon (macOS zwykle 16 kHz przy AirPods/nowszych słuchawkach, 8 kHz przy starszych),
+    4. czy po zatrzymaniu słuchawki wracają do jakości muzycznej (A2DP),
+    5. głośność mikrofonu w miksie: mikrofon BT był ~4× cichszy od filmu, wyrównanie głośności w `capture_mix.rs`
+       powinno działać tak samo, ale warto zajrzeć do logu `[mix]`.
+  - **Osobna transkrypcja ścieżek (2026-12-12):** z miksu Whisper zapisuje tylko jeden z dwóch głosów naraz (test na Macu:
+    zdanie użytkownika zginęło w 3 z 3 nagrań, choć na ścieżce mikrofonu było czyste). Mikser zapisuje więc obok nagrania
+    `<nazwa>.mic.track` i `<nazwa>.system.track` (WAV 16 kHz, ta sama oś czasu), a `transcribe.rs` przepisuje je osobno,
+    zawsze z wykrywaniem mowy, i składa według czasu (`merge_tracks`). Mówca 0 to „Ja”, 1 to „System”; przy rozpoznawaniu
+    mówców dzielony jest tylko dźwięk systemowy. Bez plików `.track` transkrypcja idzie z samego nagrania, jak dawniej.
+    Wspólne dla Linuksa i macOS. Test na prawdziwych plikach: `cargo test separate_tracks_from_files -- --ignored`.
+
+- Licencje Pro (po v0.4.5, pierwszy krok Open Core), Linux ✅ 2026-12-11:
+  - Klucz `SW1.<base64url(JSON)>.<base64url(Ed25519)>`; JSON: v, id, name, email, edition "pro", issued. Dożywotnia,
+    bez przypięcia do komputera, sprawdzana offline (`src-tauri/src/commands/license.rs`, `PUBLIC_KEY_HEX`).
+  - Narzędzie właściciela `tools/license` (`keygen`, `pubkey`, `issue --name --email`, `verify`); klucz prywatny
+    `~/.silowhisper/license-signing.key` tylko u właściciela (kopia zapasowa!).
+  - Bez licencji rozpoznawanie mówców obejmuje 180 s (`diarize::FREE_LIMIT_SECS`); aplikacja to pokazuje.
+  - Okno „🔑 Licencja” (`LicensePanel.tsx`): status, aktywacja, usunięcie. Licencja w `license.txt` w katalogu danych.
+  - Sędzia Claude (Sonnet): brak błędów (podrobienie, panika, klucz w keygen). Test użytkownika: darmowa, Pro, podróbka odrzucona.
+
+- Krok 9 (auto-aktualizacja), Linux ✅ 2026-12-11:
+  - `tauri-plugin-updater` + `tauri-plugin-process`; `createUpdaterArtifacts: true`; endpoint
+    `https://github.com/hasz2k/SiloWhisper/releases/latest/download/latest.json`; klucz publiczny w `tauri.conf.json`.
+  - `src/components/UpdateBanner.tsx`: sprawdza przy starcie, „Zainstaluj i uruchom ponownie” (zablokowane w trakcie
+    pracy), „Co nowego” (rozwija `notes`), „Później”. Linux: deb/rpm przez `pkexec`, AppImage podmienia plik; tarball bez
+    aktualizacji. Windows: `installMode: passive`.
+  - Każdy `tauri build` potrzebuje `TAURI_SIGNING_PRIVATE_KEY` i `…_PASSWORD` (sekrety w CI). `scripts/make-latest-json.py`
+    składa `latest.json`. Procedura: `docs/PLAN.md` → „Zasady wydania”.
+  - Test: dwa podpisane AppImage (0.4.90 → 0.4.91) z `--config` wskazującym lokalny serwer
+    (`dangerousInsecureTransportProtocol`): pobranie, podpis, podmiana i restart działają; „Co nowego” pokazuje opis.
+  - **macOS/Windows:** sprawdzić tak samo (dwie wersje, lokalny `latest.json`); na macOS paczka `SiloWhisper.app.tar.gz`.
+
+- Krok 8 (rozpoznawanie mówców), Linux ✅ 2026-12-11:
+  - Osobny program `sidecars/diarize` (sherpa-onnx 2.0.4, własny Cargo.lock), budowany przez
+    `scripts/build-diarize.sh` / `.ps1` do `src-tauri/binaries/ai-transkrypt-diarize-<triple>` (poza repo, ~32 MB).
+    Powód: gotowe statyczne biblioteki sherpa-onnx w jednym pliku z whisper.cpp kończą się
+    `free(): invalid pointer` (różne kopie `std::regex`). Osobny proces da się też przerwać („Anuluj”).
+  - Modele (pyannote segmentation 3.0, MIT, 6 MB + 3D-Speaker ERes2Net, Apache-2.0, 40 MB) pobierane przy pierwszym
+    włączeniu „👥 Mówcy” (`diar-segmentation`, `diar-embedding` w `model.rs`).
+  - `diarize.rs`: `run` (plik f32 → sidecar → wiersze `P`/`T`/`DONE`), `split_by_speaker` (dzieli segmenty po słowach),
+    `snap_to_sentences` (dociąga zmianę mówcy do granicy zdania). Diaryzacja idzie na nagraniu sprzed VAD.
+  - PRO: `free_limit_secs()` w `diarize.rs` zwraca `None`; tu włączyć limit 3 min razem z licencją.
+  - Frontend: przełącznik, liczba mówców (puste = auto), pola na imiona; etykiety w widoku, TXT/PDF/DOCX
+    (`src/lib/speakers.ts`), SRT/VTT (`labeled_cues` w `export.rs`, etykieta tylko przy zmianie mówcy).
+  - Test użytkownika: rozmowa 3 osób (189 s), 3 mówców wykrytych automatycznie, granice po poprawkach dobre.
+  - **Windows:** sidecar linkowany z `+crt-static` (`sidecars/diarize/.cargo/config.toml`, biblioteki w wariancie MT);
+    sprawdzić, że się buduje i rozpoznaje mówców. **macOS:** sprawdzić build i podpis sidecara w .dmg.
+
+- Krok 7 (wycinanie ciszy, Silero VAD), Linux ✅ 2026-12-11:
+  - `vad.rs`: model `resources/vad/ggml-silero-v5.1.2.bin` (MIT, 0,9 MB, w repo mimo `*.bin` w `.gitignore`).
+    Własne wycinanie ciszy (`compact`) i przeliczanie czasów (`map_ms`): VAD wbudowany w whisper.cpp przelicza tylko
+    segmenty, a słowa zostawiłby na osi „bez ciszy”. Próg 0,35, margines 300 ms (domyślne 0,5 gubiło krótkie słowa).
+    Poniżej 5% ciszy nagranie idzie bez zmian. Brak mowy: komunikat „Nie wykryto mowy…”. Log `[vad] mowa X s z Y s`.
+  - Przełącznik „✂ Wycinaj ciszę” obok „Słownik”, domyślnie włączony (`ai-transkrypt.vad-enabled`).
+  - Testy ręczne: `cargo test real_model_vad -- --ignored`, `vad_segments_for_file`, `real_model_file_with_vad`.
+  - Test użytkownika: nagranie z pauzami, te same słowa z VAD i bez, czasy SRT dokładniejsze z VAD.
+  - Na macOS i Windows: model jest w paczce (`resources/vad/*` w `tauri.conf.json`); sprawdzić, że w logu jest
+    `[vad] mowa …` (a nie `[vad] pominięty`) i że SRT nagrania z pauzami ma właściwe czasy.
+  - Na później (pomysł z testu): dzielić napisy SRT/VTT na dłuższych pauzach między słowami (teraz napis = segment
+    Whispera i potrafi trwać ~26 s mimo przerw).
+
+## Stan systemów
+| System | Co teraz |
+|---|---|
+| Linux | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony. **Tu wracamy (2026-12-10).** Krok 1 ✅ (2026-12-10). Krok 2 ✅ (2026-12-10). Krok 3 ✅ (2026-12-10). Krok 4 ✅ i krok 5 ✅ (2026-12-11). Kroki 6–9 ✅ (2026-12-11): v0.4.5 na Linuxie kompletne. Następne: licencje (stały dostęp Pro właściciela), potem macOS i Windows |
+| macOS | ✅ skończone 2026-12-10: test aktualizacji do SiloWhisper zrobiony, wyniki wyżej. Nic do zrobienia do następnego testu przed wydaniem. Mikrofon przez cpal działa od 2026-12-10 |
+| Windows | ✅ 2026-12-10 test aktualizacji do SiloWhisper zakończony, mikrofon (USB i Bluetooth) działa. Windows 11 odłożony na później (decyzja użytkownika). Nic do zrobienia do następnego testu przed wydaniem |
 
 ## Znane problemy
-- Windows: za długa ścieżka naprawiona przez `CARGO_TARGET_DIR=C:\t`; test na GitHubie przeszedł (5b96749).
-- Windows: mikrofon i Windows 11 nie były jeszcze testowane.
-- macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg; ponowienie `npm run tauri build -- --bundles dmg` pomogło.
+- Windows: za długa ścieżka przy budowaniu. Rozwiązanie: `CARGO_TARGET_DIR=C:\t`.
+- Windows 11 nie był jeszcze testowany (odłożone na później; mikrofon na Windows 10 działa od 2026-12-10).
+- macOS: ✅ ROZWIĄZANE 2026-12-10. Brakowało nagrywania z mikrofonu (wbudowany w iMac). Dodane przez cpal (CoreAudio)
+  w `capture_macos.rs`: źródła „domyślny mikrofon” + urządzenia wejściowe; dźwięk systemowy dalej przez ScreenCaptureKit.
+  Test na iMacu M1 (paczka `.app`, `npm run tauri build -- --bundles app`): macOS pyta o zgodę, nagranie z wbudowanego
+  mikrofonu przetranskrybowane (mowa i dźwięk z głośników innego komputera) (użytkownik).
+  Dźwięk systemowy (ScreenCaptureKit) po zmianie też działa (użytkownik).
+- macOS: `hdiutil create` raz zgłosił „Resource busy” przy tworzeniu dmg.
+  Ponowienie `npm run tauri build -- --bundles dmg` pomogło.
+- macOS: przy aktualizacji z v0.4.0 stara `ai-transkrypt.app` zostaje obok `SiloWhisper.app` i macOS może otworzyć starą
+  (ten sam identifier). Rozwiązanie: usunąć starą. Ostrzeżenie jest w README, a w `docs/PLAN.md` jest punkt do opisu wydania.
+- Workflow `build-macos.yml` w GitHub Actions nie działa od 2026-11-30. dmg budujemy lokalnie na Macu.
+
+## Historia
+- v0.4.0 (2026-12-05): Linux, macOS (M1) i Windows 10 przetestowane. Wyniki z Maca i sumy SHA-256 są w historii gita
+  tego pliku (commit `c42de99`).

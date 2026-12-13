@@ -1,0 +1,13 @@
+[package]
+name = "ai-transkrypt-diarize"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Sidecar SiloWhisper: rozpoznawanie mówców (sherpa-onnx), osobny proces, bo prebuilt onnxruntime gryzie się z whisper.cpp w jednym pliku"
+
+[dependencies]
+sherpa-onnx = "2.0.4"
+
+[profile.release]
+strip = true
+lto = "thin"

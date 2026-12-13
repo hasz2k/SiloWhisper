@@ -1,4 +1,7 @@
-# macOS: zadanie dla v0.4.0
+# macOS: zadanie dla v0.4.0 (archiwum)
+
+> Dotyczy v0.4.0, wydanej 2026-12-05. Bieżące zadania są w `docs/PLAN.md` i `docs/HANDOFF.md`.
+> Kroki 1–4 niżej nadal opisują, jak sprawdzić kod i zbudować dmg; przy 0.4.5 zmień tylko gałąź i numer wersji.
 
 > **ZROBIONE 2026-12-05.** Test i dmg 0.4.0 gotowe, wyniki i SHA-256 w `docs/HANDOFF.md`.
 > Na Macu nie ma nic do zrobienia, chyba że kod zmieni się przed wydaniem
@@ -28,6 +31,7 @@ git switch feat/v0.4.0
 git pull --ff-only
 npm ci
 bash scripts/fetch-llama.sh
+bash scripts/build-diarize.sh
 ```
 Jeśli `pull` zgłosi błąd, zatrzymaj się. Nie używaj `--force`.
 

@@ -1,16 +1,9 @@
 name: Build macOS (Apple Silicon)
 
+# Tylko ręcznie: wymaga sekretów TAURI_SIGNING_*, których na GitHubie celowo nie ma.
+# Paczka macOS do wydania powstaje na Macu (docs/MAC.md).
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'package.json'
-      - 'scripts/**'
-      - '.github/workflows/build-macos.yml'
 
 jobs:
   build-macos:
@@ -39,14 +32,24 @@ jobs:
       - name: Fetch llama-server sidecar
         run: bash scripts/fetch-llama.sh
 
+      # Sidecar rozpoznawania mówców (externalBin), budowany z sidecars/diarize.
+      - name: Build diarization sidecar
+        run: bash scripts/build-diarize.sh
+
       - name: Build Tauri .dmg (aarch64)
         env:
           MACOSX_DEPLOYMENT_TARGET: "13.0"
           CMAKE_OSX_DEPLOYMENT_TARGET: "13.0"
+          # Podpis aktualizacji (createUpdaterArtifacts): sekrety repozytorium, klucz tylko u właściciela.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm tauri build --target aarch64-apple-darwin
 
       - name: Upload .dmg artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AI-Transkrypt-macOS-AppleSilicon
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          name: SiloWhisper-macOS-AppleSilicon
+          path: |
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig

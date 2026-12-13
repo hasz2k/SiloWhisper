@@ -1,7 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ai-transkrypt",
-  "version": "0.4.0",
+  "productName": "SiloWhisper",
+  "mainBinaryName": "silowhisper",
+  "version": "0.4.5",
   "identifier": "pl.hasz2k.ai-transkrypt",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "AI Transkrypt",
+        "title": "SiloWhisper",
         "width": 1200,
         "height": 800,
         "minWidth": 1000,
@@ -27,15 +28,19 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "externalBin": [
-      "binaries/ai-transkrypt-llama-server"
+      "binaries/ai-transkrypt-llama-server",
+      "binaries/ai-transkrypt-diarize"
     ],
     "resources": [
       "resources/fonts/Inter-Regular.ttf",
-      "resources/llama-libs/*"
+      "resources/llama-libs/*",
+      "resources/vad/*"
     ],
     "macOS": {
       "minimumSystemVersion": "13.0",
+      "signingIdentity": "-",
       "entitlements": "./entitlements.plist",
       "hardenedRuntime": false
     },
@@ -45,6 +50,40 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "shortDescription": "Local AI Transcription & Meeting Notes",
+    "longDescription": "SiloWhisper (formerly AI-transkrypt) transcribes audio, video, system sound and microphone offline with Whisper and writes summaries and action items with a local LLM. No cloud, no uploads.",
+    "linux": {
+      "deb": {
+        "provides": [
+          "ai-transkrypt"
+        ],
+        "conflicts": [
+          "ai-transkrypt"
+        ],
+        "replaces": [
+          "ai-transkrypt"
+        ]
+      },
+      "rpm": {
+        "provides": [
+          "ai-transkrypt"
+        ],
+        "obsoletes": [
+          "ai-transkrypt"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY3Qzk2QTRGOTZGRTZFMjMKUldRamJ2NldUMnJKWjliMjV2dHJtK2ZrK2NIY1J5VW9mb0VlenRXdUQzRUVhanl1QmNyZC9TOGQK",
+      "endpoints": [
+        "https://github.com/hasz2k/SiloWhisper/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

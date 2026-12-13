@@ -1,0 +1,13 @@
+[package]
+name = "silowhisper-license"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Narzędzie właściciela SiloWhisper: para kluczy licencji i wystawianie licencji Pro (Ed25519)"
+publish = false
+
+[dependencies]
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand_core = { version = "0.6", features = ["getrandom"] }
+base64 = "0.22"
+serde_json = "1"

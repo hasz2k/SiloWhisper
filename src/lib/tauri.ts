@@ -56,16 +56,52 @@ export async function listOllamaModels(): Promise<OllamaModelInfo[]> {
   return invoke<OllamaModelInfo[]>("list_ollama_models");
 }
 
+export type TranscriptWord = {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  /** Średnie prawdopodobieństwo tokenów słowa (0–1). */
+  p: number;
+};
+
 export type TranscriptSegment = {
   start_ms: number;
   end_ms: number;
   text: string;
+  /** Słowa ze znacznikami czasu; puste, gdy whisper ich nie podał. */
+  words: TranscriptWord[];
+  /** Numer mówcy z rozpoznawania mówców (0, 1, …); brak, gdy go nie było. */
+  speaker?: number | null;
+  /** Ścieżka nagrania „mikrofon + dźwięk systemowy”, z której pochodzi segment; brak przy zwykłych plikach. */
+  track?: "mic" | "system" | null;
 };
 
 export type TranscriptionResult = {
   text: string;
   segments: TranscriptSegment[];
+  /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms). */
+  speakers_limit_ms?: number;
 };
+
+/** Licencja Pro (dane z podpisanego klucza). */
+export type LicenseInfo = {
+  id: string;
+  name: string;
+  email: string;
+  issued: string;
+};
+
+export async function licenseStatus(): Promise<LicenseInfo | null> {
+  return invoke<LicenseInfo | null>("license_status");
+}
+
+export async function licenseActivate(text: string): Promise<LicenseInfo> {
+  return invoke<LicenseInfo>("license_activate", { text });
+}
+
+export async function licenseRemove(): Promise<void> {
+  return invoke("license_remove");
+}
 
 export type AudioSource = {
   id: string;
@@ -76,9 +112,21 @@ export type AudioSource = {
 export async function transcribeFile(
   path: string,
   language: string = "pl",
-  modelId?: string
+  modelId?: string,
+  vocabulary?: string,
+  vad: boolean = true,
+  diarize: boolean = false,
+  numSpeakers?: number
 ): Promise<TranscriptionResult> {
-  return invoke<TranscriptionResult>("transcribe_file", { path, language, modelId });
+  return invoke<TranscriptionResult>("transcribe_file", {
+    path,
+    language,
+    modelId,
+    vocabulary,
+    vad,
+    diarize,
+    numSpeakers,
+  });
 }
 
 export async function cancelTranscription(): Promise<void> {
@@ -94,16 +142,18 @@ export async function exportTxt(
 
 export async function exportSrt(
   segments: TranscriptSegment[],
-  defaultName: string
+  defaultName: string,
+  speakerNames?: string[]
 ): Promise<string> {
-  return invoke<string>("export_srt", { segments, defaultName });
+  return invoke<string>("export_srt", { segments, defaultName, speakerNames });
 }
 
 export async function exportVtt(
   segments: TranscriptSegment[],
-  defaultName: string
+  defaultName: string,
+  speakerNames?: string[]
 ): Promise<string> {
-  return invoke<string>("export_vtt", { segments, defaultName });
+  return invoke<string>("export_vtt", { segments, defaultName, speakerNames });
 }
 
 export async function exportPdf(
@@ -111,6 +161,65 @@ export async function exportPdf(
   defaultName: string
 ): Promise<string> {
   return invoke<string>("export_pdf", { content, defaultName });
+}
+
+export async function exportDocx(
+  content: string,
+  defaultName: string
+): Promise<string> {
+  return invoke<string>("export_docx", { content, defaultName });
+}
+
+export type HistorySummary = {
+  id: number;
+  /** Milisekundy od 1970-01-01 (UTC). */
+  created_at: number;
+  file_name: string;
+  language: string;
+  model_id: string;
+  duration_ms: number;
+  snippet: string;
+};
+
+export type HistoryEntry = {
+  id: number;
+  created_at: number;
+  file_name: string;
+  language: string;
+  model_id: string;
+  text: string;
+  segments: TranscriptSegment[];
+};
+
+/** Pliki i foldery -> lista plików audio/wideo (foldery bez podfolderów, bez powtórzeń). */
+export async function expandMediaPaths(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("expand_media_paths", { paths });
+}
+
+export async function historyAdd(entry: {
+  file_name: string;
+  language: string;
+  model_id: string;
+  text: string;
+  segments: TranscriptSegment[];
+}): Promise<number> {
+  return invoke<number>("history_add", { entry });
+}
+
+export async function historyList(query?: string, limit?: number): Promise<HistorySummary[]> {
+  return invoke<HistorySummary[]>("history_list", { query, limit });
+}
+
+export async function historyGet(id: number): Promise<HistoryEntry> {
+  return invoke<HistoryEntry>("history_get", { id });
+}
+
+export async function historyDelete(id: number): Promise<boolean> {
+  return invoke<boolean>("history_delete", { id });
+}
+
+export async function historyClear(): Promise<void> {
+  return invoke("history_clear");
 }
 
 export async function checkModel(): Promise<boolean> {
@@ -137,12 +246,18 @@ export async function listAudioSources(): Promise<AudioSource[]> {
   return invoke<AudioSource[]>("list_audio_sources");
 }
 
-export async function startSystemCapture(sourceId?: string): Promise<void> {
-  return invoke("start_system_capture", { sourceId });
+/** Z `micId`: nagrywanie mieszane, `sourceId` to wtedy dźwięk systemowy. */
+export async function startSystemCapture(sourceId?: string, micId?: string): Promise<void> {
+  return invoke("start_system_capture", { sourceId, micId });
 }
 
-export async function stopSystemCapture(): Promise<string> {
-  return invoke<string>("stop_system_capture");
+/** `fileStem`: nazwa pliku nagrania bez rozszerzenia (niepowtarzalna, np. z datą). */
+export async function stopSystemCapture(fileStem?: string): Promise<string> {
+  return invoke<string>("stop_system_capture", { fileStem });
+}
+
+export async function captureMixSupported(): Promise<boolean> {
+  return invoke<boolean>("capture_mix_supported");
 }
 
 export async function getDiagnosticLogs(): Promise<string> {
@@ -209,6 +324,11 @@ export type SummaryProgressPayload = {
   step: number;
   total: number;
 };
+
+/** Modele rozpoznawania mówców (segmentacja + głos), pobierane razem. */
+export async function listDiarizationModels(): Promise<WhisperModelInfo[]> {
+  return invoke<WhisperModelInfo[]>("list_diarization_models");
+}
 
 export async function listLlmModels(): Promise<WhisperModelInfo[]> {
   return invoke<WhisperModelInfo[]>("list_llm_models");
