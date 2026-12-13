@@ -10,12 +10,101 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
 
 - [x] Wersja 0.4.5, README, scalenie `main`, limit rozpoznawania mówców wyłączony, budowanie paczek Linux i Windows na GitHubie
       (`.github/workflows/packages.yml`; próbna budowa całości na Linuksie przeszła, na GitHubie jeszcze nieuruchomiona).
-- [ ] Push na `release/0.4.5`, pobranie paczek z artefaktów.
-- [ ] Paczka na Macu (dmg i `.app.tar.gz`).
+- [ ] Paczki Linux z GitHuba (push na `release/0.4.5` zrobiony): pobrać z artefaktów, sprawdzić.
+- [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release`. Aplikacji jeszcze nie uruchamiano.
+- [ ] Instalator Windows: buduje i testuje Windows, patrz „Windows: ZACZNIJ TU”.
 - [ ] Test paczek i aktualizacji (krok 9) na trzech systemach; SRT z nagrania „Ja”/„System” na Linuksie i Macu.
 - [ ] Podpisy `.sig`, `latest.json`, tarball źródeł, merge do `main`, tag, wydanie. Potem AUR (`silowhisper-bin` z tar.gz).
 
-## Linux: ZACZNIJ TU (2026-12-13)
+## Windows: ZACZNIJ TU (2026-12-13, paczka do wydania 0.4.5)
+
+Cel: zbudować na Windows instalator 0.4.5, sprawdzić go i aktualizację, a gotowy plik zanieść na pendrivie na Linuksa.
+Stamtąd użytkownik wyśle wydanie na GitHub razem z paczkami Linux i macOS.
+
+**Zasady:** użytkownik nie zna Windowsa: jedno polecenie naraz, zawsze mów, w którym PowerShellu. Po polsku.
+Nie rób wydania, tagu, merge do `main` ani `git push`. **Nie zmieniaj kodu programu.** Paczki Linux i macOS powstały z `49c9f3b`
+(późniejsze commity to tylko dokumentacja); poprawka w kodzie oznacza budowanie wszystkich paczek od nowa, więc opisz błąd i zapytaj.
+Nie proś o klucz podpisu właściciela i nie szukaj go: zostaje na Linuksie, tam powstanie prawdziwy `.sig`.
+Na Windows paczka instalacyjna i aktualizacyjna to **ten sam plik** `SiloWhisper_0.4.5_x64-setup.exe`.
+
+Ścieżki: kod `C:\dev\SiloWhisper`, budowanie `C:\t`, pendrive `D:` (sprawdź literę), `$P = "D:\WINDOWS-2026-12-13"`.
+Wszystkie polecenia w **jednym** zwykłym PowerShellu (nie administratora), bo zmienne znikają po zamknięciu okna.
+Gdy PowerShell blokuje `npm`/`npx`, użyj `npm.cmd`/`npx.cmd`.
+
+1. **Kod.** `git status` ma być czysty (pliki nieśledzone zostaw), potem:
+   ```powershell
+   cd C:\dev\SiloWhisper
+   $P = "D:\WINDOWS-2026-12-13"
+   git switch feat/v0.4.5
+   git fetch "$P\SiloWhisper.bundle" feat/v0.4.5
+   git merge --ff-only FETCH_HEAD
+   Select-String '"version"' package.json    # ma być 0.4.5
+   ```
+   Sprawdź wolne miejsce na `C:` (około 10 GB). Gdy brakuje, zaproponuj usunięcie `C:\t\debug`.
+2. **Przygotowanie.** `GGML_NATIVE=OFF` jest konieczne: inaczej whisper.cpp kompiluje się pod ten jeden procesor.
+   Sama zmienna nie wystarczy, bo cargo użyje starej kompilacji, dlatego `cargo clean`:
+   ```powershell
+   $env:CARGO_TARGET_DIR = "C:\t"
+   $env:GGML_NATIVE = "OFF"
+   npm ci
+   powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
+   powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
+   cd src-tauri; cargo clean --release -p whisper-rs-sys; cd ..
+   ```
+3. **Instalator do wydania:**
+   ```powershell
+   [IO.File]::WriteAllText("C:\t\bez-podpisu.json", '{"bundle":{"createUpdaterArtifacts":false}}')
+   npm run tauri build -- --config C:\t\bez-podpisu.json
+   Get-ChildItem C:\t\release\build -Recurse -Filter CMakeCache.txt | Where-Object FullName -like '*whisper-rs-sys*\out\build\CMakeCache.txt' | Select-String '^GGML_NATIVE:'
+   New-Item -ItemType Directory -Force C:\t\wydanie | Out-Null
+   Copy-Item C:\t\release\bundle\nsis\SiloWhisper_0.4.5_x64-setup.exe C:\t\wydanie\
+   Get-FileHash C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe
+   ```
+   Musi być `GGML_NATIVE…=OFF`. Przy `ON` nie idź dalej. Zapisz SHA-256. Tego pliku już nie buduj od nowa.
+4. **Starsza wersja testowa** (`0.4.5-200` jest niższa niż `0.4.5`), z jednorazowym kluczem i lokalnym serwerem:
+   ```powershell
+   $T = "C:\t\test-aktualizacji"
+   Copy-Item "$P\test-aktualizacji" $T -Recurse -Force
+   npx tauri signer generate --ci -p test -w "$T\test.key"
+   node "$T\aktualizacja.mjs" config "$T\test.key.pub" 0.4.5-200 "$T\test.json"
+   npm run tauri build -- --config "$T\test.json"
+   npx tauri signer sign -f "$T\test.key" -p test C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe
+   ```
+   Powstają `C:\t\release\bundle\nsis\SiloWhisper_0.4.5-200_x64-setup.exe` i **testowy** plik `.sig` obok instalatora do wydania.
+5. **Test aktualizacji.** W drugim PowerShellu uruchom serwer (okno ma zostać otwarte):
+   ```powershell
+   node C:\t\test-aktualizacji\aktualizacja.mjs serwer C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe 0.4.5
+   ```
+   - [ ] Użytkownik zamyka SiloWhisper, instaluje `0.4.5-200` (na zainstalowaną 0.4.5-106) i uruchamia.
+   - [ ] Widać pasek „Dostępna nowa wersja 0.4.5”, a „Co nowego” pokazuje „Test aktualizacji Windows”.
+   - [ ] „Zainstaluj i uruchom ponownie”: pobieranie, instalacja, program sam startuje.
+   - [ ] W Zainstalowanych aplikacjach jest wersja 0.4.5 (jedna pozycja SiloWhisper), pasek aktualizacji zniknął.
+   - [ ] Modele, ustawienia, historia i licencja zostały.
+   Po aktualizacji zainstalowany jest dokładnie ten plik, który pójdzie na GitHub. Zatrzymaj serwer (Ctrl+C).
+6. **Krótki test 0.4.5** (z menu Start):
+   - [ ] Transkrypcja pliku po polsku.
+   - [ ] „Mikrofon + dźwięk systemowy”, 20 s: w tekście „Ja” i „System”, po Stop słuchawki wracają do stereo.
+   - [ ] Rozpoznawanie mówców na nagraniu **dłuższym niż 3 minuty**: bez licencji działa do końca (limit wyłączony w 0.4.5).
+         Użytkownik ma licencję: usuń ją na czas testu tylko za jego zgodą i po upewnieniu się, że ma klucz pod ręką.
+   - [ ] Eksport SRT i DOCX, polskie znaki. Asystent AI: krótkie streszczenie.
+7. **Na pendrive.** Testowy `.sig` nie może tam trafić:
+   ```powershell
+   $W = "D:\WYDANIE-0.4.5\windows"
+   New-Item -ItemType Directory -Force $W | Out-Null
+   Copy-Item C:\t\wydanie\SiloWhisper_0.4.5_x64-setup.exe $W
+   Get-FileHash "$W\SiloWhisper_0.4.5_x64-setup.exe" | Format-List | Out-File "$W\SHA256.txt" -Encoding ascii
+   Remove-Item C:\t\test-aktualizacji -Recurse
+   Remove-Item C:\t\wydanie\*.sig
+   ```
+   SHA-256 ma być taka sama jak w punkcie 3.
+8. **Koniec.** Wyniki (✅/❌, uwagi, SHA-256) dopisz w `docs/HANDOFF.md` pod „Windows: wyniki 0.4.5”, krok 9 w `docs/PLAN.md`, commit
+   (bez push), potem `git bundle create D:\WYDANIE-0.4.5\windows\SiloWhisper.bundle feat/v0.4.5`.
+   Skopiuj do `D:\WYDANIE-0.4.5\windows\` nowe pliki pamięci i nowe lekcje pomocnika. Przypomnij o bezpiecznym wysunięciu pendrive'a.
+
+**Gdy coś nie działa:** pasek aktualizacji się nie pokazuje → czy okno serwera wypisało `/latest.json`? Jeśli nie, uruchomiona jest inna
+wersja programu. Błąd podpisu → `.sig` zrobiono dla innego pliku albo innym kluczem; powtórz ostatnie polecenie z punktu 4.
+
+## Linux: powrót z Windows (2026-12-13, zrobione)
 
 Praca wraca na Linuksa. Kod przyszedł z Windows w pliku `SiloWhisper.bundle` na pendrivie TRANSKRYPT
 (folder `LINUX-2026-12-13`, opis w `INSTRUKCJA.txt`), bo commitów jeszcze nie wysłano na GitHub.
@@ -42,7 +131,7 @@ Kroki 1–8 działają w zainstalowanej aplikacji (instalator NSIS, wersja 0.4.5
 licznik kolejki po wznowieniu pokazuje „plik 1 z 25” zamiast „plik 3 z 27”; zmyślony tekst Whispera z szumu mikrofonu w ścieżce
 „Ja”; bardzo krótkie napisy (0,02 s) z czasów słów długiego segmentu; test Windows 11 i mikrofonu USB.
 
-## Windows: ZACZNIJ TU (2026-12-12)
+## Windows: instrukcja z 2026-12-12 (zrobione)
 
 Linux ma wszystkie kroki v0.4.5. macOS ma kroki 1–8 (użytkownik, Beta 0.4.5-101); zostały aktualizacja (krok 9) i eksport VTT/PDF.
 **Teraz kolej na Windows.** Użytkownik nie zna Windowsa: podawaj po jednym poleceniu do wklejenia i mów, w którym PowerShellu

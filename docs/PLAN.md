@@ -89,6 +89,7 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
   paczki z CachyOS wymagają glibc 2.43 i nie ruszą np. na Debianie 13 i Ubuntu 24.04. `GGML_NATIVE=OFF`, żeby program działał
   na każdym procesorze z AVX2, a nie tylko na takim jak na serwerze. GitHub nie ma klucza podpisu: pliki `.sig` powstają
   u właściciela (`npx tauri signer sign`) po pobraniu i sprawdzeniu paczek. Dmg powstaje na Macu.
+  Wydanie 0.4.5: instalator Windows powstaje na Windows użytkownika (decyzja 2026-12-13), paczka z GitHuba to zapas.
 - Załączniki: deb, rpm, AppImage, `silowhisper-<wersja>-linux-x86_64.tar.gz`, dmg, setup.exe
   oraz `silowhisper-<wersja>-src.tar.gz` z tagu.
 - Tarball dla Linuxa musi zawierać: `silowhisper`, `ai-transkrypt-llama-server`, `ai-transkrypt-diarize`,

@@ -134,7 +134,7 @@ sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
 #### 🍎 macOS (Apple Silicon)
 
 **Requirements:**
-- **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**
+- **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. The built-in AI assistant needs macOS 13.3 or later.
 
 Download `SiloWhisper_0.4.5_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
 
@@ -388,7 +388,7 @@ sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
 #### 🍎 macOS (Apple Silicon)
 
 **Wymagania:**
-- **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**
+- **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. Wbudowany asystent AI wymaga macOS 13.3 lub nowszego.
 
 Pobierz plik `SiloWhisper_0.4.5_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
