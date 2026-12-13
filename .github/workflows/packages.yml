@@ -82,7 +82,9 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           echo '{"bundle":{"createUpdaterArtifacts":false}}' > unsigned.json
-          npm run tauri build -- --config unsigned.json
+          # linuxdeploy (AppImage) szuka bibliotek llama-server w systemie, a one są w resources/llama-libs.
+          if [ "$RUNNER_OS" = Linux ]; then export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/src-tauri/resources/llama-libs"; fi
+          npm run tauri build -- --verbose --config unsigned.json
 
       - name: Collect and check (Linux)
         if: runner.os == 'Linux'
