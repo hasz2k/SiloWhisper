@@ -21,7 +21,7 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 | 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ✅ | ✅ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI Windows: test 2026-12-13 |
 | 7 | Wycinanie ciszy (Silero VAD) | ✅ | ✅ | ✅ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) Windows: test 2026-12-13 |
 | 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ✅ | ✅ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) Windows: test 2026-12-13 |
-| 9 | Auto-aktualizacje | ✅ | ⬜ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). Do zrobienia: opis „Co nowego” w wersji PL/EN/DE (patrz „Inne”) |
+| 9 | Auto-aktualizacje | ✅ | ✅ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). macOS: test 2026-12-13 (0.4.5-200 → 0.4.5). Do zrobienia: opis „Co nowego” w wersji PL/EN/DE (patrz „Inne”) |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.
 

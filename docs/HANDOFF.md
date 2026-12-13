@@ -11,7 +11,9 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
 - [x] Wersja 0.4.5, README, scalenie `main`, limit rozpoznawania mówców wyłączony, budowanie paczek Linux i Windows na GitHubie
       (`.github/workflows/packages.yml`; próbna budowa całości na Linuksie przeszła, na GitHubie jeszcze nieuruchomiona).
 - [ ] Paczki Linux z GitHuba (push na `release/0.4.5` zrobiony): pobrać z artefaktów, sprawdzić.
-- [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release`. Aplikacji jeszcze nie uruchamiano.
+- [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release` (kopia na Linuksie: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`).
+      Test użytkownika ✅. Aktualizacja (krok 9) ✅: 0.4.5-200 → 0.4.5 przez lokalny serwer i klucz testowy, po niej aplikacja identyczna z wydaniem.
+      dmg SHA-256 `5135de87a887ea2cf5bea910dd8fc11f97f0578e23ad87b50628522b5d75bacc`.
 - [ ] Instalator Windows: buduje i testuje Windows, patrz „Windows: ZACZNIJ TU”.
 - [ ] Test paczek i aktualizacji (krok 9) na trzech systemach; SRT z nagrania „Ja”/„System” na Linuksie i Macu.
 - [ ] Podpisy `.sig`, `latest.json`, tarball źródeł, merge do `main`, tag, wydanie. Potem AUR (`silowhisper-bin` z tar.gz).
