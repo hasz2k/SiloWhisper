@@ -99,26 +99,32 @@ fn speaker_name(names: &[String], id: u32) -> String {
         .unwrap_or_else(|| format!("#{}", id + 1))
 }
 
-/// Napisy z etykietą mówcy: pierwszy napis segmentu dostaje „Nazwa: ”, gdy mówca różni się
-/// od mówcy poprzedniego segmentu (także po segmencie bez mówcy). Segmenty bez mówcy: bez etykiety.
+/// Napisy z etykietą mówcy, ułożone według czasu. Segmenty dwóch ścieżek (mikrofon i system)
+/// nachodzą na siebie, więc napisy układamy po czasie dopiero po podziale segmentów.
+/// Napis dostaje „Nazwa: ”, gdy jego mówca różni się od mówcy poprzedniego napisu
+/// (także po napisie bez mówcy). Napisy bez mówcy: bez etykiety.
 fn labeled_cues(segments: &[TranscriptSegment], names: &[String]) -> Vec<Cue> {
-    let mut out = Vec::new();
-    let mut prev: Option<u32> = None;
+    let mut all: Vec<(Cue, Option<u32>)> = Vec::new();
     for seg in segments {
         // Segment bez tekstu nie daje napisu (ani pustej etykiety „Mówca:”).
         if seg.text.trim().is_empty() {
             continue;
         }
-        let mut cues = subtitle_cues(std::slice::from_ref(seg));
-        if let Some(id) = seg.speaker {
+        all.extend(subtitle_cues(std::slice::from_ref(seg)).into_iter().map(|c| (c, seg.speaker)));
+    }
+    // Sortowanie stabilne: przy równym początku zostaje kolejność segmentów.
+    all.sort_by_key(|(c, _)| c.start_ms);
+
+    let mut prev: Option<u32> = None;
+    let mut out = Vec::with_capacity(all.len());
+    for (mut cue, speaker) in all {
+        if let Some(id) = speaker {
             if prev != Some(id) {
-                if let Some(first) = cues.first_mut() {
-                    first.text = format!("{}: {}", speaker_name(names, id), first.text);
-                }
+                cue.text = format!("{}: {}", speaker_name(names, id), cue.text);
             }
         }
-        prev = seg.speaker;
-        out.extend(cues);
+        prev = speaker;
+        out.push(cue);
     }
     out
 }
@@ -329,6 +335,21 @@ mod tests {
         assert!(c.len() > 1);
         assert!(c[0].text.starts_with("Jan: "));
         assert!(!c[1].text.starts_with("Jan: "));
+    }
+
+    #[test]
+    fn overlapping_tracks_are_ordered_by_time_and_relabeled() {
+        // Mikrofon (mówca 0) mówi w środku długiej wypowiedzi z filmu (mówca 1).
+        let mut sys = seg(0, 12_000, &[("Film", 0, 500), ("mówi.", 500, 1000), ("Dalej", 10_000, 10_500), ("mówi.", 10_500, 12_000)]);
+        sys.speaker = Some(1);
+        let mut mic = seg(4000, 6000, &[("Ja", 4000, 4500), ("też.", 4500, 6000)]);
+        mic.speaker = Some(0);
+        let names = vec!["Ja".to_string(), "System".to_string()];
+        let c = labeled_cues(&[sys, mic], &names);
+        let got: Vec<_> = c.iter().map(|c| (c.start_ms, c.text.as_str())).collect();
+        assert_eq!(got, [(0, "System: Film mówi."), (4000, "Ja: Ja też."), (10_000, "System: Dalej mówi.")]);
+        // Napisy SRT idą po kolei w czasie.
+        assert!(c.windows(2).all(|p| p[0].start_ms <= p[1].start_ms));
     }
 
     #[test]
