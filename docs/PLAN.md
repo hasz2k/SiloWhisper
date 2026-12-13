@@ -63,6 +63,11 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - Licencja sprawdzana offline (podpisany token Ed25519 po jednorazowej aktywacji).
 - Rdzeń na AGPL. W prywatnym module tylko zależności MIT/Apache/BSD. Przed przyjęciem cudzego kodu ustalić zgodę autorów (CLA).
 
+**Następne wydanie po 0.4.5 (dopisane 2026-12-13):**
+- Okno kolejki plików: przemyśleć układ, żeby było czytelniejsze i lepiej rozplanowane wizualnie (prośba użytkownika).
+  Najpierw projekt do akceptacji, potem kod. Przy okazji poprawić licznik po wznowieniu
+  („plik 1 z 25” zamiast „plik 3 z 27”, patrz „Odłożone” w `docs/HANDOFF.md`).
+
 **v0.5.0: natywna transkrypcja Apple na macOS (decyzja użytkownika 2026-12-12, najpierw próba):**
 - Angielski i niemiecki na Macu: SpeechAnalyzer + SpeechTranscriber, bez pobierania modelu Whisper.
   Modele językowe dostarcza macOS (może je dociągnąć przy pierwszym użyciu).
