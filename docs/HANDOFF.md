@@ -14,15 +14,17 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
       uruchamiają się na CachyOS, serwer AI widzi obie karty. Leżą w `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`.
 - [x] Test użytkownika na Linuksie (AppImage): transkrypcja, rozpoznawanie mówców z własnymi imionami, nagranie „Ja”/„System” i eksport SRT ✅
       (numeracja i kolejność poprawne, podpis przy każdej zmianie mówcy, napisy nakładają się tylko, gdy obie strony mówią naraz).
-      Asystent AI: czeka na potwierdzenie. Debian i Ubuntu: nie uruchamiano.
+      Asystent AI (streszczenie) ✅. Debian i Ubuntu: nie uruchamiano.
 - [x] Zapasowy instalator Windows z GitHuba (ten sam przebieg): `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie/zapas-windows-z-githuba`, nieuruchamiany.
 - [x] Paczka na Macu z `49c9f3b`: dmg i `.app.tar.gz` w `~/SiloWhisper-0.4.5-release` (kopia na Linuksie: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`).
       Test użytkownika ✅. Aktualizacja (krok 9) ✅: 0.4.5-200 → 0.4.5 przez lokalny serwer i klucz testowy, po niej aplikacja identyczna z wydaniem.
       dmg SHA-256 `5135de87a887ea2cf5bea910dd8fc11f97f0578e23ad87b50628522b5d75bacc`.
 - [x] Instalator Windows z `1e88dc9` (kod programu jak w `49c9f3b`): test użytkownika i aktualizacja ✅, patrz „Windows: wyniki 0.4.5”.
       Plik na pendrivie w `WYDANIE-0.4.5/windows/`, SHA-256 `cae1c0c0c8504698e1c6e994d6b3a69619d085084c3269979d8404cd8f23deeb`.
-- [ ] Test paczek i aktualizacji (krok 9) na trzech systemach; SRT z nagrania „Ja”/„System” na Linuksie i Macu.
-- [ ] Podpisy `.sig`, `latest.json`, tarball źródeł, merge do `main`, tag, wydanie. Potem AUR (`silowhisper-bin` z tar.gz).
+- [x] Test aktualizacji (krok 9) na trzech systemach: Linux 2026-12-11 (0.4.90 → 0.4.91), macOS i Windows 2026-12-13 (0.4.5-200 → 0.4.5).
+- [ ] Eksport SRT z nagrania „Ja”/„System” na Macu: brak osobnego potwierdzenia (Linux i Windows ✅).
+- [x] Podpisy `.sig` (sprawdzone kluczem publicznym z `tauri.conf.json`), `latest.json` i opis wydania: `/mnt/dysk-sda/SiloWhisper-0.4.5-wydanie`.
+- [ ] Merge do `main`, tag, tarball źródeł z tagu, wydanie (po zgodzie użytkownika). Potem AUR (`silowhisper-bin` z tar.gz).
 
 ## Windows: ZACZNIJ TU (2026-12-13, paczka do wydania 0.4.5)
 

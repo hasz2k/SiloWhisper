@@ -89,10 +89,12 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
   (potrzebne do mówców i napisów) oraz jak wypada w porównaniu z Whisperem na tych samych nagraniach.
 
 **Inne (kolejność nieustalona):**
+- SRT/VTT: powtarzać podpis mówcy przy nakładających się napisach (gdy obie strony mówią naraz).
 - Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
 - Pytania do transkrypcji (czat z nagraniem).
 - Własna ikona aplikacji (teraz jest domyślna ikona Tauri).
-- Wersje językowe: polska, angielska i niemiecka. Interfejs (`src/i18n.ts`: dojść `de`), README, strona
+- **Język niemiecki (na liście, decyzja użytkownika 2026-12-13):** README po niemiecku ✅; do zrobienia interfejs i język rozpoznawania.
+- Wersje językowe: polska, angielska i niemiecka. Interfejs (`src/i18n.ts`: dojść `de`), strona
   i opis aktualizacji „Co nowego” w trzech językach (sekcje `[pl]`/`[en]`/`[de]` w `notes` z `latest.json`;
   aplikacja pokazuje swój język, a gdy go brak, angielski). Teraz `notes` pokazuje się bez względu na język aplikacji.
 
