@@ -3,6 +3,24 @@
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
 Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
+## NOWE 2026-12-13: Windows ma kroki 1–8
+
+Windows 10 (RX 5500 XT), słuchawki Bluetooth JBL TUNE510BT i soundbar; mikrofonu USB nie było, więc go nie sprawdzono.
+Kroki 1–8 działają w zainstalowanej aplikacji (instalator NSIS, wersja 0.4.5-106). Krok 9 (aktualizacje) później, razem z macOS.
+- **Mikrofon + dźwięk systemowy** (`b46be0e`): słuchawki Bluetooth nie grają stereo przy otwartym mikrofonie, więc na czas
+  nagrania domyślne wyjście Windows przełącza się na zestaw słuchawkowy tego samego urządzenia (`audio_route_windows.rs`,
+  nieudokumentowany `IPolicyConfig`, dopasowanie po ContainerId), a po Stop wraca. Sprawdzone: film słychać, stereo wraca.
+- **Model ciszy w instalatorze** (`8b6092c`): `tauri.windows.conf.json` wymienia zasoby ręcznie i brakowało `resources/vad`.
+  Wersja deweloperska też go nie ma (`C:\t\debug\resources\vad` trzeba skopiować ręcznie), więc VAD tam po cichu się wyłącza.
+- **SRT/VTT z dwóch ścieżek** (`b4c0207`): napisy układane po czasie, podpis „Ja”/„System” przy każdej zmianie mówcy
+  (dotyczy wszystkich systemów).
+- Wycinanie ciszy na samym dźwięku systemowym z pauzami: bez VAD napisy „[muzyka]” w pauzach i zgubione słowa, z VAD poprawnie.
+  W nagraniu mieszanym cisza jest wycinana zawsze, niezależnie od przełącznika.
+
+**Odłożone (wszystkie systemy):** zamknięcie aplikacji w trakcie nagrania mieszanego nie przywraca wyjścia (Linux tak samo);
+licznik kolejki po wznowieniu pokazuje „plik 1 z 25” zamiast „plik 3 z 27”; zmyślony tekst Whispera z szumu mikrofonu w ścieżce
+„Ja”; bardzo krótkie napisy (0,02 s) z czasów słów długiego segmentu; test Windows 11 i mikrofonu USB.
+
 ## Windows: ZACZNIJ TU (2026-12-12)
 
 Linux ma wszystkie kroki v0.4.5. macOS ma kroki 1–8 (użytkownik, Beta 0.4.5-101); zostały aktualizacja (krok 9) i eksport VTT/PDF.

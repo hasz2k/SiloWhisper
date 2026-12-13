@@ -13,14 +13,14 @@ Kolejność kroków wynika z zależności: najpierw to, na czym opierają się k
 
 | # | Funkcja | Linux | macOS | Windows | Uwagi |
 |---|---|---|---|---|---|
-| 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ✅ | ⬜ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 8. Linux: test w aplikacji 2026-12-10 |
-| 2 | Słownik nazw i terminów (initial prompt) | ✅ | ✅ | ⬜ | przycisk „📖 Słownik” obok języka, zapamiętywany w `localStorage`. Linux: test w aplikacji 2026-12-10 |
-| 3 | Eksport DOCX | ✅ | ✅ | ⬜ | obok TXT/SRT/VTT/PDF, polskie znaki; własny zapis Office Open XML przez crate `zip`. Linux: test w aplikacji 2026-12-10 |
-| 4 | Historia transkrypcji z wyszukiwaniem | ✅ | ✅ | ⬜ | lokalny SQLite (`history.sqlite3`) z FTS5, wyszukiwanie bez polskich znaków; domyślnie włączona. Linux: test w aplikacji 2026-12-11 |
-| 5 | Kolejka wielu plików | ✅ | ✅ | ⬜ | dodanie wielu plików lub folderu, przerwanie kolejki; wyniki w liście i historii, bez automatycznego zapisu plików. Linux: test w aplikacji 2026-12-11 |
-| 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ✅ | ⬜ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI |
-| 7 | Wycinanie ciszy (Silero VAD) | ✅ | ✅ | ⬜ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) |
-| 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ✅ | ⬜ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) |
+| 1 | Znaczniki czasu dla pojedynczych słów | ✅ | ✅ | ✅ | whisper-rs `token_timestamps`; potrzebne w krokach 4 i 8. Linux: test w aplikacji 2026-12-10 Windows: test 2026-12-13 |
+| 2 | Słownik nazw i terminów (initial prompt) | ✅ | ✅ | ✅ | przycisk „📖 Słownik” obok języka, zapamiętywany w `localStorage`. Linux: test w aplikacji 2026-12-10 Windows: test 2026-12-13 |
+| 3 | Eksport DOCX | ✅ | ✅ | ✅ | obok TXT/SRT/VTT/PDF, polskie znaki; własny zapis Office Open XML przez crate `zip`. Linux: test w aplikacji 2026-12-10 Windows: test 2026-12-13 |
+| 4 | Historia transkrypcji z wyszukiwaniem | ✅ | ✅ | ✅ | lokalny SQLite (`history.sqlite3`) z FTS5, wyszukiwanie bez polskich znaków; domyślnie włączona. Linux: test w aplikacji 2026-12-11 Windows: test 2026-12-13 |
+| 5 | Kolejka wielu plików | ✅ | ✅ | ✅ | dodanie wielu plików lub folderu, przerwanie kolejki; wyniki w liście i historii, bez automatycznego zapisu plików. Linux: test w aplikacji 2026-12-11 Windows: test 2026-12-13 |
+| 6 | Nagrywanie mikrofonu i dźwięku systemowego naraz | ✅ | ✅ | ✅ | **osobny kod na każdy system**: PipeWire / ScreenCaptureKit / WASAPI Windows: test 2026-12-13 |
+| 7 | Wycinanie ciszy (Silero VAD) | ✅ | ✅ | ✅ | dodane 2026-12-10 (decyzja użytkownika); whisper-rs 0.16 ma VAD z whisper.cpp, potrzebny mały model `ggml-silero`; mniej halucynacji na ciszy. Linux: test w aplikacji 2026-12-11 (próg 0,35, margines 300 ms; model w `resources/vad/`) Windows: test 2026-12-13 |
+| 8 | Rozpoznawanie mówców (diaryzacja) | ✅ | ✅ | ✅ | lokalnie, bez Pythona: sherpa-onnx w osobnym programie (`sidecars/diarize`); modele pobierane przy pierwszym włączeniu; funkcja Pro (limit 3 min do włączenia z licencją). Linux: test w aplikacji 2026-12-11 (rozmowa 3 osób) Windows: test 2026-12-13 |
 | 9 | Auto-aktualizacje | ✅ | ⬜ | ⬜ | Tauri updater z własną parą kluczy (`~/.tauri/silowhisper-updater.key`, tylko u właściciela); `latest.json` z GitHub Releases, później własna strona. Linux: test 2026-12-11 (dwa podpisane AppImage 0.4.90 → 0.4.91 z lokalnym serwerem). Do zrobienia: opis „Co nowego” w wersji PL/EN/DE (patrz „Inne”) |
 
 Legenda: ⬜ nie zaczęte, 🔨 w trakcie, ✅ działa na tym systemie.
