@@ -3,6 +3,15 @@
 Przeczytaj to na początku sesji, zaktualizuj na końcu.
 Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/WORKFLOW.md`.
 
+## Linux: ZACZNIJ TU (2026-12-13)
+
+Praca wraca na Linuksa. Kod przyszedł z Windows w pliku `SiloWhisper.bundle` na pendrivie TRANSKRYPT
+(folder `LINUX-2026-12-13`, opis w `INSTRUKCJA.txt`), bo commitów jeszcze nie wysłano na GitHub.
+1. Pobierz gałąź z pliku (`git fetch <pendrive>/LINUX-2026-12-13/SiloWhisper.bundle feat/v0.4.5`, potem `git merge --ff-only FETCH_HEAD`)
+   i zapytaj użytkownika o zgodę na `git push`. Sprawdź „Check” na GitHubie na trzech systemach.
+2. Poprawka napisów SRT/VTT (`b4c0207`) dotyczy też Linuksa i macOS: sprawdzić eksport nagrania „Ja”/„System” w aplikacji.
+3. Dalej: krok 9 (aktualizacje) na macOS i Windows albo sprawy z listy „Odłożone” niżej. Decyduje użytkownik.
+
 ## NOWE 2026-12-13: Windows ma kroki 1–8
 
 Windows 10 (RX 5500 XT), słuchawki Bluetooth JBL TUNE510BT i soundbar; mikrofonu USB nie było, więc go nie sprawdzono.
