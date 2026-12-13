@@ -1,3 +1,5 @@
+#[cfg(target_os = "windows")]
+mod audio_route_windows;
 pub mod capture;
 pub mod capture_mix;
 pub mod diagnostics;
