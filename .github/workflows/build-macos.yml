@@ -1,16 +1,9 @@
 name: Build macOS (Apple Silicon)
 
+# Tylko ręcznie: wymaga sekretów TAURI_SIGNING_*, których na GitHubie celowo nie ma.
+# Paczka macOS do wydania powstaje na Macu (docs/MAC.md).
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'package.json'
-      - 'scripts/**'
-      - '.github/workflows/build-macos.yml'
 
 jobs:
   build-macos:
