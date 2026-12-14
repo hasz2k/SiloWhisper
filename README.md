@@ -9,7 +9,6 @@
 [![Version](https://img.shields.io/badge/version-0.4.5-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
-[![PayPal](https://img.shields.io/badge/PayPal-Support%20the%20project-00457C?logo=paypal&logoColor=white)](https://paypal.me/hasz2k)
 
 [English](#-english) · [Polski](#-polski) · [Deutsch](#-deutsch)
 
@@ -33,7 +32,6 @@
 - [Tech stack](#-tech-stack)
 - [Roadmap](#%EF%B8%8F-roadmap)
 - [Reporting bugs](#-reporting-bugs)
-- [Support the project](#-support-the-project)
 - [License](#-license)
 
 ### Why SiloWhisper?
@@ -290,12 +288,6 @@ SiloWhisper follows an **Open Core** model: the core desktop app stays free and 
 
 Please open an issue on **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Use the built-in **diagnostics** button to copy your environment report (OS, kernel, desktop session, GPU, audio server, model status) and paste it into the issue. The report never includes your recordings or transcripts.
 
-### ☕ Support the project
-
-If SiloWhisper saves you time and you'd like to support its open-source development :
-
-👉 **[Donate via PayPal](https://paypal.me/hasz2k)**
-
 ### 📄 License
 
 The open-source edition is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for details.
@@ -316,7 +308,6 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 - [Technologie](#-technologie)
 - [Plan rozwoju](#%EF%B8%8F-plan-rozwoju)
 - [Zgłaszanie błędów](#-zgłaszanie-błędów)
-- [Wsparcie projektu](#-wsparcie-projektu)
 - [Licencja](#-licencja)
 
 ### Dlaczego SiloWhisper?
@@ -546,12 +537,6 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
 
 Zgłoś problem w **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Użyj wbudowanego przycisku **diagnostyki**, żeby skopiować raport środowiska (system, jądro, sesja graficzna, GPU, serwer audio, stan modelu), i wklej go do zgłoszenia. Raport nigdy nie zawiera nagrań ani transkrypcji.
 
-### ☕ Wsparcie projektu
-
-Jeśli aplikacja oszczędza Ci czas i chcesz wesprzeć dalszy rozwój wersji Open Source :
-
-👉 **[Wesprzyj przez PayPal](https://paypal.me/hasz2k)**
-
 ### 📄 Licencja
 
 Kod źródłowy wersji Open Source udostępniany jest na licencji **GNU Affero General Public License v3.0 (AGPL-3.0)**. Szczegóły w pliku [LICENSE](LICENSE).
@@ -576,7 +561,6 @@ Kod źródłowy wersji Open Source udostępniany jest na licencji **GNU Affero G
 - [Technik](#-technik)
 - [Entwicklungsplan](#%EF%B8%8F-entwicklungsplan)
 - [Fehler melden](#-fehler-melden)
-- [Projekt unterstützen](#-projekt-unterstützen)
 - [Lizenz](#-lizenz)
 
 ### Warum SiloWhisper?
@@ -832,12 +816,6 @@ SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt
 ### 🐛 Fehler melden
 
 Bitte öffne ein Issue in den **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues)**. Mit der integrierten **Diagnose**-Schaltfläche kopierst du einen Bericht über deine Umgebung (Betriebssystem, Kernel, Desktop-Sitzung, GPU, Audioserver, Modellstatus) und fügst ihn in das Issue ein. Der Bericht enthält nie deine Aufnahmen oder Transkripte.
-
-### ☕ Projekt unterstützen
-
-Wenn dir SiloWhisper Zeit spart und du die Open-Source-Entwicklung unterstützen möchtest:
-
-👉 **[Über PayPal spenden](https://paypal.me/hasz2k)**
 
 ### 📄 Lizenz
 
