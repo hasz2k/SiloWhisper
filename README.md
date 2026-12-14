@@ -64,12 +64,12 @@ Most transcription tools send your recordings to someone else's server. SiloWhis
 
 | | SiloWhisper | Otter.ai | MacWhisper | Granola |
 |---|---|---|---|---|
-| Transcription works offline | ✅ | ❌ (cloud) | ✅ | ❌ (cloud) |
-| AI summaries without the cloud | ✅ (llama.cpp / Ollama) | ❌ | ❌ (cloud AI providers) | ❌ |
-| Native app on Windows, macOS and Linux | ✅ all three | ❌ (web and mobile) | ❌ macOS only | ❌ no Linux |
-| Open source | ✅ AGPL-3.0 | ❌ | ❌ | ❌ |
+| Transcription on your own computer | ✅ always | ❌ (cloud) | ✅ (cloud optional) | ❌ (cloud) |
+| AI summaries with a local model | ✅ built in, or Ollama | – | ✅ with Ollama or LM Studio | ❌ (cloud) |
+| Desktop app | Windows, macOS, Linux | Windows, macOS | macOS | Windows, macOS |
+| Open source | ✅ AGPL-3.0 | – | – | – |
 
-<sub>Based on each product's public pages, December 2026. Something out of date? Please open an issue.</sub>
+<sub>Based on each product's public pages, checked on 14 December 2026. “–” means we found no information there. Something out of date? Please open an issue.</sub>
 
 ### FAQ
 
@@ -607,12 +607,12 @@ Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. 
 
 | | SiloWhisper | Otter.ai | MacWhisper | Granola |
 |---|---|---|---|---|
-| Transkription funktioniert offline | ✅ | ❌ (Cloud) | ✅ | ❌ (Cloud) |
-| KI-Zusammenfassungen ohne Cloud | ✅ (llama.cpp / Ollama) | ❌ | ❌ (Cloud-KI-Anbieter) | ❌ |
-| Native App für Windows, macOS und Linux | ✅ alle drei | ❌ (Web und mobil) | ❌ nur macOS | ❌ kein Linux |
-| Open Source | ✅ AGPL-3.0 | ❌ | ❌ | ❌ |
+| Transkription auf dem eigenen Computer | ✅ immer | ❌ (Cloud) | ✅ (Cloud optional) | ❌ (Cloud) |
+| KI-Zusammenfassungen mit lokalem Modell | ✅ integriert oder Ollama | – | ✅ mit Ollama oder LM Studio | ❌ (Cloud) |
+| Desktop-App | Windows, macOS, Linux | Windows, macOS | macOS | Windows, macOS |
+| Open Source | ✅ AGPL-3.0 | – | – | – |
 
-<sub>Grundlage: öffentliche Seiten der jeweiligen Produkte, Dezember 2026. Etwas ist veraltet? Bitte öffne ein Issue.</sub>
+<sub>Grundlage: öffentliche Seiten der jeweiligen Produkte, geprüft am 14. Dezember 2026. „–“ bedeutet, dass wir dort keine Angabe gefunden haben. Etwas ist veraltet? Bitte öffne ein Issue.</sub>
 
 ### Häufige Fragen
 
