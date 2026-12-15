@@ -50,6 +50,7 @@ import {
 import { buildSpeakerText, speakerIds, trackSpeakers } from "./lib/speakers";
 import { listen } from "@tauri-apps/api/event";
 import { useLanguage } from "./LanguageContext";
+import type { Lang } from "./i18n";
 
 type Status = "idle" | "transcribing" | "done" | "error" | "cancelled";
 type ProgressPayload = { percent: number };
@@ -81,7 +82,7 @@ export default function App() {
   const [text, setText] = useState("");
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [language, setLanguage] = useState<string>(() => (lang === "pl" ? "pl" : ""));
+  const [language, setLanguage] = useState<string>(() => (lang === "en" ? "" : lang));
   const [vocabulary, setVocabulary] = useState<string>(() => {
     try {
       return localStorage.getItem(VOCABULARY_STORAGE_KEY) || "";
@@ -767,14 +768,15 @@ export default function App() {
     >
     {license ? t("licenseButtonPro") : t("licenseButton")}
     </button>
-    <TesterTools lang={lang} />
+    <TesterTools />
     <select
     className="btn"
     value={lang}
-    onChange={(e) => setLang(e.target.value as "pl" | "en")}
+    onChange={(e) => setLang(e.target.value as Lang)}
     >
     <option value="pl">🇵🇱 PL</option>
     <option value="en">🇬🇧 EN</option>
+    <option value="de">🇩🇪 DE</option>
     </select>
     </div>
     </header>
@@ -863,14 +865,14 @@ export default function App() {
       >
       {isStartingCapture
         ? t("recordStarting")
-        : lang === "pl" ? "🎙 Nagraj dźwięk" : "🎙 Record audio"}
+        : t("recordAudio")}
       </button>
     ) : (
       <button
       className="btn btn--danger"
       onClick={handleStopCapture}
       >
-      {lang === "pl" ? "⏹ Zatrzymaj nagrywanie" : "⏹ Stop recording"}
+      {t("recordStop")}
       </button>
     ))}
 

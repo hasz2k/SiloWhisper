@@ -67,6 +67,8 @@ const WHISPER_RANKING = ["large-v3-turbo", "small", "base", "tiny"];
 const LLM_RANKING: Record<Lang, string[]> = {
   pl: ["bielik-11b", "bielik-4.5b", "qwen2.5-7b", "qwen2.5-3b"],
   en: ["qwen2.5-7b", "bielik-11b", "qwen2.5-3b", "bielik-4.5b"],
+  // Asystent pisze przy niemieckim po angielsku: ta sama kolejność co dla angielskiego.
+  de: ["qwen2.5-7b", "bielik-11b", "qwen2.5-3b", "bielik-4.5b"],
 };
 
 function bestFitting(models: WhisperModelInfo[], ranking: string[]): string | null {

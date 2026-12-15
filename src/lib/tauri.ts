@@ -383,7 +383,7 @@ export async function getProStatus(): Promise<ProStatus> {
   return invoke<ProStatus>("pro_status");
 }
 
-/** Cennik na silowhisper.com w języku interfejsu. */
-export function pricingUrl(lang: "pl" | "en"): string {
+/** Cennik na silowhisper.com w języku interfejsu (strona nie ma wersji niemieckiej: DE → EN). */
+export function pricingUrl(lang: "pl" | "en" | "de"): string {
   return lang === "pl" ? "https://silowhisper.com/pl/pricing/" : "https://silowhisper.com/pricing/";
 }

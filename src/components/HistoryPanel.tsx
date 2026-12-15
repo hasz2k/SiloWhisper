@@ -95,7 +95,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen, onClose }: Prop
     }
   }
 
-  const locale = lang === "pl" ? "pl-PL" : "en-GB";
+  const locale = { pl: "pl-PL", en: "en-GB", de: "de-DE" }[lang];
 
   return (
     <div

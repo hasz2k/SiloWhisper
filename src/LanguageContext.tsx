@@ -6,7 +6,7 @@ const STORAGE_KEY = "ai-transkrypt.ui-lang";
 function detectInitialLang(): Lang {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "pl" || saved === "en") {
+    if (saved === "pl" || saved === "en" || saved === "de") {
       return saved;
     }
   } catch {
@@ -21,7 +21,7 @@ function detectInitialLang(): Lang {
   : [];
 
   const primary = (candidates[0] || "en").toLowerCase();
-  return primary.startsWith("pl") ? "pl" : "en";
+  return primary.startsWith("pl") ? "pl" : primary.startsWith("de") ? "de" : "en";
 }
 
 type ContextType = {
