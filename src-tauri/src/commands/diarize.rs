@@ -2,10 +2,11 @@
 //! i model głosu 3D-Speaker ERes2Net. Wynik łączymy ze słowami transkrypcji.
 //!
 //! Funkcja Pro: w wersji darmowej ma działać jako podgląd pierwszych minut nagrania
-//! (patrz [`FREE_LIMITS_ENABLED`]); do startu sprzedaży licencji działa bez limitu.
+//! po 3 pełnych użyciach (patrz `usage.rs`); do startu sprzedaży działa bez limitu.
 
 use crate::commands::model::AVAILABLE_DIARIZATION_MODELS;
 use crate::commands::transcribe::{TranscriptSegment, TranscriptWord};
+use crate::commands::usage::Grant;
 use anyhow::{anyhow, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,14 +33,14 @@ pub const NEAREST_MAX_MS: u64 = 1000;
 /// Wersja darmowa: rozpoznawanie mówców obejmuje tyle początkowych sekund nagrania (podgląd funkcji Pro).
 pub const FREE_LIMIT_SECS: u64 = 180;
 
-/// Czy limity wersji darmowej działają. Wyłączone, dopóki licencji nie można kupić.
-/// Przy włączaniu przywróć też opis limitu w `licenseFreeLimits` (src/i18n.ts).
-pub const FREE_LIMITS_ENABLED: bool = false;
+/// Limit nagrania objętego diaryzacją w ms: przy podglądzie `FREE_LIMIT_SECS`, przy pełnym użyciu brak.
+pub fn limit_ms(grant: Grant) -> Option<u64> {
+    (grant == Grant::Preview).then_some(FREE_LIMIT_SECS * 1000)
+}
 
-/// Limit nagrania objętego diaryzacją w ms: `None` z licencją Pro albo przy wyłączonych limitach,
-/// inaczej `FREE_LIMIT_SECS`.
-pub fn limit_ms(pro: bool) -> Option<u64> {
-    (FREE_LIMITS_ENABLED && !pro).then_some(FREE_LIMIT_SECS * 1000)
+/// Czy wynik zużywa pełne użycie: tylko pełne rozpoznanie nagrania dłuższego niż podgląd.
+pub fn counts_as_full_use(grant: Grant, audio_ms: u64) -> bool {
+    grant == Grant::Full && audio_ms > FREE_LIMIT_SECS * 1000
 }
 
 /// Ścieżki obu modeli (segmentacja, głos) w katalogu modeli; `None`, gdy któregoś brakuje lub jest uszkodzony.
@@ -388,9 +389,16 @@ mod tests {
     }
 
     #[test]
-    fn free_version_has_no_limit_until_licenses_are_sold() {
-        assert_eq!(limit_ms(false), None);
-        assert_eq!(limit_ms(true), None);
+    fn preview_limits_to_three_minutes_full_has_no_limit() {
+        assert_eq!(limit_ms(Grant::Preview), Some(180_000));
+        assert_eq!(limit_ms(Grant::Full), None);
+    }
+
+    #[test]
+    fn short_recording_does_not_use_a_full_use() {
+        assert!(!counts_as_full_use(Grant::Full, 180_000));
+        assert!(counts_as_full_use(Grant::Full, 180_001));
+        assert!(!counts_as_full_use(Grant::Preview, 600_000));
     }
 
     #[test]

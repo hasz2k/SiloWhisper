@@ -1,5 +1,6 @@
 use crate::audio::decode::decode_to_16k_mono;
 use crate::commands::{capture_mix, diarize, license};
+use crate::commands::usage::{grant, Feature, Usage, FREE_LIMITS_ENABLED};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
 use crate::AppState;
@@ -305,13 +306,22 @@ async fn transcribe_inner(
     if let (Some(num_speakers), Some(original)) = (speakers, original) {
         // Podana liczba mówców obejmuje użytkownika, jeśli odezwał się do mikrofonu.
         let num_speakers = num_speakers.map(|n| if mic.is_empty() { n } else { (n - 1).max(1) });
-        let limit_ms = diarize::limit_ms(license::current(&app).is_some());
+        let pro = license::current(&app).is_some();
+        let usage = Usage::open(&app)?;
+        let granted = grant(pro, FREE_LIMITS_ENABLED, usage.remaining(Feature::Diarize));
+        let limit_ms = diarize::limit_ms(granted);
         let audio_ms = original.len() as u64 / 16;
         let app_progress = app.clone();
         let turns = diarize::run(&app, &models_dir, &original, num_speakers, limit_ms, &cancel_flag, move |percent| {
             let _ = app_progress.emit("diarization-progress", ProgressPayload { percent });
         })
         .await?;
+        // Użycie liczy się dopiero po udanym wyniku; błąd zapisu licznika nie psuje transkrypcji.
+        if !pro && FREE_LIMITS_ENABLED && diarize::counts_as_full_use(granted, audio_ms) {
+            if let Err(e) = usage.consume(Feature::Diarize) {
+                eprintln!("[usage] nie zapisano licznika: {e}");
+            }
+        }
         let count = turns.iter().map(|t| t.speaker).collect::<std::collections::BTreeSet<_>>().len();
         eprintln!("[diarize] {} wypowiedzi, {} mówców", turns.len(), count);
         system = diarize::split_by_speaker(system, &turns);
