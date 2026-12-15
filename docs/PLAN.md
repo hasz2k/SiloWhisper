@@ -92,6 +92,10 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 - SRT/VTT: powtarzać podpis mówcy przy nakładających się napisach (gdy obie strony mówią naraz).
 - Edytor transkrypcji: kliknięcie zdania odtwarza fragment nagrania, poprawianie tekstu.
 - Pytania do transkrypcji (czat z nagraniem).
+- **? Tłumaczenie nagrań audio i wideo na inny język** (pomysł użytkownika 2026-12-15, do rozważenia): transkrypcja,
+  potem przekład tekstu i napisów SRT/VTT lokalnym modelem językowym (asystent AI). Do sprawdzenia: jakość przekładu
+  modeli, które mieszczą się na zwykłym komputerze, zachowanie czasów napisów i nazw własnych, długie nagrania
+  (przekład po fragmentach). Whisper umie sam tłumaczyć tylko na angielski (`translate`), co można dać jako szybką opcję.
 - Własna ikona aplikacji (teraz jest domyślna ikona Tauri).
 - **Język niemiecki (na liście, decyzja użytkownika 2026-12-13):** README po niemiecku ✅; do zrobienia interfejs i język rozpoznawania.
 - Wersje językowe: polska, angielska i niemiecka. Interfejs (`src/i18n.ts`: dojść `de`), strona
