@@ -88,6 +88,12 @@ impl Usage {
     }
 }
 
+/// Pozostałe pełne użycia; bez licznika (np. brak katalogu danych) pełna pula, żeby błąd licznika
+/// nigdy nie blokował transkrypcji ani asystenta.
+pub fn remaining_in(usage: Option<&Usage>, f: Feature) -> u32 {
+    usage.map_or(FULL_USES, |u| u.remaining(f))
+}
+
 /// Stan Pro dla interfejsu: licencja, czy limity działają i ile pełnych użyć zostało.
 #[derive(Serialize)]
 pub struct ProStatus {
@@ -142,6 +148,15 @@ mod tests {
         assert_eq!(Usage::at(p.clone()).remaining(Feature::Diarize), 0);
         Usage::at(p.clone()).consume(Feature::Diarize).unwrap();
         assert_eq!(Usage::at(p).remaining(Feature::Diarize), 0);
+    }
+
+    #[test]
+    fn missing_counter_means_full_uses_left() {
+        assert_eq!(remaining_in(None, Feature::Diarize), FULL_USES);
+        let dir = tempfile::tempdir().unwrap();
+        let u = Usage::at(dir.path().join("usage.json"));
+        u.consume(Feature::Diarize).unwrap();
+        assert_eq!(remaining_in(Some(&u), Feature::Diarize), 2);
     }
 
     #[test]

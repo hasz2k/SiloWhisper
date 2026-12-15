@@ -15,7 +15,6 @@ use tauri::{AppHandle, Manager};
 pub const PUBLIC_KEYS_HEX: &[&str] = &["6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213"];
 
 /// Klucz testowy sklepu (sandbox Paddle): tylko w buildach deweloperskich, wydanie go nie przyjmuje.
-#[cfg(debug_assertions)]
 const TEST_SHOP_KEY_HEX: &str = "3ec7e18307ee54e30da346a172501672da3ddc6b30dba6ab9a008bbde9044048";
 
 /// Dane licencji (to, co widzi użytkownik).
@@ -52,12 +51,17 @@ pub fn key_from_hex(hex: &str) -> Option<VerifyingKey> {
 /// Długość podpisu Ed25519 (64 bajty) w base64url bez dopełnienia.
 const SIGNATURE_B64_LEN: usize = 86;
 
-/// Wszystkie przyjmowane klucze; uszkodzone pomija.
+/// Wszystkie przyjmowane klucze; uszkodzone pomija. Klucz testowy sklepu tylko w buildzie deweloperskim.
 pub fn public_keys() -> Vec<VerifyingKey> {
-    #[allow(unused_mut)]
+    keys_for(cfg!(debug_assertions))
+}
+
+/// Klucze wydania (`PUBLIC_KEYS_HEX`), a przy `with_test_shop` także klucz testowy sklepu.
+fn keys_for(with_test_shop: bool) -> Vec<VerifyingKey> {
     let mut hexes: Vec<&str> = PUBLIC_KEYS_HEX.to_vec();
-    #[cfg(debug_assertions)]
-    hexes.push(TEST_SHOP_KEY_HEX);
+    if with_test_shop {
+        hexes.push(TEST_SHOP_KEY_HEX);
+    }
     hexes.into_iter().filter_map(key_from_hex).collect()
 }
 
@@ -238,6 +242,14 @@ mod tests {
         assert_eq!(clean(&pasted), lic);
         assert_eq!(clean(&format!("\t{lic}\r\n")), lic);
         assert_eq!(clean(" abc \n"), "abc");
+    }
+
+    #[test]
+    fn release_keys_exclude_test_shop_key_and_dev_keys_include_it() {
+        let test_key = key_from_hex("3ec7e18307ee54e30da346a172501672da3ddc6b30dba6ab9a008bbde9044048").unwrap();
+        assert!(!keys_for(false).contains(&test_key));
+        assert_eq!(keys_for(false).len(), PUBLIC_KEYS_HEX.len());
+        assert!(keys_for(true).contains(&test_key));
     }
 
     #[test]

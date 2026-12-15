@@ -1,6 +1,6 @@
 use crate::audio::decode::decode_to_16k_mono;
 use crate::commands::{capture_mix, diarize, license};
-use crate::commands::usage::{grant, Feature, Usage, FREE_LIMITS_ENABLED};
+use crate::commands::usage::{grant, remaining_in, Feature, Usage, FREE_LIMITS_ENABLED};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
 use crate::AppState;
@@ -307,8 +307,8 @@ async fn transcribe_inner(
         // Podana liczba mówców obejmuje użytkownika, jeśli odezwał się do mikrofonu.
         let num_speakers = num_speakers.map(|n| if mic.is_empty() { n } else { (n - 1).max(1) });
         let pro = license::current(&app).is_some();
-        let usage = Usage::open(&app)?;
-        let granted = grant(pro, FREE_LIMITS_ENABLED, usage.remaining(Feature::Diarize));
+        let usage = Usage::open(&app).ok();
+        let granted = grant(pro, FREE_LIMITS_ENABLED, remaining_in(usage.as_ref(), Feature::Diarize));
         let limit_ms = diarize::limit_ms(granted);
         let audio_ms = original.len() as u64 / 16;
         let app_progress = app.clone();
@@ -318,7 +318,7 @@ async fn transcribe_inner(
         .await?;
         // Użycie liczy się dopiero po udanym wyniku; błąd zapisu licznika nie psuje transkrypcji.
         if !pro && FREE_LIMITS_ENABLED && diarize::counts_as_full_use(granted, audio_ms) {
-            if let Err(e) = usage.consume(Feature::Diarize) {
+            if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Diarize)) {
                 eprintln!("[usage] nie zapisano licznika: {e}");
             }
         }

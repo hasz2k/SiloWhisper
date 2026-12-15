@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use crate::commands::license;
-use crate::commands::usage::{grant, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
+use crate::commands::usage::{grant, remaining_in, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
 
 use crate::commands::model::{
     is_model_file_valid, models_dir, resolve_installed_llm, ModelSpec, AVAILABLE_LLM_MODELS,
@@ -522,8 +522,8 @@ pub async fn summarize_transcript(
     }
 
     let pro = license::current(&app).is_some();
-    let usage = Usage::open(&app).map_err(|e| e.to_string())?;
-    let granted = grant(pro, FREE_LIMITS_ENABLED, usage.remaining(Feature::Summarize));
+    let usage = Usage::open(&app).ok();
+    let granted = grant(pro, FREE_LIMITS_ENABLED, remaining_in(usage.as_ref(), Feature::Summarize));
     let long = text.chars().count() > PREVIEW_CHARS;
     let (text, preview) = match (granted, preview_text(&text, PREVIEW_CHARS)) {
         (Grant::Preview, Some(short)) => (short, true),
@@ -535,7 +535,7 @@ pub async fn summarize_transcript(
         .map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
     if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
-        if let Err(e) = usage.consume(Feature::Summarize) {
+        if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Summarize)) {
             eprintln!("[usage] nie zapisano licznika: {e}");
         }
     }
