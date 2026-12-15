@@ -32,10 +32,6 @@ export function TesterTools({ lang }: TesterToolsProps) {
     openUrl("https://github.com/hasz2k/SiloWhisper/issues/new/choose");
   }
 
-  function handleOpenSupport() {
-    openUrl("https://paypal.me/hasz2k");
-  }
-
   const label =
   status === "copied"
   ? lang === "pl"
@@ -70,14 +66,6 @@ export function TesterTools({ lang }: TesterToolsProps) {
     onClick={handleOpenFeedback}
     >
     {lang === "pl" ? "🐞 Zgłoś błąd" : "🐞 Feedback"}
-    </button>
-    <button
-    type="button"
-    className="btn btn--sm"
-    onClick={handleOpenSupport}
-    title="https://paypal.me/hasz2k"
-    >
-    {lang === "pl" ? "☕ Wesprzyj" : "☕ Support"}
     </button>
     </div>
   );

@@ -348,7 +348,7 @@ pub async fn cancel_summary(state: State<'_, SummarizeState>) -> Result<(), Stri
 }
 
 fn system_prompt_for_mode(mode: &str, language: &str) -> &'static str {
-    let is_pl = language != "en";
+    let is_pl = language == "pl";
     match (mode, is_pl) {
         ("action_items", true) => {
             "Jesteś precyzyjnym asystentem analizującym transkrypcje spotkań i wykładów. \
@@ -808,7 +808,7 @@ async fn run_pipeline(
     language: &str,
     text: &str,
 ) -> Result<String> {
-    let is_pl = language != "en";
+    let is_pl = language == "pl";
     let system = system_prompt_for_mode(mode, language);
 
     let chunks = split_into_chunks(text, CHUNK_TOKENS * CHARS_PER_TOKEN);
@@ -1028,6 +1028,14 @@ fn parse_openai_sse_line(line: &str) -> SseLine {
 
 #[cfg(test)]
 mod pipeline_tests {
+    #[test]
+    fn languages_other_than_polish_get_english_prompts() {
+        for mode in ["summary", "action_items", "cleanup"] {
+            assert_eq!(system_prompt_for_mode(mode, "de"), system_prompt_for_mode(mode, "en"), "{mode}");
+            assert_ne!(system_prompt_for_mode(mode, "pl"), system_prompt_for_mode(mode, "en"), "{mode}");
+        }
+    }
+
     #[test]
     fn preview_cuts_at_last_sentence_end_within_limit() {
         let t = format!("{}. Drugie zdanie ciągnie się dalej", "a".repeat(20));

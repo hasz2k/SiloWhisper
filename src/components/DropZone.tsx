@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useLanguage } from "../LanguageContext";
 
 // Ta sama lista jest w src-tauri/src/commands/queue.rs (MEDIA_EXTENSIONS).
-const ACCEPTED = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".mkv", ".webm"];
+const ACCEPTED = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".mkv"];
 
 type Props = {
   /** Kolejka ma już pliki: pole jest wtedy mniejsze. */

@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 /// Rozszerzenia obsługiwane przez transkrypcję (małe litery, bez kropki).
 /// Ta sama lista jest w `src/components/DropZone.tsx` (ACCEPTED).
-pub const MEDIA_EXTENSIONS: &[&str] = &["wav", "mp3", "flac", "ogg", "m4a", "mp4", "mkv", "webm"];
+/// Bez `webm`: to prawie zawsze dźwięk Opus, którego dekoder nie obsługuje (sprawdzone 2026-12-15;
+/// `mkv` z AAC i `ogg`/`webm` z Vorbis działają, Opus w każdym kontenerze nie).
+pub const MEDIA_EXTENSIONS: &[&str] = &["wav", "mp3", "flac", "ogg", "m4a", "mp4", "mkv"];
 
 pub fn is_media_file(path: &Path) -> bool {
     path.extension()

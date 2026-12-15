@@ -862,6 +862,7 @@ export default function App() {
     >
     <option value="pl">{t("langPolish")}</option>
     <option value="en">{t("langEnglish")}</option>
+    <option value="de">{t("langGerman")}</option>
     <option value="">{t("langAuto")}</option>
     </select>
 
