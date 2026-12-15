@@ -3,6 +3,7 @@ import "./App.css";
 import { BetaBanner } from "./components/BetaBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { LicensePanel } from "./components/LicensePanel";
+import { ProUpsell, proHint } from "./components/ProUpsell";
 import { DropZone } from "./components/DropZone";
 import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
@@ -27,6 +28,8 @@ import {
   listModels,
   listDiarizationModels,
   licenseStatus,
+  getProStatus,
+  type ProStatus,
   LicenseInfo,
   downloadModel,
   captureSupported,
@@ -115,6 +118,12 @@ export default function App() {
   /** Licencja Pro (null = wersja darmowa). */
   const [license, setLicense] = useState<LicenseInfo | null>(null);
   const [showLicense, setShowLicense] = useState(false);
+  const [proStatus, setProStatus] = useState<ProStatus | null>(null);
+  const refreshProStatus = () => {
+    getProStatus()
+      .then(setProStatus)
+      .catch(() => {});
+  };
   /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms) w bieżącym wyniku. */
   const [speakersLimitMs, setSpeakersLimitMs] = useState<number | null>(null);
   /** Nazwy mówców nadane przez użytkownika (klucz: numer mówcy). */
@@ -280,6 +289,9 @@ export default function App() {
       .then(setLicense)
       .catch(() => {});
   }, []);
+
+  // Stan Pro zależy od licencji, więc odświeżamy go po każdej jej zmianie.
+  useEffect(refreshProStatus, [license]);
 
   const speakers = useMemo(() => speakerIds(segments), [segments]);
   const tracks = useMemo(() => trackSpeakers(segments), [segments]);
@@ -547,6 +559,7 @@ export default function App() {
         setText(result.text);
         setSegments(result.segments);
         setSpeakersLimitMs(result.speakers_limit_ms ?? null);
+        refreshProStatus();
         if (historyEnabled && result.text.trim()) {
           historyAdd({
             file_name: item.name,
@@ -881,6 +894,10 @@ export default function App() {
     {diarizeEnabled ? t("diarizeOn") : t("diarizeOff")}
     </button>
 
+    {diarizeEnabled && proStatus?.limits && !proStatus.pro && (
+      <span className="progress__hint">{proHint(t, proStatus.diarize_left, "proPreviewSpeakers")}</span>
+    )}
+
     {diarizeEnabled && (
       <label className="speakers-count" title={t("diarizeCountLabel")}>
       {t("diarizeCountLabel")}
@@ -1006,11 +1023,7 @@ export default function App() {
     {speakers.length > 0 && speakersLimitMs !== null && (
       <div className="progress__hint">
       {t("speakersLimited").replace("{min}", String(Math.round(speakersLimitMs / 60000)))}{" "}
-      {!license && (
-        <button className="btn" onClick={() => setShowLicense(true)}>
-        {t("licenseButton")}
-        </button>
-      )}
+      {!license && <ProUpsell onHaveKey={() => setShowLicense(true)} />}
       </div>
     )}
 
@@ -1047,6 +1060,9 @@ export default function App() {
       activeLlmId={activeLlmId}
       onSelectLlm={selectLlm}
       onRefreshBackend={() => refreshLlmBackend()}
+      proStatus={proStatus}
+      onProUsed={refreshProStatus}
+      onHaveKey={() => setShowLicense(true)}
       />
     )}
     </main>
@@ -1065,6 +1081,7 @@ export default function App() {
       license={license}
       onChange={setLicense}
       onClose={() => setShowLicense(false)}
+      limits={proStatus?.limits}
       />
     )}
 

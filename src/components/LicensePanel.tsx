@@ -6,10 +6,12 @@ type Props = {
   license: LicenseInfo | null;
   onChange: (license: LicenseInfo | null) => void;
   onClose: () => void;
+  /** Czy limity wersji darmowej działają (inny opis wersji darmowej). */
+  limits?: boolean;
 };
 
 /** Okno licencji Pro: status, wklejenie klucza, usunięcie. Sprawdzanie podpisu odbywa się offline w Ruście. */
-export function LicensePanel({ license, onChange, onClose }: Props) {
+export function LicensePanel({ license, onChange, onClose, limits }: Props) {
   const { t } = useLanguage();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,7 +69,7 @@ export function LicensePanel({ license, onChange, onClose }: Props) {
         ) : (
           <div className="license__status">
             <strong>{t("licenseFree")}</strong>
-            <div className="license__meta">{t("licenseFreeLimits")}</div>
+            <div className="license__meta">{t(limits ? "licenseFreeLimitsOn" : "licenseFreeLimits")}</div>
           </div>
         )}
 

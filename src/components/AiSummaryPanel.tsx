@@ -8,6 +8,7 @@ import {
   copyToClipboard,
   exportTxt,
   LlmBackendStatus,
+  ProStatus,
   SummaryChunkPayload,
   SummaryProgressPayload,
   SummaryMode,
@@ -15,6 +16,7 @@ import {
 } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 import { ModelManager } from "./ModelManager";
+import { ProUpsell, proHint } from "./ProUpsell";
 
 /** Odległość od dołu (px), przy której uznajemy, że użytkownik "jest na końcu". */
 const STICK_THRESHOLD_PX = 40;
@@ -44,6 +46,12 @@ type Props = {
   activeLlmId: string | undefined;
   onSelectLlm: (id: string) => void;
   onRefreshBackend: () => void;
+  /** Stan Pro (limity wersji darmowej); `null` przed odczytem. */
+  proStatus?: ProStatus | null;
+  /** Po wyniku asystenta: odśwież stan Pro (licznik użyć). */
+  onProUsed?: () => void;
+  /** „Mam klucz”: otwórz okno licencji. */
+  onHaveKey?: () => void;
 };
 
 export function AiSummaryPanel({
@@ -55,6 +63,9 @@ export function AiSummaryPanel({
   activeLlmId,
   onSelectLlm,
   onRefreshBackend,
+  proStatus = null,
+  onProUsed,
+  onHaveKey,
 }: Props) {
   const { t, lang } = useLanguage();
 
@@ -149,6 +160,7 @@ export function AiSummaryPanel({
       setOutput(result.text);
       setPreviewed(result.preview);
       setStatus("done");
+      onProUsed?.();
     } catch (e: any) {
       if (taskIdRef.current !== taskId) return;
       setStatus("error");
@@ -274,6 +286,12 @@ export function AiSummaryPanel({
           </button>
         )}
 
+        {!isRunning && proStatus?.limits && !proStatus.pro && (
+          <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
+            {proHint(t, proStatus.summarize_left, "proPreviewSummary")}
+          </span>
+        )}
+
         {output && !isRunning && (
           <>
             <button className="btn" onClick={handleCopy}>
@@ -326,7 +344,9 @@ export function AiSummaryPanel({
       )}
 
       {previewed && !isRunning && output && (
-        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{t("summaryPreviewed")}</div>
+        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+          {t("summaryPreviewed")} {onHaveKey && <ProUpsell onHaveKey={onHaveKey} />}
+        </div>
       )}
 
       {backendLabel && !isRunning && output && (
