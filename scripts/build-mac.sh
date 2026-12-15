@@ -63,8 +63,8 @@ main() {
   step "moduł mówców" bash scripts/build-diarize.sh
   step "silnik macOS" bash scripts/build-apple-speech.sh
 
-  # Numer rośnie z każdym commitem, np. 0.4.5-57 (starszy niż wydane 0.4.5).
-  local version="0.4.5-$(git rev-list --count HEAD)"
+  # Numer rośnie z każdym commitem, np. 0.5.0-57 (starszy niż wydane 0.5.0).
+  local version="0.5.0-$(git rev-list --count HEAD)"
   local built="src-tauri/target/release/bundle/macos/SiloWhisper Beta.app"
   local app="/Applications/SiloWhisper Beta.app"
   # Bez paczek aktualizacji, więc klucz podpisu nie jest potrzebny na Macu.
