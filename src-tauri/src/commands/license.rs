@@ -12,7 +12,12 @@ use tauri::{AppHandle, Manager};
 
 /// Klucze publiczne licencji (hex, 32 bajty): właściciel (`tools/license keygen`) i sklep live.
 /// Klucze prywatne są tylko u właściciela i w sekretach automatu sklepu.
-pub const PUBLIC_KEYS_HEX: &[&str] = &["6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213"];
+pub const PUBLIC_KEYS_HEX: &[&str] = &[
+    // Właściciel (silowhisper-license, ~/.silowhisper/license-signing.key).
+    "6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213",
+    // Sklep live (automat kluczy, ~/.silowhisper/shop-signing.key, utworzony 2026-12-15).
+    "0058c3972ca081f601269fcee77fd2d67361643b59e2dd8dac591ecd9770cd82",
+];
 
 /// Klucz testowy sklepu (sandbox Paddle): tylko w buildach deweloperskich, wydanie go nie przyjmuje.
 const TEST_SHOP_KEY_HEX: &str = "3ec7e18307ee54e30da346a172501672da3ddc6b30dba6ab9a008bbde9044048";
@@ -242,6 +247,25 @@ mod tests {
         assert_eq!(clean(&pasted), lic);
         assert_eq!(clean(&format!("\t{lic}\r\n")), lic);
         assert_eq!(clean(" abc \n"), "abc");
+    }
+
+    #[test]
+    fn release_accepts_owner_and_live_shop_keys() {
+        let live_shop = key_from_hex("0058c3972ca081f601269fcee77fd2d67361643b59e2dd8dac591ecd9770cd82").unwrap();
+        let owner = key_from_hex("6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213").unwrap();
+        let release = keys_for(false);
+        assert!(release.contains(&live_shop) && release.contains(&owner));
+    }
+
+    /// Licencja z pliku przez listę kluczy wydania. Uruchom:
+    /// SILOWHISPER_TEST_LICENSE=plik cargo test env_license_verifies_with_release_keys -- --ignored
+    #[test]
+    #[ignore]
+    fn env_license_verifies_with_release_keys() {
+        let path = std::env::var("SILOWHISPER_TEST_LICENSE").expect("SILOWHISPER_TEST_LICENSE");
+        let text = std::fs::read_to_string(path).unwrap();
+        let info = verify_any(&clean(&text), &keys_for(false)).expect("licencja odrzucona przez klucze wydania");
+        eprintln!("OK: {}", info.id);
     }
 
     #[test]
