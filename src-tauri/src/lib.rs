@@ -45,6 +45,7 @@ pub fn run() {
             commands::model::list_diarization_models,
             commands::license::license_status,
             commands::usage::pro_status,
+            commands::apple_speech::apple_speech_available,
             commands::license::license_activate,
             commands::license::license_remove,
             commands::model::download_model,

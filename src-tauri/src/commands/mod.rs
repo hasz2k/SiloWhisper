@@ -13,6 +13,7 @@ pub mod model;
 pub mod queue;
 pub mod summarize;
 pub mod system;
+pub mod apple_speech;
 pub mod transcribe;
 pub mod usage;
 pub mod vad;

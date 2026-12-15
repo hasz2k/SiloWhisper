@@ -4,6 +4,6 @@ import PackageDescription
 
 let package = Package(
     name: "apple-speech",
-    platforms: [.macOS("26.0")],
+    platforms: [.macOS(.v13)],  // uruchamia się też na starszym macOS i odpowiada „unsupported”
     targets: [.executableTarget(name: "apple-speech", path: "Sources/apple-speech")]
 )

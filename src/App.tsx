@@ -16,6 +16,9 @@ import { TesterTools } from "./components/TesterTools";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
 import {
   transcribeFile,
+  appleSpeechAvailable,
+  APPLE_LANGUAGES,
+  type Engine,
   cancelTranscription,
   exportTxt,
   exportSrt,
@@ -61,6 +64,8 @@ const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
+/** Silnik rozpoznawania mowy wybrany przez użytkownika ("whisper" albo "apple"). */
+const ENGINE_STORAGE_KEY = "ai-transkrypt.engine";
 
 export default function App() {
   const { t, lang, setLang } = useLanguage();
@@ -160,6 +165,29 @@ export default function App() {
       return false;
     }
   });
+  const [engine, setEngine] = useState<Engine>(() => {
+    try {
+      return localStorage.getItem(ENGINE_STORAGE_KEY) === "apple" ? "apple" : "whisper";
+    } catch {
+      return "whisper";
+    }
+  });
+  /** Czy działa silnik macOS (null = jeszcze sprawdzamy). */
+  const [appleAvailable, setAppleAvailable] = useState<boolean | null>(null);
+  useEffect(() => {
+    appleSpeechAvailable().then(setAppleAvailable);
+  }, []);
+  function chooseEngine(next: Engine) {
+    setEngine(next);
+    try {
+      localStorage.setItem(ENGINE_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  /** Silnik macOS faktycznie w użyciu: wybrany, działa i język to EN/DE. */
+  const appleChosen = engine === "apple" && appleAvailable === true;
+  const appleInUse = appleChosen && APPLE_LANGUAGES.includes(language);
   const [setupDone, setSetupDone] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SETUP_DONE_STORAGE_KEY) === "1";
@@ -539,6 +567,9 @@ export default function App() {
       patchQueueItem(item.id, { status: "running", error: undefined });
 
       try {
+        if (appleChosen && !appleInUse && !modelReady) {
+          throw new Error(t("engineAppleNeedsWhisper"));
+        }
         const result = await transcribeFile(
           item.path,
           language,
@@ -546,7 +577,8 @@ export default function App() {
           vocabulary,
           vadEnabled,
           diarizeEnabled,
-          speakersCount > 0 ? speakersCount : undefined
+          speakersCount > 0 ? speakersCount : undefined,
+          appleInUse ? "apple" : "whisper"
         );
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
@@ -656,15 +688,18 @@ export default function App() {
     }
   }
 
-  if (modelReady === null) {
+  if (modelReady === null || appleAvailable === null) {
     return <div style={{ padding: 32 }}>{t("modelChecking")}</div>;
   }
 
-  if (!modelReady || !setupDone) {
+  // Bez modelu Whisper można pracować tylko z wybranym silnikiem macOS.
+  if ((!modelReady && !appleChosen) || !setupDone) {
     return (
       <SetupWizard
-      onFinish={(whisperId, llmId) => {
-        selectModel(whisperId);
+      appleAvailable={appleAvailable}
+      onFinish={(whisperId, llmId, chosenEngine) => {
+        chooseEngine(chosenEngine);
+        if (whisperId) selectModel(whisperId);
         if (llmId) selectLlm(llmId);
         try {
           localStorage.setItem(SETUP_DONE_STORAGE_KEY, "1");
@@ -691,7 +726,7 @@ export default function App() {
     <div className="app__subtitle">{t("appSubtitle")}</div>
     <div className="model-bar">
     <span className="model-chip" title={t("headerTranscription")}>
-    🎙 {t("headerTranscription")}: <strong>{activeWhisperName}</strong>
+    🎙 {t("headerTranscription")}: <strong>{appleInUse ? t("engineApple") : activeWhisperName}</strong>
     </span>
     <span
     className={`model-chip${activeLlm ? "" : " model-chip--off"}`}
@@ -866,6 +901,20 @@ export default function App() {
     <option value="">{t("langAuto")}</option>
     </select>
 
+    {appleAvailable && (
+      <select
+      className="btn"
+      aria-label={t("engineLabel")}
+      title={t("engineLabel")}
+      value={engine}
+      onChange={(e) => chooseEngine(e.target.value as Engine)}
+      disabled={isBusy || isRecording}
+      >
+      <option value="whisper">{t("engineLabel")}: {t("engineWhisper")}</option>
+      <option value="apple">{t("engineLabel")}: {t("engineApple")}</option>
+      </select>
+    )}
+
     <button
     className="btn"
     aria-expanded={showVocabulary}
@@ -949,6 +998,15 @@ export default function App() {
       </div>
     )}
 
+    {appleChosen && !appleInUse && (
+      <div className={modelReady ? "progress__hint" : "error"}>
+      {modelReady ? t("engineAppleLangNote") : `⚠ ${t("engineAppleNeedsWhisper")}`}
+      </div>
+    )}
+    {appleInUse && vocabulary.trim() && !showVocabulary && (
+      <div className="progress__hint">⚠ {t("engineAppleNoVocabulary")}</div>
+    )}
+
     {showVocabulary && (
       <div className="vocabulary">
       <label className="vocabulary__label" htmlFor="vocabulary-input">
@@ -965,6 +1023,7 @@ export default function App() {
       disabled={isBusy || isRecording}
       />
       <div className="vocabulary__hint">{t("vocabularyHint")}</div>
+      {appleInUse && <div className="vocabulary__hint vocabulary__hint--warn">⚠ {t("engineAppleNoVocabulary")}</div>}
       </div>
     )}
 

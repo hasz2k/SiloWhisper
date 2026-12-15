@@ -1,4 +1,5 @@
 use crate::audio::decode::decode_to_16k_mono;
+use crate::commands::apple_speech::{self, Engine};
 use crate::commands::{capture_mix, diarize, license};
 use crate::commands::usage::{grant, remaining_in, Feature, Usage, FREE_LIMITS_ENABLED};
 use crate::commands::vad::{self, Span};
@@ -185,9 +186,12 @@ pub async fn transcribe_file(
     vad: Option<bool>,
     diarize: Option<bool>,
     num_speakers: Option<u32>,
+    engine: Option<String>,
 ) -> Result<TranscriptionResult, String> {
     let speakers = diarize.unwrap_or(false).then_some(num_speakers.filter(|n| *n > 0));
-    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers)
+    // Silnik macOS tylko na wyraźny wybór użytkownika i tylko dla EN/DE; resztę robi Whisper.
+    let engine = apple_speech::engine_for(cfg!(target_os = "macos"), engine.as_deref() == Some("apple"), &language, true);
+    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers, engine)
     .await
     .map_err(|e| e.to_string())
 }
@@ -201,6 +205,7 @@ async fn transcribe_inner(
     use_vad: bool,
     // Rozpoznawanie mówców: None = wyłączone, Some(None) = liczba automatycznie, Some(Some(n)) = n mówców.
     speakers: Option<Option<u32>>,
+    engine: Engine,
 ) -> Result<TranscriptionResult> {
     let file_path = PathBuf::from(&path);
     if !file_path.exists() {
@@ -224,13 +229,14 @@ async fn transcribe_inner(
     .chain(AVAILABLE_MODELS.iter())
     .map(|spec| (models_dir.join(spec.filename), spec))
     .find(|(path, spec)| is_model_file_valid(path, spec))
-    .map(|(path, _)| path)
-    .ok_or_else(|| {
-        anyhow!(
+    .map(|(path, _)| path);
+    // Silnik macOS nie potrzebuje modelu Whisper.
+    if engine == Engine::Whisper && model_path.is_none() {
+        return Err(anyhow!(
             "Brak poprawnego modelu Whisper w {}. Pobierz model ponownie w menedżerze modeli.",
             models_dir.display()
-        )
-    })?;
+        ));
+    }
 
     if speakers.is_some() && diarize::model_paths(&models_dir).is_none() {
         return Err(anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w oknie „Modele”."));
@@ -281,15 +287,21 @@ async fn transcribe_inner(
     }
 
     // Transkrypcja
-    let app_progress = app.clone();
-    let cancel = cancel_flag.clone();
-    let parts = tokio::task::spawn_blocking(move || {
-        run_whisper(&model_path, &inputs, &language, vocabulary.as_deref(), &cancel, move |percent| {
-            let _ = app_progress.emit("transcription-progress", ProgressPayload { percent });
-        })
-    })
-    .await
-    .map_err(|e| anyhow!("Błąd zadania transkrypcji: {e}"))??;
+    let parts = match engine {
+        Engine::Apple => run_apple(&app, &inputs, &language, &cancel_flag).await?,
+        Engine::Whisper => {
+            let model_path = model_path.ok_or_else(|| anyhow!("Brak poprawnego modelu Whisper."))?;
+            let app_progress = app.clone();
+            let cancel = cancel_flag.clone();
+            tokio::task::spawn_blocking(move || {
+                run_whisper(&model_path, &inputs, &language, vocabulary.as_deref(), &cancel, move |percent| {
+                    let _ = app_progress.emit("transcription-progress", ProgressPayload { percent });
+                })
+            })
+            .await
+            .map_err(|e| anyhow!("Błąd zadania transkrypcji: {e}"))??
+        }
+    };
 
     let mut whole: Option<(String, Vec<TranscriptSegment>)> = None;
     let (mut mic, mut system) = (Vec::new(), Vec::new());
@@ -351,6 +363,34 @@ fn prepare_input(track: Option<Track>, audio: Vec<f32>, use_vad: bool, vad_model
         None => (audio, Vec::new()),
     };
     Some(Input { track, audio, spans })
+}
+
+/// Jak `run_whisper`, ale silnikiem macOS (bez słownika). Postęp (0–100) liczony łącznie.
+async fn run_apple(
+    app: &AppHandle,
+    inputs: &[Input],
+    language: &str,
+    cancel_flag: &Arc<AtomicBool>,
+) -> Result<Vec<(Option<Track>, String, Vec<TranscriptSegment>)>> {
+    let locale = apple_speech::locale_for(language).ok_or_else(|| anyhow!("Silnik macOS nie obsługuje języka {language}"))?;
+    let total = inputs.iter().map(|i| i.audio.len()).sum::<usize>().max(1);
+    let mut done = 0;
+    let mut out = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let len = input.audio.len();
+        let report = app.clone();
+        let segments = apple_speech::transcribe(app, &input.audio, locale, cancel_flag, move |p| {
+            let percent = ((done * 100 + len * p as usize) / total) as u8;
+            let _ = report.emit("transcription-progress", ProgressPayload { percent });
+        })
+        .await?;
+        let segments = apple_speech::remap(segments, &input.spans);
+        let text = segments.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
+        out.push((input.track, text, segments));
+        done += len;
+    }
+    let _ = app.emit("transcription-progress", ProgressPayload { percent: 100 });
+    Ok(out)
 }
 
 /// Przepisuje kolejno wszystkie wejścia jednym wczytanym modelem. Postęp (0–100) liczony łącznie.

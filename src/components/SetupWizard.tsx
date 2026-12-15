@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   downloadModel,
+  Engine,
   getSystemInfo,
   listLlmModels,
   listModels,
@@ -15,8 +16,10 @@ import { modelNotes } from "../i18n";
 import { FitBadge, formatGb, recommendLlm, recommendWhisper, SystemInfoLine } from "./ModelFit";
 
 type Props = {
-  /** Wybrany model Whisper i model AI (`null` = pominięty). */
-  onFinish: (whisperId: string, llmId: string | null) => void;
+  /** Czy można wybrać wbudowany silnik macOS (macOS 26+). */
+  appleAvailable: boolean;
+  /** Wybrany model Whisper (`null` = bez pobierania, tylko silnik macOS), model AI (`null` = pominięty) i silnik. */
+  onFinish: (whisperId: string | null, llmId: string | null, engine: Engine) => void;
 };
 
 type ProgressPayload = { model_id: string; percent: number };
@@ -28,7 +31,7 @@ const SKIP = "";
  * Pierwsze uruchomienie: użytkownik widzi, ile pamięci ma komputer i ile
  * potrzebuje każdy model, i sam wybiera. Ocena dopasowania tylko podpowiada.
  */
-export function SetupWizard({ onFinish }: Props) {
+export function SetupWizard({ appleAvailable, onFinish }: Props) {
   const { t, lang } = useLanguage();
   const [sys, setSys] = useState<SystemInfo | null>(null);
   const [whisperModels, setWhisperModels] = useState<WhisperModelInfo[]>([]);
@@ -36,6 +39,7 @@ export function SetupWizard({ onFinish }: Props) {
   const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
   const [whisperId, setWhisperId] = useState("");
   const [llmId, setLlmId] = useState(SKIP);
+  const [engine, setEngine] = useState<Engine>("whisper");
   const [recommended, setRecommended] = useState<{ whisper: string | null; llm: string | null }>({
     whisper: null,
     llm: null,
@@ -83,7 +87,9 @@ export function SetupWizard({ onFinish }: Props) {
     };
   }, []);
 
+  // Przy silniku macOS Whisper jest nieobowiązkowy (SKIP = nie pobieraj).
   const selectedWhisper = whisperModels.find((m) => m.id === whisperId);
+  const canStart = !!selectedWhisper || (engine === "apple" && whisperId === SKIP);
   const selectedLlm = llmModels.find((m) => m.id === llmId);
   const toDownload = [selectedWhisper, selectedLlm].filter(
     (m): m is WhisperModelInfo => !!m && !m.installed
@@ -98,7 +104,7 @@ export function SetupWizard({ onFinish }: Props) {
         setDownloading({ name: m.name, percent: 0 });
         await downloadModel(m.id);
       }
-      onFinish(whisperId, llmId === SKIP ? null : llmId);
+      onFinish(whisperId === SKIP ? null : whisperId, llmId === SKIP ? null : llmId, engine);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     } finally {
@@ -119,7 +125,38 @@ export function SetupWizard({ onFinish }: Props) {
           <SystemInfoLine info={sys} />
         </div>
 
-        <Section title={t("setupWhisperTitle")}>
+        {appleAvailable && (
+          <Section title={t("engineSetupTitle")}>
+            <ModelOption
+              name={t("engineWhisper")}
+              note={t("engineWhisperNote")}
+              recommended
+              checked={engine === "whisper"}
+              disabled={busy}
+              onSelect={() => {
+                setEngine("whisper");
+                if (whisperId === SKIP) setWhisperId(whisperModels.find((m) => m.installed)?.id ?? recommended.whisper ?? "small");
+              }}
+            />
+            <ModelOption
+              name={t("engineAppleName")}
+              note={t("engineAppleNote")}
+              checked={engine === "apple"}
+              disabled={busy}
+              onSelect={() => setEngine("apple")}
+            />
+          </Section>
+        )}
+
+        <Section title={engine === "apple" ? t("engineWhisperOptionalTitle") : t("setupWhisperTitle")}>
+          {engine === "apple" && (
+            <ModelOption
+              name={t("engineSkipWhisper")}
+              checked={whisperId === SKIP}
+              disabled={busy}
+              onSelect={() => setWhisperId(SKIP)}
+            />
+          )}
           {whisperModels.map((m) => (
             <ModelOption
               key={m.id}
@@ -191,7 +228,7 @@ export function SetupWizard({ onFinish }: Props) {
           </div>
         ) : (
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <button className="btn btn--primary" disabled={!selectedWhisper} onClick={handleStart}>
+            <button className="btn btn--primary" disabled={!canStart} onClick={handleStart}>
               {toDownload.length > 0 ? t("setupStart") : t("setupStartNoDownload")}
             </button>
             {totalDownloadMb > 0 && (

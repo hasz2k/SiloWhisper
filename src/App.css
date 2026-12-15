@@ -270,6 +270,10 @@ body {
   font-size: 12px;
   color: var(--text-dim);
 }
+
+.vocabulary__hint--warn {
+  color: var(--danger);
+}
 .speakers-count {
   display: inline-flex;
   align-items: center;

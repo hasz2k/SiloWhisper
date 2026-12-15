@@ -81,24 +81,30 @@ func transcribe(path: String, id: String) async throws -> Output {
     return Output(segments: try await collector.value)
 }
 
-let args = CommandLine.arguments
-guard #available(macOS 26.0, *) else {
-    if args.count >= 2 && args[1] == "check" { print("unsupported"); exit(0) }
-    fail("Silnik Apple wymaga macOS 26 lub nowszego.")
+@available(macOS 26.0, *)
+func run(_ args: [String]) async {
+    switch (args.count, args.count > 1 ? args[1] : "") {
+    case (3, "check"):
+        print(await check(args[2]))
+    case (4, "transcribe"):
+        do {
+            let out = try await transcribe(path: args[2], id: args[3])
+            let data = try JSONEncoder().encode(out)
+            FileHandle.standardOutput.write(data)
+            FileHandle.standardOutput.write(Data("\n".utf8))
+        } catch {
+            fail("Błąd silnika Apple: \(error.localizedDescription)")
+        }
+    default:
+        fail("Użycie: ai-transkrypt-apple-speech check <locale> | transcribe <plik.wav> <locale>")
+    }
 }
 
-switch (args.count, args.count > 1 ? args[1] : "") {
-case (3, "check"):
-    print(await check(args[2]))
-case (4, "transcribe"):
-    do {
-        let out = try await transcribe(path: args[2], id: args[3])
-        let data = try JSONEncoder().encode(out)
-        FileHandle.standardOutput.write(data)
-        FileHandle.standardOutput.write(Data("\n".utf8))
-    } catch {
-        fail("Błąd silnika Apple: \(error.localizedDescription)")
-    }
-default:
-    fail("Użycie: ai-transkrypt-apple-speech check <locale> | transcribe <plik.wav> <locale>")
+let args = CommandLine.arguments
+if #available(macOS 26.0, *) {
+    await run(args)
+} else if args.count >= 2 && args[1] == "check" {
+    print("unsupported")
+} else {
+    fail("Silnik Apple wymaga macOS 26 lub nowszego.")
 }

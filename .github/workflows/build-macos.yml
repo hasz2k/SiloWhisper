@@ -36,6 +36,10 @@ jobs:
       - name: Build diarization sidecar
         run: bash scripts/build-diarize.sh
 
+      # Sidecar wbudowanego silnika macOS (SpeechAnalyzer); działa od macOS 26, na starszych odpowiada „unsupported”.
+      - name: Build Apple speech sidecar
+        run: bash scripts/build-apple-speech.sh
+
       - name: Build Tauri .dmg (aarch64)
         env:
           MACOSX_DEPLOYMENT_TARGET: "13.0"

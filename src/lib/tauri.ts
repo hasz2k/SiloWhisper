@@ -116,7 +116,8 @@ export async function transcribeFile(
   vocabulary?: string,
   vad: boolean = true,
   diarize: boolean = false,
-  numSpeakers?: number
+  numSpeakers?: number,
+  engine: Engine = "whisper"
 ): Promise<TranscriptionResult> {
   return invoke<TranscriptionResult>("transcribe_file", {
     path,
@@ -126,7 +127,19 @@ export async function transcribeFile(
     vad,
     diarize,
     numSpeakers,
+    engine,
   });
+}
+
+/** Silnik rozpoznawania mowy: Whisper albo wbudowany silnik macOS 26+ (tylko EN/DE, bez słownika). */
+export type Engine = "whisper" | "apple";
+
+/** Języki, które przepisuje silnik macOS (reszta idzie do Whispera). */
+export const APPLE_LANGUAGES = ["en", "de"];
+
+/** Czy silnik macOS działa na tym komputerze (macOS 26 lub nowszy). */
+export async function appleSpeechAvailable(): Promise<boolean> {
+  return invoke<boolean>("apple_speech_available").catch(() => false);
 }
 
 export async function cancelTranscription(): Promise<void> {

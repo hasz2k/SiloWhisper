@@ -61,6 +61,7 @@ main() {
     step "llama-server" bash scripts/fetch-llama.sh
   fi
   step "moduł mówców" bash scripts/build-diarize.sh
+  step "silnik macOS" bash scripts/build-apple-speech.sh
 
   # Numer rośnie z każdym commitem, np. 0.4.5-57 (starszy niż wydane 0.4.5).
   local version="0.4.5-$(git rev-list --count HEAD)"
