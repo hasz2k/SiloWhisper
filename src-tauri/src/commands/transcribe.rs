@@ -640,8 +640,15 @@ mod tests {
         let lang = std::env::var("AI_TRANSKRYPT_TEST_LANG").unwrap_or_else(|_| "pl".into());
         params.set_language(Some(&lang));
         params.set_token_timestamps(true);
+        params.set_n_threads(num_cpus());
         state.full(params, &compacted).unwrap();
         let (_, segments) = collect_segments(&ctx, &state, &spans);
+        // AI_TRANSKRYPT_TEST_OUT: zapis {"segments":[...]} do porównania silników (scripts/wer.py).
+        if let Ok(out) = std::env::var("AI_TRANSKRYPT_TEST_OUT") {
+            let json = serde_json::json!({ "segments": segments });
+            std::fs::write(out, json.to_string()).unwrap();
+            return;
+        }
         for s in &segments {
             for w in &s.words {
                 eprintln!("    {:>6}-{:<6} {}", w.start_ms, w.end_ms, w.text);
