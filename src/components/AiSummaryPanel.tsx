@@ -61,6 +61,8 @@ export function AiSummaryPanel({
   const [mode, setMode] = useState<SummaryMode>("summary");
   const [status, setStatus] = useState<Status>("idle");
   const [output, setOutput] = useState("");
+  // Wersja darmowa: wynik dotyczy tylko początku tekstu (pokazuje ProUpsell, zadanie 5).
+  const [previewed, setPreviewed] = useState(false);
   const [backendLabel, setBackendLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -119,6 +121,7 @@ export function AiSummaryPanel({
   useEffect(() => {
     if (runningRef.current) return;
     setOutput("");
+    setPreviewed(false);
     setBackendLabel(null);
     setStatus("idle");
     setError(null);
@@ -129,6 +132,7 @@ export function AiSummaryPanel({
     runningRef.current = true;
     setStatus("running");
     setOutput("");
+    setPreviewed(false);
     setBackendLabel(null);
     setError(null);
     setCopied(false);
@@ -142,7 +146,8 @@ export function AiSummaryPanel({
       const result = await summarizeTranscript(taskId, text, mode, llmLanguage, activeLlmId);
       if (taskIdRef.current !== taskId) return;
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
-      setOutput(result);
+      setOutput(result.text);
+      setPreviewed(result.preview);
       setStatus("done");
     } catch (e: any) {
       if (taskIdRef.current !== taskId) return;
@@ -318,6 +323,10 @@ export function AiSummaryPanel({
             <div className="ai-output__placeholder">{t("aiOutputPlaceholder")}</div>
           )}
         </div>
+      )}
+
+      {previewed && !isRunning && output && (
+        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{t("summaryPreviewed")}</div>
       )}
 
       {backendLabel && !isRunning && output && (

@@ -10,6 +10,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use crate::commands::license;
+use crate::commands::usage::{grant, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
 
 use crate::commands::model::{
     is_model_file_valid, models_dir, resolve_installed_llm, ModelSpec, AVAILABLE_LLM_MODELS,
@@ -481,6 +483,30 @@ async fn wait_for_sidecar_health(
     ))
 }
 
+/// Wersja darmowa po 3 pełnych użyciach: asystent dostaje tylko początek tekstu (ok. 3 minuty mowy).
+pub const PREVIEW_CHARS: usize = 3000;
+
+/// Początek tekstu do `max_chars` znaków, ucięty po ostatnim końcu zdania (`.`, `!`, `?`, `…`
+/// przed białym znakiem); bez takiego miejsca: pełne `max_chars`. `None`, gdy cały tekst się mieści.
+pub fn preview_text(text: &str, max_chars: usize) -> Option<String> {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= max_chars {
+        return None;
+    }
+    let end = (0..max_chars)
+        .rev()
+        .find(|&i| matches!(chars[i], '.' | '!' | '?' | '…') && chars[i + 1].is_whitespace())
+        .map_or(max_chars, |i| i + 1);
+    Some(chars[..end].iter().collect())
+}
+
+/// Wynik asystenta; `preview`: przetworzony tylko początek tekstu (wersja darmowa).
+#[derive(Serialize)]
+pub struct SummaryResult {
+    pub text: String,
+    pub preview: bool,
+}
+
 #[tauri::command]
 pub async fn summarize_transcript(
     app: AppHandle,
@@ -490,15 +516,30 @@ pub async fn summarize_transcript(
     mode: String,
     language: String,
     preferred_llm_id: Option<String>,
-) -> Result<String, String> {
+) -> Result<SummaryResult, String> {
     if text.trim().is_empty() {
         return Err("Brak tekstu transkrypcji do przetworzenia.".to_string());
     }
 
+    let pro = license::current(&app).is_some();
+    let usage = Usage::open(&app).map_err(|e| e.to_string())?;
+    let granted = grant(pro, FREE_LIMITS_ENABLED, usage.remaining(Feature::Summarize));
+    let long = text.chars().count() > PREVIEW_CHARS;
+    let (text, preview) = match (granted, preview_text(&text, PREVIEW_CHARS)) {
+        (Grant::Preview, Some(short)) => (short, true),
+        _ => (text, false),
+    };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
-    summarize_inner(&run, text, mode, language, preferred_llm_id)
+    let summary = summarize_inner(&run, text, mode, language, preferred_llm_id)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
+    if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
+        if let Err(e) = usage.consume(Feature::Summarize) {
+            eprintln!("[usage] nie zapisano licznika: {e}");
+        }
+    }
+    Ok(SummaryResult { text: summary, preview })
 }
 
 async fn spawn_sidecar(
@@ -987,6 +1028,27 @@ fn parse_openai_sse_line(line: &str) -> SseLine {
 
 #[cfg(test)]
 mod pipeline_tests {
+    #[test]
+    fn preview_cuts_at_last_sentence_end_within_limit() {
+        let t = format!("{}. Drugie zdanie ciągnie się dalej", "a".repeat(20));
+        assert_eq!(preview_text(&t, 30).as_deref(), Some(format!("{}.", "a".repeat(20)).as_str()));
+        assert_eq!(preview_text("Krótkie.", 3000), None);
+        assert_eq!(preview_text("Pytanie? Tak! Dalej bez końca zdania", 20).as_deref(), Some("Pytanie? Tak!"));
+    }
+
+    #[test]
+    fn preview_without_sentence_end_cuts_on_char_boundary() {
+        let t = "ż".repeat(5000);
+        let p = preview_text(&t, 3000).unwrap();
+        assert_eq!(p.chars().count(), 3000);
+        assert_eq!(preview_text(&"ż".repeat(3000), 3000), None);
+    }
+
+    #[test]
+    fn dot_inside_number_is_not_a_sentence_end() {
+        assert_eq!(preview_text("Kwota 3.50 zł i dalej tekst bez kropki", 20).as_deref(), Some("Kwota 3.50 zł i dale"));
+    }
+
     use super::*;
 
     #[test]

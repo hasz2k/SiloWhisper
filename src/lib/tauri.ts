@@ -344,8 +344,14 @@ export async function summarizeTranscript(
   mode: SummaryMode,
   language: string,
   preferredLlmId?: string
-): Promise<string> {
-  return invoke<string>("summarize_transcript", { runId, text, mode, language, preferredLlmId });
+): Promise<SummaryResult> {
+  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId });
+}
+
+/** Wynik asystenta; `preview`: wersja darmowa przetworzyła tylko początek tekstu. */
+export interface SummaryResult {
+  text: string;
+  preview: boolean;
 }
 
 export async function cancelSummary(): Promise<void> {
