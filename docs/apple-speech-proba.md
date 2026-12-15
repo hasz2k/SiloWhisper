@@ -40,3 +40,28 @@ Wnioski:
 - Apple nie ma słownika nazw (Whisper ma podpowiedź), działa tylko od macOS 26 i nie zna polskiego.
 - Uwaga do wzorca: lektor Rotkäppchen nie czytał drugiego zakończenia baśni; wzorzec przycięty
   (oba silniki kończą na „…die Mutter verboten hat”).
+
+## 2026-12-15: wybór silnika przy pierwszym uruchomieniu i słownik
+
+Apple ma dwa moduły (sprawdzone na Macu, macOS 27.3; sonda Swift poza repo):
+
+| | SpeechTranscriber (nowy) | DictationTranscriber (starszy) | Whisper medium |
+|---|---|---|---|
+| Języki | 47, w tym EN, DE, FR, ES, IT; **bez polskiego** | 58, **z polskim** (pl-PL już zainstalowany) | wszystkie |
+| WER EN (3 nagrania) | 4,0% | 11,5% (403/3498) | 4,0% |
+| WER DE (3 nagrania) | 7,3% | 15,1% (349/2307) | 6,3% |
+| WER PL (Grabiński, 15 min) | brak | 19,8% | 10,3% |
+| Słownik | **nie działa** (contextualStrings bez efektu) | działa częściowo, do 100 fraz | podpowiedź (initial prompt) |
+| Czasy słów | tak | tak | tak |
+
+Test słownika (contextualStrings):
+- SpeechTranscriber, EN: „Sofronie” 0/2 bez słownika i 0/2 ze słownikiem (pisze „Soffranie”). Zgodnie z dokumentacją Apple
+  słownik jest tylko dla DictationTranscriber.
+- DictationTranscriber, EN: „Sofronie” 0/2 → 2/2, „Della” 13/20 → 15/20.
+- DictationTranscriber, PL: „Horsku” 0/3 → 0/3 (pisze „Hor”); odmiana przez przypadki osłabia słownik.
+
+Wnioski:
+- Wybór silnika ma sens tylko dla EN/DE (i innych języków SpeechTranscriber). Dla polskiego Apple daje dwa razy więcej błędów niż Whisper.
+- Obejście słownika: poprawka po transkrypcji, niezależna od silnika. Słowa z niską pewnością (Apple podaje ją
+  dla każdego słowa), bardzo podobne do hasła ze słownika („Soffranie” ≈ „Sofronie”), zamieniane na hasło.
+  Do zbadania: odmiana polska i fałszywe zamiany.
