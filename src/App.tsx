@@ -3,7 +3,7 @@ import "./App.css";
 import { BetaBanner } from "./components/BetaBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { LicensePanel } from "./components/LicensePanel";
-import { ProUpsell, proHint } from "./components/ProUpsell";
+import { ProUpsell, usesLabel } from "./components/ProUpsell";
 import { DropZone } from "./components/DropZone";
 import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
@@ -768,6 +768,22 @@ export default function App() {
     >
     {license ? t("licenseButtonPro") : t("licenseButton")}
     </button>
+    {proStatus?.limits && !proStatus.pro && (
+      <button
+      className="free-badge"
+      title={t("freeBadgeHint")}
+      onClick={() => setShowLicense(true)}
+      disabled={isBusy || isRecording}
+      >
+      ⭐ {t("freeBadgeTitle")}
+      <span className="free-badge__item">
+      {t("freeBadgeSpeakers")}: <strong>{usesLabel(t, proStatus.diarize_left)}</strong>
+      </span>
+      <span className="free-badge__item">
+      {t("freeBadgeAssistant")}: <strong>{usesLabel(t, proStatus.summarize_left)}</strong>
+      </span>
+      </button>
+    )}
     <TesterTools />
     <select
     className="btn"
@@ -946,9 +962,6 @@ export default function App() {
     {diarizeEnabled ? t("diarizeOn") : t("diarizeOff")}
     </button>
 
-    {diarizeEnabled && proStatus?.limits && !proStatus.pro && (
-      <span className="progress__hint">{proHint(t, proStatus.diarize_left, "proPreviewSpeakers")}</span>
-    )}
 
     {diarizeEnabled && (
       <label className="speakers-count" title={t("diarizeCountLabel")}>

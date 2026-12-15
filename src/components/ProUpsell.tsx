@@ -19,6 +19,14 @@ export function ProUpsell({ onHaveKey }: { onHaveKey: () => void }) {
 }
 
 /** Linia przed uruchomieniem funkcji Pro: ile pełnych użyć zostało albo że będzie podgląd. */
+/** Licznik w plakietce wersji darmowej: „2/3” albo „podgląd”, gdy pełne użycia się skończyły. */
+export function usesLabel(t: (key: TranslationKey) => string, left: number): string {
+  return left <= 0 ? t("freeBadgePreview") : `${left}/${FULL_USES}`;
+}
+
+/** Pełnych użyć na funkcję w wersji darmowej (FULL_USES w src-tauri/src/commands/usage.rs). */
+export const FULL_USES = 3;
+
 export function proHint(t: (key: TranslationKey) => string, left: number, previewKey: "proPreviewSpeakers" | "proPreviewSummary"): string {
   if (left <= 0) return t(previewKey);
   if (left === 1) return t("proLeftOne");
