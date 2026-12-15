@@ -69,6 +69,13 @@ jobs:
         shell: bash
         run: bash scripts/build-diarize.sh
 
+      # Silnik mowy macOS (externalBin tylko w tauri.macos.conf.json); wymaga SDK macOS 26 (Xcode 26).
+      - name: Apple speech sidecar (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          xcodebuild -version
+          bash scripts/build-apple-speech.sh
+
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --locked

@@ -358,7 +358,7 @@ fn system_prompt_for_mode(mode: &str, language: &str) -> &'static str {
         ("action_items", false) => {
             "You are a precise assistant analyzing meeting and lecture transcripts. \
              Extract key decisions, takeaways, deadlines, and concrete action items as clear Markdown bullet points. \
-             Preserve proper nouns and do not invent information outside the transcript."
+             Preserve proper nouns and do not invent information outside the transcript. Write in the same language as the transcript."
         }
         ("cleanup", true) => {
             "Jesteś redaktorem tekstu. Popraw interpunkcję, wielkie litery, oczywiste błędy rozpoznawania mowy (np. wstawki typu [Muzyka]) oraz podziel poniższą surową transkrypcję na logiczne akapity. \
@@ -366,7 +366,7 @@ fn system_prompt_for_mode(mode: &str, language: &str) -> &'static str {
         }
         ("cleanup", false) => {
             "You are a text editor. Fix punctuation, capitalization, obvious speech-to-text artifacts (such as [Music]), and organize the raw transcript into logical paragraphs. \
-             Preserve the original meaning, tone, and all details without summarizing."
+             Preserve the original meaning, tone, and all details without summarizing. Do not translate. Write in the same language as the transcript."
         }
         (_, true) => {
             "Jesteś ekspertem tworzącym zwięzłe, merytoryczne streszczenia transkrypcji. \
@@ -374,7 +374,7 @@ fn system_prompt_for_mode(mode: &str, language: &str) -> &'static str {
              Dbaj o poprawną polską odmianę i nazwy własne."
         }
         (_, false) => {
-            "You are an expert summarizer. Summarize the following transcript concisely: start with a 2-3 sentence executive overview, followed by key points in Markdown bullets."
+            "You are an expert summarizer. Summarize the following transcript concisely: start with a 2-3 sentence executive overview, followed by key points in Markdown bullets. Write in the same language as the transcript."
         }
     }
 }
@@ -691,7 +691,7 @@ fn chunk_prompt(mode: &str, is_pl: bool, idx: usize, total: usize) -> String {
         ),
         ("action_items", false) => format!(
             "Below is part {idx}/{total} of a longer transcript. List all decisions, takeaways, deadlines and \
-             action items from this part as Markdown bullets. Do not invent facts."
+             action items from this part as Markdown bullets. Do not invent facts. Write in the same language as the transcript."
         ),
         (_, true) => format!(
             "Poniżej fragment {idx}/{total} dłuższej transkrypcji. Sporządź zwięzłe notatki w punktach Markdown \
@@ -699,7 +699,7 @@ fn chunk_prompt(mode: &str, is_pl: bool, idx: usize, total: usize) -> String {
         ),
         (_, false) => format!(
             "Below is part {idx}/{total} of a longer transcript. Write concise Markdown bullet notes with the key \
-             information, facts and proper nouns from this part."
+             information, facts and proper nouns from this part. Write in the same language as the transcript."
         ),
     }
 }
@@ -713,7 +713,7 @@ fn merge_notes_prompt(is_pl: bool) -> &'static str {
     } else {
         "Below are notes from several consecutive parts of one transcript. Merge them into one concise set of \
          Markdown bullet notes. Keep all key facts, decisions, deadlines, action items and proper nouns. \
-         Do not invent facts."
+         Do not invent facts. Write in the same language as the transcript."
     }
 }
 
@@ -1028,6 +1028,17 @@ fn parse_openai_sse_line(line: &str) -> SseLine {
 
 #[cfg(test)]
 mod pipeline_tests {
+    #[test]
+    fn english_prompts_keep_the_transcript_language() {
+        const KEEP: &str = "Write in the same language as the transcript.";
+        for mode in ["summary", "action_items", "cleanup"] {
+            assert!(system_prompt_for_mode(mode, "de").contains(KEEP), "{mode}");
+            assert!(chunk_prompt(mode, false, 1, 2).contains(KEEP), "{mode}");
+            assert!(!system_prompt_for_mode(mode, "pl").contains(KEEP), "{mode}");
+        }
+        assert!(merge_notes_prompt(false).contains(KEEP));
+    }
+
     #[test]
     fn languages_other_than_polish_get_english_prompts() {
         for mode in ["summary", "action_items", "cleanup"] {
