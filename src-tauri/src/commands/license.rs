@@ -10,8 +10,13 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-/// Klucz publiczny licencji (hex, 32 bajty). Para kluczy z `tools/license keygen` u właściciela.
-pub const PUBLIC_KEY_HEX: &str = "6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213";
+/// Klucze publiczne licencji (hex, 32 bajty): właściciel (`tools/license keygen`) i sklep live.
+/// Klucze prywatne są tylko u właściciela i w sekretach automatu sklepu.
+pub const PUBLIC_KEYS_HEX: &[&str] = &["6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213"];
+
+/// Klucz testowy sklepu (sandbox Paddle): tylko w buildach deweloperskich, wydanie go nie przyjmuje.
+#[cfg(debug_assertions)]
+const TEST_SHOP_KEY_HEX: &str = "3ec7e18307ee54e30da346a172501672da3ddc6b30dba6ab9a008bbde9044048";
 
 /// Dane licencji (to, co widzi użytkownik).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,9 +37,8 @@ struct Payload {
     issued: String,
 }
 
-/// Klucz publiczny z hex; `None`, gdy pusty lub uszkodzony (wtedy żadna licencja nie przechodzi).
-pub fn public_key() -> Option<VerifyingKey> {
-    let hex = PUBLIC_KEY_HEX;
+/// Klucz publiczny z hex; `None`, gdy uszkodzony.
+pub fn key_from_hex(hex: &str) -> Option<VerifyingKey> {
     if hex.len() != 64 {
         return None;
     }
@@ -43,6 +47,50 @@ pub fn public_key() -> Option<VerifyingKey> {
         .map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
         .collect::<Option<_>>()?;
     VerifyingKey::from_bytes(&bytes.try_into().ok()?).ok()
+}
+
+/// Długość podpisu Ed25519 (64 bajty) w base64url bez dopełnienia.
+const SIGNATURE_B64_LEN: usize = 86;
+
+/// Wszystkie przyjmowane klucze; uszkodzone pomija.
+pub fn public_keys() -> Vec<VerifyingKey> {
+    #[allow(unused_mut)]
+    let mut hexes: Vec<&str> = PUBLIC_KEYS_HEX.to_vec();
+    #[cfg(debug_assertions)]
+    hexes.push(TEST_SHOP_KEY_HEX);
+    hexes.into_iter().filter_map(key_from_hex).collect()
+}
+
+/// Klucz z wklejonego tekstu: bez białych znaków (także w środku), a gdy jest w nim `SW1.`,
+/// tylko sam klucz (np. wklejony razem z treścią maila).
+pub fn clean(text: &str) -> String {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let Some(start) = compact.find("SW1.") else { return compact };
+    let is_b64 = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    let rest = &compact[start + 4..];
+    let payload_len = rest.find(|c: char| !is_b64(c)).unwrap_or(rest.len());
+    // Podpis Ed25519 (64 bajty) to zawsze 86 znaków base64url, więc tekst sklejony za kluczem odpada.
+    let sig_start = start + 4 + payload_len + 1;
+    let end = if rest[payload_len..].starts_with('.') {
+        let sig = &compact[sig_start..];
+        let sig_len = sig.find(|c: char| !is_b64(c)).unwrap_or(sig.len()).min(SIGNATURE_B64_LEN);
+        sig_start + sig_len
+    } else {
+        start + 4 + payload_len
+    };
+    compact[start..end].to_string()
+}
+
+/// Sprawdza licencję każdym kluczem po kolei; pierwszy, który ją przyjmuje, wygrywa.
+pub fn verify_any(text: &str, keys: &[VerifyingKey]) -> Result<LicenseInfo> {
+    let mut last = anyhow!("Ta wersja aplikacji nie ma klucza licencji.");
+    for key in keys {
+        match verify(text, key) {
+            Ok(info) => return Ok(info),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 /// Sprawdza licencję: format, podpis i dane. Zwraca dane albo błąd z opisem po polsku.
@@ -65,9 +113,8 @@ fn license_path(app: &AppHandle) -> Result<PathBuf> {
 
 /// Aktywna licencja: zapisany plik z poprawnym podpisem. Brak pliku albo błąd: `None` (wersja darmowa).
 pub fn current(app: &AppHandle) -> Option<LicenseInfo> {
-    let key = public_key()?;
     let text = std::fs::read_to_string(license_path(app).ok()?).ok()?;
-    verify(&text, &key).ok()
+    verify_any(&clean(&text), &public_keys()).ok()
 }
 
 #[tauri::command]
@@ -77,8 +124,8 @@ pub async fn license_status(app: AppHandle) -> Result<Option<LicenseInfo>, Strin
 
 #[tauri::command]
 pub async fn license_activate(app: AppHandle, text: String) -> Result<LicenseInfo, String> {
-    let key = public_key().ok_or("Ta wersja aplikacji nie ma klucza licencji.")?;
-    let info = verify(&text, &key).map_err(|e| e.to_string())?;
+    let text = clean(&text);
+    let info = verify_any(&text, &public_keys()).map_err(|e| e.to_string())?;
     let path = license_path(&app).map_err(|e| e.to_string())?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("Nie można utworzyć katalogu: {e}"))?;
@@ -167,7 +214,35 @@ mod tests {
     }
 
     #[test]
-    fn embedded_public_key_is_valid() {
-        assert!(public_key().is_some());
+    fn embedded_public_keys_are_valid() {
+        let keys = public_keys();
+        assert!(keys.len() >= PUBLIC_KEYS_HEX.len());
+        assert!(PUBLIC_KEYS_HEX.iter().all(|h| key_from_hex(h).is_some()));
+    }
+
+    #[test]
+    fn accepts_license_signed_by_any_listed_key() {
+        let (a, b) = (signing(), SigningKey::from_bytes(&[9u8; 32]));
+        let keys = [a.verifying_key(), b.verifying_key()];
+        assert!(verify_any(&make(OK, &b), &keys).is_ok());
+        assert!(verify_any(&make(OK, &a), &keys[1..]).is_err());
+        assert!(verify_any(&make(OK, &a), &[]).is_err());
+    }
+
+    #[test]
+    fn clean_removes_whitespace_inside_and_finds_key_in_mail_text() {
+        let k = signing();
+        let lic = make(OK, &k);
+        let (head, tail) = lic.split_at(40);
+        let pasted = format!("Twój klucz:\n\n{head}\n {tail}\n\nPozdrawiamy");
+        assert_eq!(clean(&pasted), lic);
+        assert_eq!(clean(&format!("\t{lic}\r\n")), lic);
+        assert_eq!(clean(" abc \n"), "abc");
+    }
+
+    #[test]
+    fn release_key_list_has_no_test_shop_key() {
+        assert!(!PUBLIC_KEYS_HEX.contains(&"3ec7e18307ee54e30da346a172501672da3ddc6b30dba6ab9a008bbde9044048"));
+        assert!(PUBLIC_KEYS_HEX.contains(&"6910e90db555f0dfd5842582042bca59db11182ed23960d66eeb2e5976957213"));
     }
 }
