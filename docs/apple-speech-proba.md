@@ -10,9 +10,11 @@ Pomocnik: `sidecars/apple-speech` (Swift), build `scripts/build-apple-speech.sh`
 
 ## Do zrobienia: porównanie na prawdziwych nagraniach (decyduje właściciel)
 
-Po 3 nagrania EN i DE (2–5 min, prawdziwa mowa, jedno z nazwami ze słownika), oba silniki:
+Zestaw (2026-12-15): 3 nagrania EN i 3 DE z LibriVox z tekstem wzorcowym, w
+`/mnt/dysk-sda/SiloWhisper-proba-apple` (opis w README tam). WER liczy `scripts/wer.py`.
+Do tego najlepiej jedno własne nagranie rozmowy (nazwy ze słownika). Oba silniki:
 
-| Nagranie | Silnik | Czas | Błędne słowa w 1 min | Czasy słów | Nazwy ze słownika |
+| Nagranie | Silnik | Czas | WER | Czasy słów | Nazwy ze słownika |
 |---|---|---|---|---|---|
 | | Whisper | | | tak | |
 | | Apple | | | tak | brak słownika |
