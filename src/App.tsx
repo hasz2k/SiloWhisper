@@ -568,7 +568,7 @@ export default function App() {
 
       try {
         if (appleChosen && !appleInUse && !modelReady) {
-          throw new Error(t("engineAppleNeedsWhisper"));
+          throw new Error(t(language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper"));
         }
         const result = await transcribeFile(
           item.path,
@@ -1000,7 +1000,9 @@ export default function App() {
 
     {appleChosen && !appleInUse && (
       <div className={modelReady ? "progress__hint" : "error"}>
-      {modelReady ? t("engineAppleLangNote") : `⚠ ${t("engineAppleNeedsWhisper")}`}
+      {modelReady
+        ? t(language === "" ? "engineAppleAutoNote" : "engineAppleLangNote")
+        : `⚠ ${t(language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper")}`}
       </div>
     )}
     {appleInUse && vocabulary.trim() && !showVocabulary && (

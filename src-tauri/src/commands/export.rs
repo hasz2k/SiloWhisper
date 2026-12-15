@@ -1,4 +1,4 @@
-use crate::commands::transcribe::TranscriptSegment;
+use crate::commands::transcribe::{TranscriptSegment, TranscriptWord};
 use anyhow::{anyhow, Result};
 use std::fs;
 use std::path::PathBuf;
@@ -31,6 +31,14 @@ struct Cue {
 /// Po dłuższej przerwie między słowami zaczynamy nowy napis, żeby stary nie wisiał w ciszy.
 const PAUSE_BREAK_MS: u64 = 1000;
 
+/// Docelowa długość napisu dla pozostałych słów: tyle napisów, ile trzeba przy MAX_CUE_CHARS,
+/// i po równo między nimi.
+fn even_cue_chars(words: &[TranscriptWord]) -> usize {
+    let rest: usize = words.iter().map(|w| w.text.chars().count() + 1).sum::<usize>().saturating_sub(1);
+    let cues = rest.div_ceil(MAX_CUE_CHARS).max(1);
+    rest.div_ceil(cues).clamp(1, MAX_CUE_CHARS)
+}
+
 /// Dzieli długie segmenty i segmenty z pauzą na krótsze napisy według czasów słów.
 /// Krótkie segmenty bez pauzy i segmenty bez słów zostają bez zmian.
 fn subtitle_cues(segments: &[TranscriptSegment]) -> Vec<Cue> {
@@ -47,9 +55,12 @@ fn subtitle_cues(segments: &[TranscriptSegment]) -> Vec<Cue> {
         let mut cur = String::new();
         let mut cur_start = 0;
         let mut cur_end = 0;
-        for w in &seg.words {
+        // Długość napisu, do której dzielimy: reszta fragmentu po równo, najwyżej MAX_CUE_CHARS,
+        // żeby z końca zdania nie zostawało samotne słowo w osobnym napisie.
+        let mut target = MAX_CUE_CHARS;
+        for (i, w) in seg.words.iter().enumerate() {
             let len = cur.chars().count();
-            if !cur.is_empty() && len + 1 + w.text.chars().count() > MAX_CUE_CHARS {
+            if !cur.is_empty() && len + 1 + w.text.chars().count() > target {
                 cues.push(Cue { start_ms: cur_start, end_ms: cur_end, text: std::mem::take(&mut cur) });
             }
             if !cur.is_empty() && w.start_ms.saturating_sub(cur_end) > PAUSE_BREAK_MS {
@@ -57,6 +68,7 @@ fn subtitle_cues(segments: &[TranscriptSegment]) -> Vec<Cue> {
             }
             if cur.is_empty() {
                 cur_start = w.start_ms;
+                target = even_cue_chars(&seg.words[i..]);
             } else {
                 cur.push(' ');
             }
@@ -278,6 +290,15 @@ mod tests {
         assert_eq!(c.last().unwrap().end_ms, 4100);
         let joined = c.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ");
         assert_eq!(joined, s.text);
+    }
+
+    #[test]
+    fn segment_slightly_over_limit_splits_evenly_without_orphan_words() {
+        // 100 znaków bez kropek i pauz: dwa napisy po około 50, a nie 84 + samotne słowo.
+        let words: Vec<(&str, u64, u64)> = (0..20).map(|i| ("słowo", i * 100, i * 100 + 90)).collect();
+        let c = subtitle_cues(&[seg(0, 2000, &words)]);
+        assert_eq!(c.len(), 2, "{:?}", c.iter().map(|c| &c.text).collect::<Vec<_>>());
+        assert!(c.iter().all(|c| c.text.chars().count() >= 40), "{:?}", c.iter().map(|c| &c.text).collect::<Vec<_>>());
     }
 
     #[test]
