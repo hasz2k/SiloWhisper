@@ -102,7 +102,7 @@ Tested on CachyOS / Arch, Debian and Fedora.
 - **`webkit2gtk-4.1`**
 - **Vulkan drivers**, e.g. `vulkan-radeon` / `vulkan-intel` (Arch) or `mesa-vulkan-drivers` (Debian/Fedora) for AMD/Intel — without them the app falls back to CPU
 
-> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run SiloWhisper on an NVIDIA card, please share your results (working or not) in [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues), ideally with the built-in diagnostics report.
+> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run SiloWhisper on an NVIDIA card, please share your results (working or not). A 15-minute test is described in **[TESTING.md](TESTING.md#english)**.
 
 **Tarball (x86_64, any distro):**
 
@@ -354,7 +354,7 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 - **`webkit2gtk-4.1`**
 - **Sterowniki Vulkan**, np. `vulkan-radeon` / `vulkan-intel` (Arch) lub `mesa-vulkan-drivers` (Debian/Fedora) dla AMD/Intel — bez nich aplikacja przełącza się na CPU
 
-> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz SiloWhisper na karcie NVIDIA, podziel się wynikiem (działa czy nie) w [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues), najlepiej z dołączonym raportem diagnostycznym.
+> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz SiloWhisper na karcie NVIDIA, podziel się wynikiem (działa czy nie). 15-minutowy test opisuje **[TESTING.md](TESTING.md#polski)**.
 
 **Archiwum (x86_64, dowolna dystrybucja):**
 
@@ -635,7 +635,7 @@ Getestet unter CachyOS / Arch, Debian und Fedora.
 - **`webkit2gtk-4.1`**
 - **Vulkan-Treiber**, z. B. `vulkan-radeon` / `vulkan-intel` (Arch) oder `mesa-vulkan-drivers` (Debian/Fedora) für AMD/Intel; ohne sie nutzt die App die CPU
 
-> ⚠️ **NVIDIA-Grafikkarten wurden noch nicht getestet.** Wenn du SiloWhisper mit einer NVIDIA-Karte verwendest, teile dein Ergebnis (ob es läuft oder nicht) bitte in den [GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues) mit, am besten mit dem integrierten Diagnosebericht.
+> ⚠️ **NVIDIA-Grafikkarten wurden noch nicht getestet.** Wenn du SiloWhisper mit einer NVIDIA-Karte verwendest, teile dein Ergebnis (ob es läuft oder nicht) bitte mit. Einen 15-minütigen Test beschreibt **[TESTING.md](TESTING.md#deutsch)**.
 
 **Archiv (x86_64, jede Distribution):**
 
