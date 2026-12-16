@@ -114,6 +114,31 @@ Gdy PowerShell blokuje `npm`/`npx`, użyj `npm.cmd`/`npx.cmd`.
 **Gdy coś nie działa:** pasek aktualizacji się nie pokazuje → czy okno serwera wypisało `/latest.json`? Jeśli nie, uruchomiona jest inna
 wersja programu. Błąd podpisu → `.sig` zrobiono dla innego pliku albo innym kluczem; powtórz ostatnie polecenie z punktu 4.
 
+## Windows: wyniki 0.5.0 (2026-12-15/16, Windows 10 Pro N 22H2, Claude + użytkownik)
+
+- ✅ Kod z bundla: `feat/v0.5.0` = `1165f75`, bez zmian w kodzie programu.
+- ✅ `cargo test`: 126 OK, 7 ignorowanych (instrukcja podawała 127; różnica tylko w liczbie). `npm run test:i18n`: pl, en, de OK.
+- ✅ Instalator `SiloWhisper_0.5.0_x64-setup.exe` (32 640 197 B), `GGML_NATIVE=OFF`.
+  SHA-256 `7A0CE8D1DCFC94D536CF6A92937CE27182055A46929CE62C3C1D99EB1F2FAC25` (ta sama po kopii na pendrive).
+- ✅ Aktualizacja 0.5.0-200 → 0.5.0 przez lokalny serwer i klucz testowy: pasek z wersją i opisem, instalacja, jedna pozycja
+  SiloWhisper 0.5.0 w systemie, dane zostały. Testowy `.sig` i katalog testu usunięte.
+- ✅ Transkrypcja (Whisper Medium, WER tym samym skryptem co na Macu): PL pl1 10,7% (Mac 10,6%), EN en1 2,4% (Mac/Apple 2,6%),
+  DE de3 10,6% (Mac/Apple 15,3%), DE de1-sterntaler 9,3%. SRT w `WYDANIE-0.5.0/windows/wyniki/`.
+- ✅ Interfejs DE: wszystko po niemiecku. Brak pola „Silnik”, brak plakietki „Wersja darmowa”, licencja „🔑 Pro”.
+- ✅ Mówcy en1 (`en1-mowca.srt`): poprawnie; samotne słowa („Edwards.”, „burst.” 0,08 s, „brook.”, „seam.”) po pauzach lektora
+  >1 s, czyli dozwolony wyjątek; bez mówców ten sam podział Whispera. Pomysł na później: doklejać bardzo krótkie końcówki.
+- ✅ „Mikrofon + dźwięk systemowy” ze słuchawkami Bluetooth JBL TUNE510BT (mikrofonu USB nie było): „Ja” i „System” w SRT
+  (`mikrofon-system-jbl.srt`), po Stop słuchawki wracają do stereo.
+  Uwaga: pierwsze próby (wyjście domyślne i wybrane JBL Stereo) kończyły się „Nie można odczytać formatu urządzenia: Failed to get
+  mix format … -2004287480” (`0x88890008`, `capture_windows.rs` `pick_device`). Windows kończył wtedy aktualizację; po niej działa.
+  Kod nagrywania bez zmian od 0.4.5, więc przyczyna najpewniej po stronie Windows. Na później: komunikat mógłby radzić
+  ponowne podłączenie słuchawek, a przy błędzie warto spróbować jeszcze raz po krótkiej chwili.
+- ✅ Niskie okno z kolejką plików: lista się nie zgniata.
+- ✅ Asystent AI: streszczenie po polsku. Przy 8-sekundowym nagraniu model dopisał punkty, których w nagraniu nie było
+  (normalne dla tak krótkiego tekstu, nie blokuje).
+- ⬜ `.webm` nie sprawdzono (opcjonalne, brak pliku).
+- ⚠️ Do następnej wersji: raport diagnostyczny zawsze po polsku (napisy na sztywno w `diagnostics.rs`, bez i18n).
+
 ## Windows: wyniki 0.4.5 (2026-12-13, Windows 10 Pro N 22H2, Claude + użytkownik)
 
 - ✅ Kod z bundla: `feat/v0.4.5` = `1e88dc9`, `package.json` 0.4.5.
