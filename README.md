@@ -6,7 +6,7 @@
 
 *(formerly AI-transkrypt)*
 
-[![Version](https://img.shields.io/badge/version-0.4.5-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
 
@@ -55,7 +55,7 @@ Most transcription tools send your recordings to someone else's server. SiloWhis
 | 🗣️ **Speaker recognition** | Labels who is speaking, fully offline. Two small models are downloaded the first time you turn it on. When you record microphone and system audio together, your voice and the other side are labeled separately. |
 | 📚 **History, queue & vocabulary** | Searchable transcript history stored on your computer, a queue for many files or a whole folder, and a vocabulary for names and terms. |
 | 🔄 **Automatic updates** | The app tells you about a new version and installs it after you click. Does not apply to the `.tar.gz` package. |
-| 🌍 **Bilingual UI** | Interface language (Polish / English) is detected automatically from your OS. Recognition language: Polish, English or Auto. |
+| 🌍 **Three languages** | Interface in Polish, English or German, detected automatically from your OS. Recognition language: Polish, English, German or Auto. |
 | 🛑 **Task cancellation** | Stop a running transcription at any time. |
 | 🧪 **Opt-in diagnostics** | Copy an environment report (no recording content) to the clipboard and open a GitHub issue in one click. |
 
@@ -76,7 +76,7 @@ Most transcription tools send your recordings to someone else's server. SiloWhis
 No. Transcription (whisper.cpp) and the AI assistant (llama.cpp or your local Ollama) run on your computer. The internet is used only to download the app and the models you choose, and at startup to check GitHub for a new version (no recordings or transcripts are sent).
 
 **Which languages does it support?**
-The interface is in English and Polish. Speech recognition is set to Polish, English or Auto.
+The interface is in English, Polish and German. Speech recognition is set to Polish, English, German or Auto.
 
 **Does it work on Windows 11, Apple Silicon and Linux?**
 Linux (x86_64) and macOS 13+ on Apple Silicon are supported. Windows 10 and 11 (x64) are supported; so far it has been tested on Windows 10, and Windows 11 tests are pending.
@@ -88,7 +88,7 @@ Yes. The app is free and open source under AGPL-3.0.
 
 > Available for **Linux**, **macOS (Apple Silicon)** and, from **v0.4.0**, **Windows (x64)**.
 
-Download the latest release (**v0.4.5**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Download the latest release (**v0.5.0**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -107,27 +107,27 @@ Tested on CachyOS / Arch, Debian and Fedora.
 **Tarball (x86_64, any distro):**
 
 ```bash
-tar -xzf silowhisper-0.4.5-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.0-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.4.5_amd64.AppImage
-./SiloWhisper_0.4.5_amd64.AppImage
+chmod +x SiloWhisper_0.5.0_amd64.AppImage
+./SiloWhisper_0.5.0_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.4.5_amd64.deb
+sudo apt install ./SiloWhisper_0.5.0_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -135,7 +135,7 @@ sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
 **Requirements:**
 - **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. The built-in AI assistant needs macOS 13.3 or later.
 
-Download `SiloWhisper_0.4.5_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
+Download `SiloWhisper_0.5.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -162,7 +162,7 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 ha
 
 **Installation:**
 
-1. Download `SiloWhisper_0.4.5_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Download `SiloWhisper_0.5.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
 3. Start **SiloWhisper** from the Start menu.
 
@@ -179,7 +179,7 @@ Whisper and AI models are downloaded through the built-in model manager into you
 ### 🎙️ Usage
 
 1. Launch the app. The setup screen shows which models fit your computer: download a Whisper model (e.g. `small` or `large-v3-turbo`) and, optionally, an AI model. You can switch or delete models later in the **model manager**.
-2. Choose the recognition language: **Polish**, **English** or **Auto**.
+2. Choose the recognition language: **Polish**, **English**, **German** or **Auto**.
 3. Either **open a file** (audio or video) or **record audio** with one click. Pick the source first: **system audio**, **microphone** or both at once.
 4. Start the transcription. You can cancel it at any time.
 5. Review the timestamped result and export it to **`.txt`**, **`.srt`**, **`.vtt`**, **`.docx`** or **`.pdf`**.
@@ -282,8 +282,10 @@ SiloWhisper follows an **Open Core** model: the core desktop app stays free and 
   - [x] Word-level timestamps
   - [x] DOCX export
   - [x] Automatic updates
-- [ ] **Planned**
-  - [ ] German: user interface and recognition language
+- [x] **Phase 6 — v0.5.0: German & macOS engine**
+  - [x] German user interface and recognition language
+  - [x] Optional built-in Apple speech engine on macOS 26+ (English and German)
+  - [x] Support for SiloWhisper Pro license keys
 
 ### 🐛 Reporting bugs
 
@@ -330,7 +332,7 @@ Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhi
 | 🗣️ **Rozpoznawanie mówców** | Podpisuje, kto mówi, w pełni offline. Dwa małe modele pobierają się przy pierwszym włączeniu. Gdy nagrywasz mikrofon i dźwięk systemowy naraz, Twój głos i druga strona są podpisane osobno. |
 | 📚 **Historia, kolejka i słownik** | Historia transkrypcji z wyszukiwaniem, zapisana na Twoim komputerze, kolejka wielu plików lub całego folderu oraz słownik nazw i terminów. |
 | 🔄 **Automatyczne aktualizacje** | Aplikacja informuje o nowej wersji i instaluje ją po kliknięciu. Nie dotyczy paczki `.tar.gz`. |
-| 🌍 **Dwujęzyczny interfejs** | Język interfejsu (polski / angielski) jest wykrywany automatycznie na podstawie ustawień systemu. Język rozpoznawania: polski, angielski lub automatyczny. |
+| 🌍 **Trzy języki** | Interfejs po polsku, angielsku albo niemiecku, wykrywany automatycznie na podstawie ustawień systemu. Język rozpoznawania: polski, angielski, niemiecki lub automatyczny. |
 | 🛑 **Anulowanie zadań** | Trwającą transkrypcję możesz przerwać w dowolnym momencie. |
 | 🧪 **Diagnostyka (opt-in)** | Kopiowanie raportu środowiska (bez treści nagrań) do schowka i zgłaszanie błędu na GitHubie jednym kliknięciem. |
 
@@ -338,7 +340,7 @@ Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhi
 
 > Dostępne dla systemów **Linux**, **macOS (Apple Silicon)** oraz, od wersji **v0.4.0**, **Windows (x64)**.
 
-Pobierz najnowsze wydanie (**v0.4.5**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Pobierz najnowsze wydanie (**v0.5.0**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -357,27 +359,27 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 **Archiwum (x86_64, dowolna dystrybucja):**
 
 ```bash
-tar -xzf silowhisper-0.4.5-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.0-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.4.5_amd64.AppImage
-./SiloWhisper_0.4.5_amd64.AppImage
+chmod +x SiloWhisper_0.5.0_amd64.AppImage
+./SiloWhisper_0.5.0_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.4.5_amd64.deb
+sudo apt install ./SiloWhisper_0.5.0_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -385,7 +387,7 @@ sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
 **Wymagania:**
 - **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. Wbudowany asystent AI wymaga macOS 13.3 lub nowszego.
 
-Pobierz plik `SiloWhisper_0.4.5_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
+Pobierz plik `SiloWhisper_0.5.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -412,7 +414,7 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 1
 
 **Instalacja:**
 
-1. Pobierz plik `SiloWhisper_0.4.5_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Pobierz plik `SiloWhisper_0.5.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
 3. Uruchom **SiloWhisper** z menu Start.
 
@@ -429,7 +431,7 @@ Modele Whisper i modele AI pobierasz przez wbudowany menedżer modeli do katalog
 ### 🎙️ Jak używać
 
 1. Uruchom aplikację. Ekran wyboru pokaże, które modele pasują do Twojego komputera: pobierz model Whisper (np. `small` lub `large-v3-turbo`) i opcjonalnie model AI. Później możesz je przełączać lub usuwać w **menedżerze modeli**.
-2. Wybierz język rozpoznawania: **polski**, **angielski** lub **automatyczny**.
+2. Wybierz język rozpoznawania: **polski**, **angielski**, **niemiecki** lub **automatyczny**.
 3. **Otwórz plik** (audio lub wideo) albo **nagraj dźwięk** jednym kliknięciem. Najpierw wybierz źródło: **dźwięk systemowy**, **mikrofon** albo oba naraz.
 4. Uruchom transkrypcję. W każdej chwili możesz ją anulować.
 5. Przejrzyj wynik ze znacznikami czasu i wyeksportuj go do **`.txt`**, **`.srt`**, **`.vtt`**, **`.docx`** lub **`.pdf`**.
@@ -532,8 +534,10 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
   - [x] Znaczniki czasu dla pojedynczych słów
   - [x] Eksport DOCX
   - [x] Automatyczne aktualizacje
-- [ ] **W planach**
-  - [ ] Język niemiecki: interfejs i język rozpoznawania
+- [x] **Faza 6 — v0.5.0: niemiecki i silnik macOS**
+  - [x] Interfejs i język rozpoznawania po niemiecku
+  - [x] Opcjonalny wbudowany silnik mowy Apple na macOS 26+ (angielski i niemiecki)
+  - [x] Obsługa kluczy licencji SiloWhisper Pro
 
 ### 🐛 Zgłaszanie błędów
 
@@ -548,8 +552,6 @@ Kod źródłowy wersji Open Source udostępniany jest na licencji **GNU Affero G
 ## 🇩🇪 Deutsch
 
 *(früher AI-transkrypt)*
-
-> ℹ️ Die Oberfläche der App gibt es derzeit auf Englisch und Polnisch. Eine deutsche Oberfläche und Deutsch als auswählbare Erkennungssprache sind geplant.
 
 ### Inhaltsverzeichnis
 
@@ -586,7 +588,7 @@ Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. 
 | 🗣️ **Sprechererkennung** | Kennzeichnet vollständig offline, wer spricht. Zwei kleine Modelle werden beim ersten Einschalten heruntergeladen. Wenn du Mikrofon und Systemton zusammen aufnimmst, werden deine Stimme und die Gegenseite getrennt gekennzeichnet. |
 | 📚 **Verlauf, Warteschlange und Wörterbuch** | Durchsuchbarer Transkriptverlauf auf deinem Computer, eine Warteschlange für viele Dateien oder einen ganzen Ordner und ein Wörterbuch für Namen und Fachbegriffe. |
 | 🔄 **Automatische Updates** | Die App meldet eine neue Version und installiert sie nach deinem Klick. Gilt nicht für das `.tar.gz`-Paket. |
-| 🌍 **Zweisprachige Oberfläche** | Die Sprache der Oberfläche (Polnisch / Englisch) wird automatisch anhand deines Systems erkannt. Erkennungssprache: Polnisch, Englisch oder automatisch. |
+| 🌍 **Drei Sprachen** | Oberfläche auf Deutsch, Englisch oder Polnisch, automatisch anhand deines Systems erkannt. Erkennungssprache: Deutsch, Englisch, Polnisch oder automatisch. |
 | 🛑 **Abbrechen** | Eine laufende Transkription lässt sich jederzeit stoppen. |
 | 🧪 **Diagnose (freiwillig)** | Kopiert einen Bericht über deine Umgebung (ohne Inhalte der Aufnahmen) in die Zwischenablage und öffnet mit einem Klick ein GitHub-Issue. |
 
@@ -607,7 +609,7 @@ Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. 
 Nein. Die Transkription (whisper.cpp) und der KI-Assistent (llama.cpp oder dein lokales Ollama) laufen auf deinem Computer. Das Internet wird nur benötigt, um die App und die gewählten Modelle herunterzuladen und beim Start auf GitHub nach einer neuen Version zu suchen (Aufnahmen und Transkripte werden nicht gesendet).
 
 **Welche Sprachen werden unterstützt?**
-Die Oberfläche gibt es auf Englisch und Polnisch. Die Spracherkennung lässt sich auf Polnisch, Englisch oder automatisch stellen. Deutsch ist für beides geplant.
+Die Oberfläche gibt es auf Deutsch, Englisch und Polnisch. Die Spracherkennung lässt sich auf Deutsch, Englisch, Polnisch oder automatisch stellen.
 
 **Läuft es unter Windows 11, Apple Silicon und Linux?**
 Linux (x86_64) und macOS ab Version 13 auf Apple Silicon werden unterstützt. Windows 10 und 11 (x64) werden unterstützt; getestet wurde bisher unter Windows 10, Tests unter Windows 11 stehen noch aus.
@@ -619,7 +621,7 @@ Ja. Die App ist kostenlos und unter AGPL-3.0 quelloffen.
 
 > Verfügbar für **Linux**, **macOS (Apple Silicon)** und seit **v0.4.0** für **Windows (x64)**.
 
-Lade die neueste Version (**v0.4.5**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+Lade die neueste Version (**v0.5.0**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 
 #### 🐧 Linux
 
@@ -638,27 +640,27 @@ Getestet unter CachyOS / Arch, Debian und Fedora.
 **Archiv (x86_64, jede Distribution):**
 
 ```bash
-tar -xzf silowhisper-0.4.5-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.0-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.4.5_amd64.AppImage
-./SiloWhisper_0.4.5_amd64.AppImage
+chmod +x SiloWhisper_0.5.0_amd64.AppImage
+./SiloWhisper_0.5.0_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.4.5_amd64.deb
+sudo apt install ./SiloWhisper_0.5.0_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -666,7 +668,7 @@ sudo dnf install ./SiloWhisper-0.4.5-1.x86_64.rpm
 **Voraussetzungen:**
 - **macOS 13.0 (Ventura)** oder neuer auf **Apple Silicon (`arm64`: M1 / M2 / M3 / M4)**. Der integrierte KI-Assistent benötigt macOS 13.3 oder neuer.
 
-Lade `SiloWhisper_0.4.5_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
+Lade `SiloWhisper_0.5.0_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -693,7 +695,7 @@ Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT. Window
 
 **Installation:**
 
-1. Lade `SiloWhisper_0.4.5_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+1. Lade `SiloWhisper_0.5.0_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 2. Starte die Datei. Windows zeigt **„Der Computer wurde durch Windows geschützt“** (SmartScreen), weil das Installationsprogramm nicht mit einem Zertifikat signiert ist. Klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 3. Starte **SiloWhisper** über das Startmenü.
 
@@ -710,7 +712,7 @@ Whisper- und KI-Modelle werden über die integrierte Modellverwaltung in dein Be
 ### 🎙️ Verwendung
 
 1. Starte die App. Der Einrichtungsbildschirm zeigt, welche Modelle zu deinem Computer passen: Lade ein Whisper-Modell (z. B. `small` oder `large-v3-turbo`) und optional ein KI-Modell herunter. Später kannst du Modelle in der **Modellverwaltung** wechseln oder löschen.
-2. Wähle die Erkennungssprache: **Polnisch**, **Englisch** oder **automatisch**.
+2. Wähle die Erkennungssprache: **Deutsch**, **Englisch**, **Polnisch** oder **automatisch**.
 3. **Öffne eine Datei** (Audio oder Video) oder **nimm Ton auf**, mit einem Klick. Wähle zuerst die Quelle: **Systemton**, **Mikrofon** oder beides zusammen.
 4. Starte die Transkription. Du kannst sie jederzeit abbrechen.
 5. Prüfe das Ergebnis mit Zeitstempeln und exportiere es als **`.txt`**, **`.srt`**, **`.vtt`**, **`.docx`** oder **`.pdf`**.
@@ -813,8 +815,10 @@ SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt
   - [x] Zeitstempel für einzelne Wörter
   - [x] DOCX-Export
   - [x] Automatische Updates
-- [ ] **Geplant**
-  - [ ] Deutsch: Oberfläche und Erkennungssprache
+- [x] **Phase 6 (v0.5.0): Deutsch und macOS-Spracherkennung**
+  - [x] Deutsche Oberfläche und Deutsch als Erkennungssprache
+  - [x] Optionale integrierte Apple-Spracherkennung ab macOS 26 (Englisch und Deutsch)
+  - [x] Unterstützung für SiloWhisper-Pro-Lizenzschlüssel
 
 ### 🐛 Fehler melden
 
