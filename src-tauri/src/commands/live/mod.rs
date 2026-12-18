@@ -286,6 +286,36 @@ mod tests {
         assert_eq!(tail_chars("krótki"), "krótki");
     }
 
+    /// Plik nagrywany w tej chwili przez inny program (np. pw-record): napisy przez LIVE_TEST_SECS sekund.
+    /// Uruchom: AI_TRANSKRYPT_TEST_MODEL=... LIVE_TEST_WAV=/tmp/x.wav LIVE_TEST_SECS=40 cargo test live_from_growing_file -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_from_growing_file() {
+        let model = std::env::var("AI_TRANSKRYPT_TEST_MODEL").expect("AI_TRANSKRYPT_TEST_MODEL");
+        let wav = std::env::var("LIVE_TEST_WAV").expect("LIVE_TEST_WAV");
+        let secs: u64 = std::env::var("LIVE_TEST_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(30);
+        let lang = std::env::var("AI_TRANSKRYPT_TEST_LANG").unwrap_or_else(|_| "pl".into());
+        let vad_model = Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
+        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let timer = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(secs));
+            timer.store(true, Ordering::Relaxed);
+        });
+        let started = Instant::now();
+        let mut count = 0;
+        run_loop(vec![WavTail::new(PathBuf::from(wav))], &ctx, &vad_model, &lang, None, &stop, false, |c| {
+            count += 1;
+            println!("[t={:.1}s] [{} ms / {} ms] {}", started.elapsed().as_secs_f32(), c.audio_ms, c.process_ms, c.text);
+        })
+        .unwrap();
+        let stop_delay = started.elapsed().as_secs_f32() - secs as f32;
+        println!("stop po {stop_delay:.2} s, kawałków {count}");
+        assert!(count > 0);
+        assert!(stop_delay < 2.0, "Stop czekał za długo: {stop_delay} s");
+    }
+
     /// Prawdziwy model na pliku z nagraniem.
     /// Uruchom: AI_TRANSKRYPT_TEST_MODEL=.../ggml-small.bin cargo test run_on_file_produces_text -- --ignored --nocapture
     #[test]
