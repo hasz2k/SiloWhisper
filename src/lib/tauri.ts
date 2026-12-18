@@ -63,6 +63,18 @@ export async function listComputeDevices(): Promise<ComputeDevice[]> {
   return invoke<ComputeDevice[]>("list_compute_devices");
 }
 
+/** Karta ma za mało pamięci na model Whisper (albo mieści go na styk). */
+export type LowMemory = {
+  device: string;
+  device_gb: number;
+  needed_gb: number;
+};
+
+/** null: model się zmieści albo liczy procesor. */
+export async function checkDeviceMemory(modelId: string, device: string): Promise<LowMemory | null> {
+  return invoke<LowMemory | null>("check_device_memory", { modelId, device });
+}
+
 export async function listOllamaModels(): Promise<OllamaModelInfo[]> {
   return invoke<OllamaModelInfo[]>("list_ollama_models");
 }
@@ -311,14 +323,13 @@ export async function liveSupported(): Promise<boolean> {
 /** `translateTo`: kod języka tłumaczenia albo puste (bez tłumaczenia); `llmId`: model AI z ustawień; `device`, `llmDevice`: karta dla Whispera i dla modelu AI. */
 export async function startLive(
   modelId: string | undefined,
-  language: string,
   vocabulary?: string,
   translateTo?: string,
   llmId?: string,
   device?: string,
   llmDevice?: string
 ): Promise<void> {
-  return invoke("start_live", { modelId, language, vocabulary, translateTo: translateTo || undefined, llmId, device, llmDevice });
+  return invoke("start_live", { modelId, vocabulary, translateTo: translateTo || undefined, llmId, device, llmDevice });
 }
 
 /** Kończy napisy na żywo i czeka na zwolnienie modelu. */

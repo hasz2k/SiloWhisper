@@ -13,6 +13,10 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
 - Kod: `src-tauri/src/commands/devices.rs`, `src/components/SettingsPanel.tsx`.
 - Pomiar napisów na żywo (model small, kawałki 6–10 s): RX 5500 XT 0,3–0,4 s, GT 1030 3,5–7 s, Intel HD 630 5,5–8 s, procesor ok. 10 s (nie nadąża).
 - Stop czeka na wątek napisów najwyżej 2 s (na procesorze trwało to 7 s).
+- Test właściciela (beta 0.5.1-169): z językiem „Polski” i angielskim filmem Whisper sam „tłumaczył”. Napisy na żywo zawsze
+  rozpoznają teraz język same; pole języka dotyczy tylko pełnej transkrypcji.
+- Ta sama beta zamknęła się (SIGABRT, wyjątek C++) przy medium na GT 1030; prawdopodobnie brak pamięci karty (1994 z 2048 MiB),
+  nie odtworzone. Program ostrzega teraz o za małej pamięci (`check_device_memory`), a napisy na żywo wtedy nie startują.
 - Bety: `scripts/build-linux-beta.sh` (AppImage), `scripts/build-windows-beta.ps1` (NSIS, jeszcze nieuruchomiony na Windows).
 - Mac: zainstalowana beta 0.5.0-165 zostaje bez zmian; panel trafi tam w wersji finalnej (decyzja właściciela).
 

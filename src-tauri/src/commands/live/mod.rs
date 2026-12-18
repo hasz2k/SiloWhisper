@@ -270,7 +270,6 @@ fn run_loop(
 pub async fn start_live(
     app: AppHandle,
     model_id: Option<String>,
-    language: String,
     vocabulary: Option<String>,
     translate_to: Option<String>,
     llm_id: Option<String>,
@@ -280,10 +279,10 @@ pub async fn start_live(
     live_state: State<'_, LiveState>,
 ) -> Result<(), String> {
     open_log(&app);
-    log_line(&format!("start_live: model {:?}, język „{}”, tłumaczenie {:?}, urządzenie {:?}, urządzenie AI {:?}", model_id, language, translate_to, device, llm_device));
-    // Przy tłumaczeniu Whisper rozpoznaje język sam i przepisuje wiernie; tłumaczy model AI.
+    log_line(&format!("start_live: model {:?}, tłumaczenie {:?}, urządzenie {:?}, urządzenie AI {:?}", model_id, translate_to, device, llm_device));
+    // Whisper zawsze sam rozpoznaje język: z narzuconym innym językiem nie przepisuje, tylko nieudolnie tłumaczy.
     let translate_to = translate_to.filter(|t| translate::lang_name(t).is_some());
-    let language = if translate_to.is_some() { String::new() } else { language };
+    let language = String::new();
     // Blokada przez cały start: równoległy start albo Stop poczeka, aż sesja zostanie zapisana.
     let mut session = live_state.session.lock().unwrap_or_else(|e| e.into_inner());
     finish(session.take());

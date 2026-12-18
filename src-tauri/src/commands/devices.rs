@@ -3,6 +3,8 @@
 //! Wybór zapisujemy jako `nazwa#n` (n: numer wśród kart o tej samej nazwie), a nie jako numer karty,
 //! bo numery zmieniają się po dołożeniu karty albo zmianie sterownika.
 
+use crate::commands::model::models_dir;
+use crate::commands::transcribe::resolve_whisper_model;
 use serde::Serialize;
 use std::ffi::CStr;
 use whisper_rs::whisper_rs_sys as sys;
@@ -77,6 +79,49 @@ pub fn whisper_params(choice: Option<&str>) -> WhisperContextParameters<'static>
     params
 }
 
+/// Pamięć Whispera poza samym modelem: bufory obliczeń i stan (zmierzone dla medium: 1994 MiB przy modelu 1533 MiB).
+const WHISPER_EXTRA_GB: f32 = 0.45;
+/// Zapas: karta obsługuje też ekran, a brak pamięci w Vulkanie zamyka cały program (wyjątek C++, nie błąd).
+const MEMORY_MARGIN: f32 = 1.2;
+
+/// Karta ma za mało pamięci na wybrany model (albo mieści go na styk).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct LowMemory {
+    pub device: String,
+    pub device_gb: f32,
+    /// Zalecana pamięć karty dla tego modelu.
+    pub needed_gb: f32,
+}
+
+/// `None`: pamięci wystarczy albo liczy procesor. Nieznana karta: jak w `whisper_params`, pierwsza z listy.
+fn low_memory(model_gb: f32, choice: Option<&str>, gpus: &[Device]) -> Option<LowMemory> {
+    if choice == Some(CPU) {
+        return None;
+    }
+    let device = gpus.iter().find(|d| Some(d.id.as_str()) == choice).or(gpus.first())?;
+    let needed_gb = (model_gb + WHISPER_EXTRA_GB) * MEMORY_MARGIN;
+    // Sterownik, który nie podaje pamięci (0), niczego nie blokuje.
+    (device.memory_gb > 0.0 && needed_gb > device.memory_gb)
+        .then(|| LowMemory { device: device.name.clone(), device_gb: device.memory_gb, needed_gb })
+}
+
+/// Czy wybrany model Whisper zmieści się na wybranej karcie (`null`: tak).
+#[tauri::command]
+pub async fn check_device_memory(
+    app: tauri::AppHandle,
+    model_id: Option<String>,
+    device: Option<String>,
+) -> Result<Option<LowMemory>, String> {
+    let models = models_dir(&app).map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(move || {
+        let model = resolve_whisper_model(&models, model_id.as_deref())?;
+        let model_gb = std::fs::metadata(model).ok()?.len() as f32 / (1024.0 * 1024.0 * 1024.0);
+        low_memory(model_gb, device.as_deref(), &gpus())
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Urządzenia z `llama-server --list-devices`: (nazwa dla `--device`, nazwa karty).
 /// Wiersz: `  Vulkan1: NVIDIA GeForce GT 1030 (2294 MiB, 2221 MiB free)`.
 fn parse_llama_devices(output: &str) -> Vec<(String, String)> {
@@ -124,6 +169,25 @@ mod tests {
     use super::*;
 
     const LIST: &str = "load_backend: loaded Vulkan backend\nAvailable devices:\n  Vulkan0: AMD Radeon RX 5500 XT (RADV NAVI14) (8192 MiB, 7544 MiB free)\n  Vulkan1: NVIDIA GeForce GT 1030 (2294 MiB, 2221 MiB free)\n  Vulkan2: NVIDIA GeForce GT 1030 (2294 MiB, 2221 MiB free)\n";
+
+    #[test]
+    fn warns_when_the_model_barely_fits() {
+        let gpu = |name: &str, memory_gb| Device { id: format!("{name}#0"), name: name.into(), memory_gb };
+        let cards = [gpu("RX 5500", 8.0), gpu("GT 1030", 2.24)];
+        let (small, medium) = (0.454, 1.428);
+        // Medium na GT 1030 zajął 1994 z 2048 MiB i program się zamknął (beta 0.5.1-169).
+        let low = low_memory(medium, Some("GT 1030#0"), &cards).unwrap();
+        assert_eq!(low.device, "GT 1030");
+        assert!(low.needed_gb > 2.24 && low.needed_gb < 2.5);
+        assert_eq!(low_memory(small, Some("GT 1030#0"), &cards), None);
+        assert_eq!(low_memory(medium, Some("RX 5500#0"), &cards), None);
+        assert_eq!(low_memory(medium, Some(CPU), &cards), None);
+        // Automatycznie i nieznana karta: liczy się pierwsza z listy.
+        assert_eq!(low_memory(medium, None, &cards), None);
+        assert!(low_memory(medium, Some("brak#0"), &cards[1..]).is_some());
+        assert_eq!(low_memory(medium, None, &[]), None);
+        assert_eq!(low_memory(medium, None, &[gpu("?", 0.0)]), None);
+    }
 
     #[test]
     fn same_cards_get_different_ids() {

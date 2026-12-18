@@ -9,6 +9,7 @@ import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
 import { ExportButtons } from "./components/ExportButtons";
 import { SetupWizard } from "./components/SetupWizard";
+import { formatGb } from "./components/ModelFit";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
@@ -21,6 +22,8 @@ import {
   APPLE_LANGUAGES,
   type ComputeDevice,
   type Engine,
+  checkDeviceMemory,
+  type LowMemory,
   listComputeDevices,
   cancelTranscription,
   exportTxt,
@@ -279,6 +282,26 @@ export default function App() {
     }
   });
 
+  /** Wybrany model nie mieści się na wybranej karcie: ostrzeżenie, a napisy na żywo nie startują. */
+  const [lowMemory, setLowMemory] = useState<LowMemory | null>(null);
+  useEffect(() => {
+    let alive = true;
+    checkDeviceMemory(activeModelId, whisperDevice)
+      .catch(() => null)
+      .then((r) => {
+        if (alive) setLowMemory(r);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeModelId, whisperDevice, models]);
+  function lowMemoryText(low: LowMemory): string {
+    return t("deviceLowMemory")
+      .replace("{device}", low.device)
+      .replace("{have}", formatGb(low.device_gb))
+      .replace("{need}", formatGb(low.needed_gb));
+  }
+
   const currentTaskId = useRef<number>(0);
 
   const isBusy = status === "transcribing";
@@ -435,7 +458,13 @@ export default function App() {
         // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
         setLiveActive(true);
         setLiveSessionTranslateTo(liveTranslateTo);
-        startLive(activeModelId, language, vocabulary, liveTranslateTo, activeLlmId, whisperDevice, llmDevice).catch((e: any) =>
+        // Brak pamięci karty zamknąłby cały program razem z nagraniem.
+        const low = await checkDeviceMemory(activeModelId, whisperDevice).catch(() => null);
+        if (low) {
+          setLiveError(lowMemoryText(low));
+          return;
+        }
+        startLive(activeModelId, vocabulary, liveTranslateTo, activeLlmId, whisperDevice, llmDevice).catch((e: any) =>
           setLiveError(e?.message ?? String(e))
         );
       }
@@ -1130,6 +1159,7 @@ export default function App() {
       </div>
     )}
 
+    {lowMemory && !appleInUse && <div className="progress__hint">⚠ {lowMemoryText(lowMemory)}</div>}
     {deviceLost && <div className="progress__hint">⚠ {t("deviceLost")}</div>}
 
     {appleChosen && !appleInUse && (
