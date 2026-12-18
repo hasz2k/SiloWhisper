@@ -275,8 +275,17 @@ export async function captureMixSupported(): Promise<boolean> {
 
 /** Jeden przepisany kawałek z napisów na żywo (zdarzenie `live-caption`). */
 export interface LiveCaption {
+  id: number;
+  lang: string;
   text: string;
   audioMs: number;
+  processMs: number;
+}
+
+/** Tłumaczenie kawałków `ids` (zdarzenie `live-translation`); tekst należy do ostatniego id. */
+export interface LiveTranslation {
+  ids: number[];
+  text: string;
   processMs: number;
 }
 
@@ -286,8 +295,15 @@ export async function liveSupported(): Promise<boolean> {
 }
 
 /** Startuje napisy na żywo dla trwającego nagrania. */
-export async function startLive(modelId: string | undefined, language: string, vocabulary?: string): Promise<void> {
-  return invoke("start_live", { modelId, language, vocabulary });
+/** `translateTo`: kod języka tłumaczenia albo puste (bez tłumaczenia); `llmId`: model AI z panelu asystenta. */
+export async function startLive(
+  modelId: string | undefined,
+  language: string,
+  vocabulary?: string,
+  translateTo?: string,
+  llmId?: string
+): Promise<void> {
+  return invoke("start_live", { modelId, language, vocabulary, translateTo: translateTo || undefined, llmId });
 }
 
 /** Kończy napisy na żywo i czeka na zwolnienie modelu. */

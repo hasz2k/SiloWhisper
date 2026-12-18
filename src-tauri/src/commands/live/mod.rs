@@ -2,6 +2,7 @@
 //! nagrania, tnie je po pauzach i przepisuje Whisperem. Samo nagrywanie i pełna transkrypcja po Stop
 //! działają bez zmian; ten tekst to tylko podgląd.
 pub mod chunker;
+pub mod translate;
 pub mod wav_tail;
 
 use crate::commands::capture::{self, CaptureState};
@@ -54,6 +55,10 @@ fn open_log(app: &AppHandle) {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Caption {
+    /// Kolejny numer kawałka w sesji (tłumaczenie odnosi się do niego).
+    pub id: u64,
+    /// Kod języka tekstu: ustawiony w programie albo rozpoznany przez Whispera.
+    pub lang: String,
     pub text: String,
     /// Długość dźwięku w kawałku.
     pub audio_ms: u64,
@@ -61,10 +66,15 @@ pub struct Caption {
     pub process_ms: u64,
 }
 
-/// Trwająca sesja: flaga stopu (nowa przy każdym starcie) i wątek.
+/// Trwająca sesja: flaga stopu (nowa przy każdym starcie) i wątki (napisy, ewentualnie tłumacz).
+struct Session {
+    stop: Arc<AtomicBool>,
+    threads: Vec<JoinHandle<()>>,
+}
+
 #[derive(Default)]
 pub struct LiveState {
-    session: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
+    session: Mutex<Option<Session>>,
 }
 
 /// Skleja nowe próbki ze źródeł w jeden strumień (suma, przycięta do −1…1). Zabiera tyle, ile mają
@@ -128,6 +138,7 @@ fn run_loop(
     let mut previous = String::new();
     // Próbki pominięte, bo sprzęt nie nadążał; sygnalizowane „…” przed następnym tekstem.
     let mut skipped = 0usize;
+    let mut next_id = 0u64;
 
     loop {
         let stopping = stop.load(Ordering::Relaxed);
@@ -223,7 +234,15 @@ fn run_loop(
                     }
                     if !text.is_empty() {
                         previous = format!("{previous} {text}");
+                        let lang = if language.is_empty() {
+                            whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or("").to_string()
+                        } else {
+                            language.to_string()
+                        };
+                        next_id += 1;
                         emit(Caption {
+                            id: next_id,
+                            lang,
                             text,
                             audio_ms: (n * 1000 / RATE) as u64,
                             process_ms: started.elapsed().as_millis() as u64,
@@ -246,11 +265,16 @@ pub async fn start_live(
     model_id: Option<String>,
     language: String,
     vocabulary: Option<String>,
+    translate_to: Option<String>,
+    llm_id: Option<String>,
     capture_state: State<'_, CaptureState>,
     live_state: State<'_, LiveState>,
 ) -> Result<(), String> {
     open_log(&app);
-    log_line(&format!("start_live: model {:?}, język „{}”", model_id, language));
+    log_line(&format!("start_live: model {:?}, język „{}”, tłumaczenie {:?}", model_id, language, translate_to));
+    // Przy tłumaczeniu Whisper rozpoznaje język sam i przepisuje wiernie; tłumaczy model AI.
+    let translate_to = translate_to.filter(|t| translate::lang_name(t).is_some());
+    let language = if translate_to.is_some() { String::new() } else { language };
     // Blokada przez cały start: równoległy start albo Stop poczeka, aż sesja zostanie zapisana.
     let mut session = live_state.session.lock().unwrap_or_else(|e| e.into_inner());
     finish(session.take());
@@ -272,6 +296,13 @@ pub async fn start_live(
 
     log_line(&format!("start: model {}, język „{}”, pliki {:?}", model.display(), language, files));
     let stop = Arc::new(AtomicBool::new(false));
+    let mut threads = Vec::new();
+    let translator_tx = translate_to.map(|target| {
+        let (tx, rx) = std::sync::mpsc::channel::<translate::Piece>();
+        let (app, stop) = (app.clone(), Arc::clone(&stop));
+        threads.push(std::thread::spawn(move || translate::run(app, llm_id, target, rx, stop)));
+        tx
+    });
     let flag = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
         let run = || -> Result<()> {
@@ -285,6 +316,9 @@ pub async fn start_live(
             let sources = files.iter().cloned().map(WavTail::new).collect();
             let still_recording = || capture::live_files(&app.state::<CaptureState>()) == files;
             run_loop(sources, &ctx, &vad_model, &language, vocabulary.as_deref(), &flag, false, &still_recording, |c| {
+                if let Some(tx) = &translator_tx {
+                    let _ = tx.send(translate::Piece { id: c.id, text: c.text.clone(), lang: c.lang.clone() });
+                }
                 let _ = app.emit("live-caption", c);
             })
         };
@@ -294,7 +328,8 @@ pub async fn start_live(
             let _ = app.emit("live-error", e.to_string());
         }
     });
-    *session = Some((stop, handle));
+    threads.push(handle);
+    *session = Some(Session { stop, threads });
     Ok(())
 }
 
@@ -311,10 +346,12 @@ pub fn stop_session(live_state: &LiveState) {
     finish(session);
 }
 
-fn finish(session: Option<(Arc<AtomicBool>, JoinHandle<()>)>) {
-    if let Some((stop, handle)) = session {
+fn finish(session: Option<Session>) {
+    if let Some(Session { stop, threads }) = session {
         stop.store(true, Ordering::Relaxed);
-        let _ = handle.join();
+        for t in threads {
+            let _ = t.join();
+        }
     }
 }
 

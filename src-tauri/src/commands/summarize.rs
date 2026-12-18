@@ -18,7 +18,7 @@ use crate::commands::model::{
 };
 use crate::commands::system::{assess_fit, system_info, Fit};
 
-const OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
+pub(crate) const OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
 /// Nazwa sidecara (`externalBin` w tauri.conf.json). Unikalna, bo Tauri instaluje
 /// go w /usr/bin — `llama-server` kolidowałby z pakietami llama.cpp z dystrybucji.
 pub(crate) const SIDECAR_NAME: &str = "ai-transkrypt-llama-server";
@@ -143,7 +143,7 @@ struct OllamaTagsResponse {
 }
 
 #[derive(Deserialize)]
-struct OllamaTagItem {
+pub(crate) struct OllamaTagItem {
     name: String,
     /// Rozmiar wag w bajtach.
     #[serde(default)]
@@ -155,7 +155,7 @@ struct OllamaTagItem {
 pub(crate) const OLLAMA_ID_PREFIX: &str = "ollama:";
 
 /// Modele zainstalowane w Ollamie albo `None`, gdy Ollama nie działa.
-async fn ollama_tags() -> Option<Vec<OllamaTagItem>> {
+pub(crate) async fn ollama_tags() -> Option<Vec<OllamaTagItem>> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_millis(450))
         .build()
@@ -241,14 +241,14 @@ mod tests {
 }
 
 /// Model, którego faktycznie użyjemy.
-enum BackendChoice {
+pub(crate) enum BackendChoice {
     Ollama(String),
     Gguf(PathBuf, &'static ModelSpec),
 }
 
 /// Wybór użytkownika ma pierwszeństwo. Gdy wybranego modelu nie ma (Ollama
 /// wyłączona, plik usunięty) albo niczego nie wybrano — automat: Ollama, potem GGUF.
-fn choose_backend(
+pub(crate) fn choose_backend(
     app: &AppHandle,
     preferred: Option<&str>,
     ollama: Option<&[OllamaTagItem]>,
@@ -542,7 +542,7 @@ pub async fn summarize_transcript(
     Ok(SummaryResult { text: summary, preview })
 }
 
-async fn spawn_sidecar(
+pub(crate) async fn spawn_sidecar(
     app: &AppHandle,
     cancel_flag: &AtomicBool,
     model_path: &std::path::Path,

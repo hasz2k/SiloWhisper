@@ -574,3 +574,7 @@ select.btn {
   font-size: 13px;
   color: #c0392b;
 }
+.live__original {
+  opacity: 0.55;
+  font-style: italic;
+}

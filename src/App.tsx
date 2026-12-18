@@ -45,6 +45,7 @@ import {
   startLive,
   stopLive,
   LiveCaption,
+  LiveTranslation,
   checkLlmBackend,
   activeLlmLabel,
   AudioSource,
@@ -70,6 +71,7 @@ const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
 const LIVE_ENABLED_STORAGE_KEY = "ai-transkrypt.live-enabled";
+const LIVE_TRANSLATE_STORAGE_KEY = "ai-transkrypt.live-translate-to";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
 /** Silnik rozpoznawania mowy wybrany przez użytkownika ("whisper" albo "apple"). */
 const ENGINE_STORAGE_KEY = "ai-transkrypt.engine";
@@ -158,6 +160,18 @@ export default function App() {
   const [liveCaptions, setLiveCaptions] = useState<LiveCaption[]>([]);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveActive, setLiveActive] = useState(false);
+  /** Tłumaczenie napisów na żywo modelem AI: kod języka albo puste (wył.). */
+  const [liveTranslateTo, setLiveTranslateTo] = useState<string>(() => {
+    try {
+      return localStorage.getItem(LIVE_TRANSLATE_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [liveTranslations, setLiveTranslations] = useState<LiveTranslation[]>([]);
+  const [liveTranslationError, setLiveTranslationError] = useState<string | null>(null);
+  /** Język tłumaczenia bieżącego nagrania (zmiana wyboru w trakcie nie myli panelu). */
+  const [liveSessionTranslateTo, setLiveSessionTranslateTo] = useState("");
 
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string>("default-system");
@@ -373,11 +387,16 @@ export default function App() {
       setIsRecording(true);
       setLiveCaptions([]);
       setLiveError(null);
+      setLiveTranslations([]);
+      setLiveTranslationError(null);
       setLiveActive(false);
       if (canLive && liveEnabled) {
         // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
         setLiveActive(true);
-        startLive(activeModelId, language, vocabulary).catch((e: any) => setLiveError(e?.message ?? String(e)));
+        setLiveSessionTranslateTo(liveTranslateTo);
+        startLive(activeModelId, language, vocabulary, liveTranslateTo, activeLlmId).catch((e: any) =>
+          setLiveError(e?.message ?? String(e))
+        );
       }
     } catch (e: any) {
       setError(e?.message ?? String(e));
@@ -531,10 +550,31 @@ export default function App() {
     }
   }
 
+  function changeLiveTranslate(value: string) {
+    setLiveTranslateTo(value);
+    try {
+      localStorage.setItem(LIVE_TRANSLATE_STORAGE_KEY, value);
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
   // Zdarzenia napisów na żywo z wątku w Ruście.
   useEffect(() => {
     let unCaption: (() => void) | undefined;
     let unError: (() => void) | undefined;
+    let unTr: (() => void) | undefined;
+    let unTrError: (() => void) | undefined;
+    listen<LiveTranslation>("live-translation", (event) => {
+      setLiveTranslations((tr) => [...tr, event.payload]);
+    }).then((fn) => {
+      unTr = fn;
+    });
+    listen<string>("live-translation-error", (event) => {
+      setLiveTranslationError(event.payload);
+    }).then((fn) => {
+      unTrError = fn;
+    });
     listen<LiveCaption>("live-caption", (event) => {
       setLiveCaptions((c) => [...c, event.payload]);
     }).then((fn) => {
@@ -548,6 +588,8 @@ export default function App() {
     return () => {
       if (unCaption) unCaption();
       if (unError) unError();
+      if (unTr) unTr();
+      if (unTrError) unTrError();
     };
   }, []);
 
@@ -966,6 +1008,22 @@ export default function App() {
       </button>
     )}
 
+    {canRecord && canLive && liveEnabled && (
+      <select
+      className="btn"
+      aria-label={t("liveTranslateLabel")}
+      title={t("liveTranslateHint")}
+      value={liveTranslateTo}
+      onChange={(e) => changeLiveTranslate(e.target.value)}
+      disabled={isRecording || isStartingCapture}
+      >
+      <option value="">{t("liveTranslateOff")}</option>
+      <option value="pl">{t("liveTranslateTo")} polski</option>
+      <option value="en">{t("liveTranslateTo")} English</option>
+      <option value="de">{t("liveTranslateTo")} Deutsch</option>
+      </select>
+    )}
+
     {installedModels.length > 1 && (
       <select
       className="btn"
@@ -1098,8 +1156,14 @@ export default function App() {
       <div className="progress__hint">⚠ {t("engineAppleNoVocabulary")}</div>
     )}
 
-    {(liveActive || liveCaptions.length > 0 || liveError) && (
-      <LiveCaptions captions={liveCaptions} error={liveError} />
+    {(liveActive || liveCaptions.length > 0 || liveError || liveTranslationError) && (
+      <LiveCaptions
+      captions={liveCaptions}
+      error={liveError}
+      translateTo={liveSessionTranslateTo}
+      translations={liveTranslations}
+      translationError={liveTranslationError}
+      />
     )}
 
     {showVocabulary && (
