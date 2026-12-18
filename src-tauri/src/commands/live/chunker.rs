@@ -67,62 +67,40 @@ pub fn strip_repeat(prev: &str, next: &str) -> String {
     next.trim().to_string()
 }
 
-/// Ile ostatnich rozpoznanych języków pamięta filtr.
-pub const LANG_WINDOW: usize = 5;
+/// Co który kawałek rozpoznawać język na nowo, gdy jest już ustalony. Rozpoznawanie podwaja czas kawałka.
+const REDETECT_EVERY: u32 = 4;
 
-/// Odrzuca kawałki w języku innym niż przeważający w ostatnich kawałkach (Whisper w trybie automatycznym
-/// „słyszy” w muzyce np. koreański). Prawdziwa zmiana języka wygrywa po kilku kawałkach.
-pub struct LangFilter {
-    recent: std::collections::VecDeque<String>,
+/// Język napisów na żywo. Ustala się po dwóch zgodnych rozpoznaniach z rzędu; potem Whisper dostaje go wprost,
+/// a nowe rozpoznanie jest co `REDETECT_EVERY` kawałków. Pojedynczy kawałek w innym języku jest odrzucany
+/// (Whisper „słyszy” w muzyce np. koreański), a drugi z rzędu w tym samym języku oznacza prawdziwą zmianę.
+#[derive(Default)]
+pub struct LangTracker {
+    settled: Option<String>,
+    last: Option<String>,
+    /// Kawałki od ostatniego potwierdzenia ustalonego języka.
+    since: u32,
 }
 
-impl LangFilter {
-    pub fn new() -> Self {
-        Self { recent: std::collections::VecDeque::new() }
+impl LangTracker {
+    /// Język dla następnego kawałka; `None`: niech Whisper rozpozna sam.
+    pub fn next(&mut self) -> Option<String> {
+        self.since += 1;
+        self.settled.clone().filter(|_| self.since < REDETECT_EVERY)
     }
 
-    /// Czy pokazać kawałek w języku `lang`. Zawsze zapamiętuje `lang` (pusty kod: przepuść, nie zapamiętuj).
-    pub fn accept(&mut self, lang: &str) -> bool {
-        // 1) If lang is empty: return true and do not change self.recent.
+    /// Wynik rozpoznania (po `next` równym `None`). Zwraca, czy pokazać kawałek. Pusty kod: pokaż, nie zapamiętuj.
+    pub fn detected(&mut self, lang: &str) -> bool {
         if lang.is_empty() {
             return true;
         }
-
-        // 2) Find the dominant language among the entries in self.recent BEFORE adding lang:
-        // the language with the highest count. It counts as dominant only if its count is at least 2.
-        // If two languages tie for the highest count, there is no dominant language.
-        let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-        for recent_lang in self.recent.iter() {
-            *counts.entry(recent_lang.as_str()).or_insert(0) += 1;
+        let repeated = self.last.as_deref() == Some(lang);
+        self.last = Some(lang.to_string());
+        if repeated || self.settled.as_deref() == Some(lang) {
+            self.settled = Some(lang.to_string());
+            self.since = 0;
+            return true;
         }
-
-        let mut dominant_lang: Option<&str> = None;
-        let mut max_count = 0;
-        let mut tie_count = 0;
-
-        for (lang_key, &count) in counts.iter() {
-            if count > max_count {
-                max_count = count;
-                dominant_lang = Some(*lang_key);
-                tie_count = 1;
-            } else if count == max_count {
-                tie_count += 1;
-            }
-        }
-
-        let has_dominant_lang = max_count >= 2 && tie_count == 1;
-
-        // 3) accepted = (no dominant language) || (lang == dominant).
-        let accepted = !has_dominant_lang || dominant_lang == Some(lang);
-
-        // 4) Push lang to the back of self.recent; if the length is now greater than LANG_WINDOW, pop from the front.
-        self.recent.push_back(lang.to_string());
-        if self.recent.len() > LANG_WINDOW {
-            self.recent.pop_front();
-        }
-
-        // 5) Return accepted.
-        accepted
+        self.settled.is_none()
     }
 }
 
@@ -186,28 +164,36 @@ mod tests {
     }
 
     #[test]
-    fn lang_filter_rejects_outlier_after_majority() {
-        let mut f = LangFilter::new();
-        assert!(f.accept("ko"), "bez przewagi przepuszcza");
-        assert!(f.accept("en"));
-        assert!(f.accept("en"));
-        assert!(!f.accept("ko"), "en ma przewagę 2:1");
-        assert!(f.accept("en"));
-        assert!(f.accept(""), "pusty kod przepuszcza");
+    fn language_settles_and_is_rechecked() {
+        let mut t = LangTracker::default();
+        for _ in 0..2 {
+            assert_eq!(t.next(), None);
+            assert!(t.detected("en"));
+        }
+        for _ in 0..3 {
+            assert_eq!(t.next().as_deref(), Some("en"));
+        }
+        assert_eq!(t.next(), None, "co czwarty kawałek rozpoznaje na nowo");
+        assert!(t.detected("en"));
+        assert_eq!(t.next().as_deref(), Some("en"));
     }
 
     #[test]
-    fn lang_filter_follows_real_switch() {
-        let mut f = LangFilter::new();
+    fn stray_language_is_rejected_but_a_real_switch_wins() {
+        let mut t = LangTracker::default();
+        assert!(t.detected("ko"), "nic nie ustalone: przepuszcza");
+        assert!(t.detected("en") && t.detected("en"));
         for _ in 0..3 {
-            assert!(f.accept("en"));
+            t.next();
         }
-        assert!(!f.accept("de"));
-        assert!(!f.accept("de"));
-        assert!(!f.accept("de"));
-        // Okno 5: en, en, de, de, de → niemiecki przeważa.
-        assert!(f.accept("de"));
-        assert!(!f.accept("en"));
+        assert_eq!(t.next(), None);
+        assert!(!t.detected("ko"), "pojedynczy obcy kawałek");
+        assert_eq!(t.next(), None, "po obcym kawałku sprawdza od razu");
+        assert!(t.detected("en"));
+        assert!(!t.detected("de"));
+        assert!(t.detected("de"), "drugi z rzędu: prawdziwa zmiana");
+        assert_eq!(t.next().as_deref(), Some("de"));
+        assert!(t.detected(""), "pusty kod przepuszcza");
     }
 
     #[test]

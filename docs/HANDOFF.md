@@ -17,6 +17,10 @@ sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. St
   rozpoznają teraz język same; pole języka dotyczy tylko pełnej transkrypcji.
 - Ta sama beta zamknęła się (SIGABRT, wyjątek C++) przy medium na GT 1030; prawdopodobnie brak pamięci karty (1994 z 2048 MiB),
   nie odtworzone. Program ostrzega teraz o za małej pamięci (`check_device_memory`), a napisy na żywo wtedy nie startują.
+- Szybkość (2026-12-18): „flash attention” włączone (medium na RX 5500: 59 → 35 s dla 4 min nagrania, WER bez zmian; polski na medium
+  nieporównany), wykrywanie ciszy na 1 wątku zamiast 4 (4 rdzenie: 53 → 0,9 s na minutę dźwięku), język napisów na żywo
+  rozpoznawany na początku, a potem co 4. kawałek (`LangTracker`).
+- Własna ikona (silos z falą dźwięku): źródło `docs/icon.svg`, pliki z `npm run tauri icon` w `src-tauri/icons/`.
 - Bety: `scripts/build-linux-beta.sh` (AppImage), `scripts/build-windows-beta.ps1` (NSIS, jeszcze nieuruchomiony na Windows).
 - Mac: zainstalowana beta 0.5.0-165 zostaje bez zmian; panel trafi tam w wersji finalnej (decyzja właściciela).
 

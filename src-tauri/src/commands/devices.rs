@@ -64,6 +64,8 @@ pub async fn list_compute_devices() -> Result<Vec<Device>, String> {
 /// Parametry Whispera dla wyboru użytkownika. Puste albo nieznane urządzenie: automatycznie (pierwsza karta).
 pub fn whisper_params(choice: Option<&str>) -> WhisperContextParameters<'static> {
     let mut params = WhisperContextParameters::default();
+    // Prawie 2× szybciej na karcie, dokładność bez zmian (WER na 3 nagraniach, 2026-12-18); whisper-rs domyślnie wyłącza.
+    params.flash_attn(true);
     match choice.filter(|c| !c.is_empty()) {
         None => {}
         Some(CPU) => {

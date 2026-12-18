@@ -152,7 +152,9 @@ fn detect_speech_with(model_path: &Path, samples: &[f32], threshold: f32) -> Res
     let mut ctx_params = WhisperVadContextParams::new();
     // Model ma niecały 1 MB: procesor wystarczy, a omijamy możliwe kłopoty ze sterownikami GPU.
     ctx_params.set_use_gpu(false);
-    ctx_params.set_n_threads(4);
+    // Jeden wątek: graf jest tak mały, że kilka wątków głównie czeka na siebie nawzajem
+    // (4 rdzenie, 60 s dźwięku: 4 wątki 53 s, jeden 0,9 s, wynik identyczny).
+    ctx_params.set_n_threads(1);
     let mut ctx = WhisperVadContext::new(path, ctx_params)
         .map_err(|e| anyhow!("Nie można wczytać modelu VAD: {e}"))?;
     let mut params = WhisperVadParams::new();

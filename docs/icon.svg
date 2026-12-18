@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2a44"/><stop offset="1" stop-color="#0f1115"/></linearGradient>
+    <linearGradient id="silo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb0ff"/><stop offset="1" stop-color="#3a76e8"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <!-- silos: kopuła i ściany -->
+  <path d="M272 820 V420 A240 240 0 0 1 752 420 V820 A36 36 0 0 1 716 856 H308 A36 36 0 0 1 272 820 Z" fill="url(#silo)"/>
+  <!-- fala dźwięku -->
+  <g stroke="#ffffff" stroke-width="52" stroke-linecap="round">
+    <path d="M352 540 V620"/><path d="M432 460 V700"/><path d="M512 380 V780"/><path d="M592 480 V680"/><path d="M672 540 V620"/>
+  </g>
+</svg>

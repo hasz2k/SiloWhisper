@@ -11,7 +11,7 @@ use crate::commands::model::models_dir;
 use crate::commands::transcribe::{abort_callback_trampoline, build_initial_prompt, num_cpus, resolve_whisper_model};
 use crate::commands::vad;
 use anyhow::{anyhow, Result};
-use chunker::{choose_cut, strip_repeat, Cut, LangFilter};
+use chunker::{choose_cut, strip_repeat, Cut, LangTracker};
 use serde::Serialize;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -140,7 +140,7 @@ fn run_loop(
     // Próbki pominięte, bo sprzęt nie nadążał; sygnalizowane „…” przed następnym tekstem.
     let mut skipped = 0usize;
     let mut next_id = 0u64;
-    let mut lang_filter = LangFilter::new();
+    let mut tracker = LangTracker::default();
 
     loop {
         let stopping = stop.load(Ordering::Relaxed);
@@ -189,7 +189,9 @@ fn run_loop(
                         .trim()
                         .to_string();
                     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-                    params.set_language(Some(language).filter(|l| !l.is_empty()));
+                    // Język podany z góry albo już ustalony; puste: Whisper rozpoznaje sam (wolniej).
+                    let forced = if language.is_empty() { tracker.next().unwrap_or_default() } else { language.to_string() };
+                    params.set_language(Some(forced.as_str()).filter(|l| !l.is_empty()));
                     params.set_n_threads(num_cpus());
                     params.set_translate(false);
                     params.set_no_context(true);
@@ -226,7 +228,7 @@ fn run_loop(
                         "kawałek {} ms, Whisper {} ms, język „{}”, tekst: {:?}",
                         n * 1000 / RATE,
                         started.elapsed().as_millis(),
-                        language,
+                        if forced.is_empty() { "auto" } else { &forced },
                         raw.chars().take(120).collect::<String>()
                     ));
                     let mut text = strip_repeat(&previous, &raw);
@@ -234,13 +236,13 @@ fn run_loop(
                         text = format!("… {text}");
                         skipped = 0;
                     }
-                    let lang = if language.is_empty() {
+                    let lang = if forced.is_empty() {
                         whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or("").to_string()
                     } else {
-                        language.to_string()
+                        forced.clone()
                     };
                     // Przy automatycznym języku: kawałek w obcym, pojedynczym języku to zwykle muzyka albo szum.
-                    if !text.is_empty() && language.is_empty() && !lang_filter.accept(&lang) {
+                    if !text.is_empty() && forced.is_empty() && !tracker.detected(&lang) {
                         log_line(&format!("pominięty kawałek w języku „{lang}” (inny niż reszta nagrania)"));
                         continue;
                     }
