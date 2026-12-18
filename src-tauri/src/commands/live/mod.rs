@@ -10,7 +10,7 @@ use crate::commands::model::models_dir;
 use crate::commands::transcribe::{abort_callback_trampoline, build_initial_prompt, num_cpus, resolve_whisper_model};
 use crate::commands::vad;
 use anyhow::{anyhow, Result};
-use chunker::{choose_cut, strip_repeat, Cut};
+use chunker::{choose_cut, strip_repeat, Cut, LangFilter};
 use serde::Serialize;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -139,6 +139,7 @@ fn run_loop(
     // Próbki pominięte, bo sprzęt nie nadążał; sygnalizowane „…” przed następnym tekstem.
     let mut skipped = 0usize;
     let mut next_id = 0u64;
+    let mut lang_filter = LangFilter::new();
 
     loop {
         let stopping = stop.load(Ordering::Relaxed);
@@ -232,13 +233,18 @@ fn run_loop(
                         text = format!("… {text}");
                         skipped = 0;
                     }
+                    let lang = if language.is_empty() {
+                        whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or("").to_string()
+                    } else {
+                        language.to_string()
+                    };
+                    // Przy automatycznym języku: kawałek w obcym, pojedynczym języku to zwykle muzyka albo szum.
+                    if !text.is_empty() && language.is_empty() && !lang_filter.accept(&lang) {
+                        log_line(&format!("pominięty kawałek w języku „{lang}” (inny niż reszta nagrania)"));
+                        continue;
+                    }
                     if !text.is_empty() {
                         previous = format!("{previous} {text}");
-                        let lang = if language.is_empty() {
-                            whisper_rs::get_lang_str(state.full_lang_id_from_state()).unwrap_or("").to_string()
-                        } else {
-                            language.to_string()
-                        };
                         next_id += 1;
                         emit(Caption {
                             id: next_id,
