@@ -6,6 +6,7 @@ pub mod diagnostics;
 pub mod diarize;
 pub mod export;
 pub mod license;
+pub mod live;
 pub mod export_docx;
 pub mod export_pdf;
 pub mod history;
