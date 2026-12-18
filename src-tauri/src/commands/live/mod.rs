@@ -189,6 +189,13 @@ fn run_loop(
                         .filter(|t| !t.is_empty())
                         .collect::<Vec<_>>()
                         .join(" ");
+                    eprintln!(
+                        "[live] kawałek {} ms, Whisper {} ms, język „{}”, tekst: {:?}",
+                        n * 1000 / RATE,
+                        started.elapsed().as_millis(),
+                        language,
+                        raw.chars().take(120).collect::<String>()
+                    );
                     let mut text = strip_repeat(&previous, &raw);
                     if !text.is_empty() && skipped > 0 {
                         text = format!("… {text}");
@@ -240,6 +247,7 @@ pub async fn start_live(
         .filter(|p| p.exists())
         .ok_or_else(|| "Brak modelu wykrywania mowy (VAD)".to_string())?;
 
+    eprintln!("[live] start: model {}, język „{}”, pliki {:?}", model.display(), language, files);
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
@@ -257,7 +265,9 @@ pub async fn start_live(
                 let _ = app.emit("live-caption", c);
             })
         };
-        if let Err(e) = run() {
+        let result = run();
+        eprintln!("[live] koniec: {:?}", result.as_ref().map(|_| "ok"));
+        if let Err(e) = result {
             eprintln!("[live] {e}");
             let _ = app.emit("live-error", e.to_string());
         }
