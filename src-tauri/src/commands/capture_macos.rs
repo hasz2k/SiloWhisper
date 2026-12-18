@@ -361,6 +361,18 @@ fn start_mic(selected: String, path: PathBuf) -> Result<Recording, String> {
 
 pub const MIX_SUPPORTED: bool = true;
 
+/// Napisy na żywo czytają pliki nagrania w trakcie zapisu.
+pub const LIVE_SUPPORTED: bool = true;
+
+/// Pliki zapisywane teraz przez nagrywanie (dla napisów na żywo); pusto, gdy nic się nie nagrywa.
+pub fn live_files(state: &CaptureState) -> Vec<PathBuf> {
+    match state.session.lock().unwrap().as_ref() {
+        None => Vec::new(),
+        Some(Session::Single(_)) => vec![capture_path()],
+        Some(Session::Mixed { mic_part, sys_part, .. }) => vec![mic_part.clone(), sys_part.clone()],
+    }
+}
+
 /// Nagrywa mikrofon i dźwięk systemowy naraz, każde do osobnego pliku; miksuje je `stop_system_capture`.
 /// Dźwięk systemowy to zawsze całość z ScreenCaptureKit (na macOS nie wybiera się wyjścia).
 pub fn start_mixed_capture(

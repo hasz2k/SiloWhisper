@@ -9,6 +9,20 @@ use tauri::State;
 pub const SUPPORTED: bool = true;
 pub const MIX_SUPPORTED: bool = true;
 
+/// Napisy na żywo czytają pliki nagrania w trakcie zapisu.
+pub const LIVE_SUPPORTED: bool = true;
+
+/// Pliki zapisywane teraz przez nagrywanie (dla napisów na żywo); pusto, gdy nic się nie nagrywa.
+pub fn live_files(state: &CaptureState) -> Vec<PathBuf> {
+    if let Some(mix) = lock(&state.mix).as_ref() {
+        return vec![mix.mic_part.clone(), mix.sys_part.clone()];
+    }
+    if lock(&state.recorder).is_none() {
+        return Vec::new();
+    }
+    lock(&state.output_path).iter().map(PathBuf::from).collect()
+}
+
 /// Drugi proces nagrywania mieszanego (mikrofon) i to, co trzeba posprzątać po zatrzymaniu.
 pub struct MixSession {
     mic: Child,

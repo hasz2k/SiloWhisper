@@ -29,7 +29,7 @@ pub fn choose_cut(len: usize, speech: &[(usize, usize)]) -> Cut {
     let Some(last_end) = speech.iter().map(|&(_, e)| e.min(len)).max() else {
         return Cut::Drop(len.saturating_sub(KEEP_TAIL));
     };
-    if len - last_end >= PAUSE {
+    if len - last_end >= PAUSE && last_end + PAUSE / 2 <= MAX_LEN {
         return Cut::Emit((last_end + PAUSE / 2).min(len));
     }
     if len < MAX_LEN {
@@ -102,6 +102,14 @@ mod tests {
     #[test]
     fn max_len_without_gap_cuts_at_max() {
         assert_eq!(choose_cut(10 * S + S / 2, &[(0, 10 * S + S / 2)]), Cut::Emit(10 * S));
+    }
+
+    #[test]
+    fn backlog_is_cut_into_max_len_pieces() {
+        // Sprzęt nie nadąża i bufor urósł: kawałek i tak nie może przekroczyć MAX_LEN.
+        let speech = [(0, 4 * S), (4 * S + 6 * S / 10, 15 * S)];
+        assert_eq!(choose_cut(20 * S, &speech), Cut::Emit(4 * S + 3 * S / 10));
+        assert_eq!(choose_cut(20 * S, &[(0, 15 * S)]), Cut::Emit(10 * S));
     }
 
     #[test]

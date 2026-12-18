@@ -121,7 +121,7 @@ pub struct TranscriptionResult {
 }
 
 // Funkcja trampoliny – wywoływana przez Whisper w trakcie obliczeń
-extern "C" fn abort_callback_trampoline(user_data: *mut c_void) -> bool {
+pub(crate) extern "C" fn abort_callback_trampoline(user_data: *mut c_void) -> bool {
     if user_data.is_null() {
         return false;
     }
@@ -196,6 +196,16 @@ pub async fn transcribe_file(
     .map_err(|e| e.to_string())
 }
 
+/// Wybrany model Whisper, a gdy go nie ma albo jest uszkodzony: pierwszy poprawny z listy.
+pub(crate) fn resolve_whisper_model(models_dir: &std::path::Path, model_id: Option<&str>) -> Option<PathBuf> {
+    let requested_spec = model_id.and_then(find_model_spec).or_else(|| find_model_spec("small"))?;
+    std::iter::once(requested_spec)
+        .chain(AVAILABLE_MODELS.iter())
+        .map(|spec| (models_dir.join(spec.filename), spec))
+        .find(|(path, spec)| is_model_file_valid(path, spec))
+        .map(|(path, _)| path)
+}
+
 async fn transcribe_inner(
     app: AppHandle,
     path: String,
@@ -219,17 +229,7 @@ async fn transcribe_inner(
     // Ścieżka do wybranego modelu w app_data_dir (z fallbackiem na pierwszy poprawny model)
     let models_dir = models_dir(&app)?;
 
-    let requested_spec = model_id
-    .as_deref()
-    .and_then(find_model_spec)
-    .or_else(|| find_model_spec("small"))
-    .unwrap();
-
-    let model_path = std::iter::once(requested_spec)
-    .chain(AVAILABLE_MODELS.iter())
-    .map(|spec| (models_dir.join(spec.filename), spec))
-    .find(|(path, spec)| is_model_file_valid(path, spec))
-    .map(|(path, _)| path);
+    let model_path = resolve_whisper_model(&models_dir, model_id.as_deref());
     // Silnik macOS nie potrzebuje modelu Whisper.
     if engine == Engine::Whisper && model_path.is_none() {
         return Err(anyhow!(
@@ -562,7 +562,7 @@ fn collect_segments(
     (full_text, segments)
 }
 
-fn num_cpus() -> i32 {
+pub(crate) fn num_cpus() -> i32 {
     std::thread::available_parallelism()
     .map(|n| n.get() as i32)
     .unwrap_or(4)

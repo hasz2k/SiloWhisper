@@ -1,2 +1,309 @@
+//! Napisy na żywo (wersja testowa): w trakcie nagrywania osobny wątek doczytuje nowe próbki z pliku
+//! nagrania, tnie je po pauzach i przepisuje Whisperem. Samo nagrywanie i pełna transkrypcja po Stop
+//! działają bez zmian; ten tekst to tylko podgląd.
 pub mod chunker;
 pub mod wav_tail;
+
+use crate::commands::capture::{self, CaptureState};
+use crate::commands::model::models_dir;
+use crate::commands::transcribe::{abort_callback_trampoline, build_initial_prompt, num_cpus, resolve_whisper_model};
+use crate::commands::vad;
+use anyhow::{anyhow, Result};
+use chunker::{choose_cut, strip_repeat, Cut};
+use serde::Serialize;
+use std::ffi::c_void;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, State};
+use wav_tail::WavTail;
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+
+const RATE: usize = 16_000;
+/// Co ile sprawdzamy, czy w pliku przybyło dźwięku.
+const POLL: Duration = Duration::from_millis(500);
+/// Gdy jedno źródło nagrania mieszanego wyprzedza drugie o tyle, drugie uznajemy za ciche i dopełniamy zerami
+/// (ScreenCaptureKit może nie wysyłać nic, gdy system milczy).
+const MAX_SKEW: usize = 2 * RATE;
+/// Ile końcowych znaków poprzedniego tekstu idzie do Whispera jako podpowiedź ciągłości.
+const PROMPT_TAIL_CHARS: usize = 200;
+
+/// Jeden przepisany kawałek, wysyłany do interfejsu jako zdarzenie `live-caption`.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Caption {
+    pub text: String,
+    /// Długość dźwięku w kawałku.
+    pub audio_ms: u64,
+    /// Ile trwało przepisanie kawałka.
+    pub process_ms: u64,
+}
+
+/// Trwająca sesja: flaga stopu (nowa przy każdym starcie) i wątek.
+#[derive(Default)]
+pub struct LiveState {
+    session: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
+}
+
+/// Skleja nowe próbki ze źródeł w jeden strumień (suma, przycięta do −1…1). Zabiera tyle, ile mają
+/// wszystkie źródła, chyba że któreś wyprzedza inne o więcej niż `MAX_SKEW`.
+fn mix_ready(pending: &mut [Vec<f32>]) -> Vec<f32> {
+    let longest = pending.iter().map(Vec::len).max().unwrap_or(0);
+    let shortest = pending.iter().map(Vec::len).min().unwrap_or(0);
+    let n = if longest - shortest > MAX_SKEW { longest } else { shortest };
+    let mut out = vec![0.0f32; n];
+    for p in pending.iter_mut() {
+        let take = n.min(p.len());
+        for (o, s) in out.iter_mut().zip(p.drain(..take)) {
+            *o += s;
+        }
+    }
+    for o in out.iter_mut() {
+        *o = o.clamp(-1.0, 1.0);
+    }
+    out
+}
+
+/// Końcówka tekstu (pełne słowa, najwyżej `PROMPT_TAIL_CHARS` znaków).
+fn tail_chars(text: &str) -> &str {
+    let count = text.chars().count();
+    if count <= PROMPT_TAIL_CHARS {
+        return text;
+    }
+    let start = text.char_indices().nth(count - PROMPT_TAIL_CHARS).map_or(0, |(i, _)| i);
+    let rest = &text[start..];
+    rest.find(' ').map_or(rest, |i| &rest[i + 1..])
+}
+
+/// Główna pętla. `drain_on_stop`: po ustawieniu stopu przepisz jeszcze resztę bufora (testy);
+/// w programie false, żeby Stop nie czekał na Whispera.
+#[allow(clippy::too_many_arguments)]
+fn run_loop(
+    mut sources: Vec<WavTail>,
+    whisper: &WhisperContext,
+    vad_model: &Path,
+    language: &str,
+    vocabulary: Option<&str>,
+    stop: &AtomicBool,
+    drain_on_stop: bool,
+    mut emit: impl FnMut(Caption),
+) -> Result<()> {
+    let mut state = whisper.create_state().map_err(|e| anyhow!("Nie można utworzyć stanu Whispera: {e}"))?;
+    let mut pending: Vec<Vec<f32>> = vec![Vec::new(); sources.len()];
+    let mut buf: Vec<f32> = Vec::new();
+    let mut previous = String::new();
+
+    loop {
+        let stopping = stop.load(Ordering::Relaxed);
+        if stopping && !drain_on_stop {
+            return Ok(());
+        }
+        for (src, p) in sources.iter_mut().zip(pending.iter_mut()) {
+            p.extend(src.read_new()?);
+        }
+        if stopping {
+            // Koniec: wszystko, co zostało, bez czekania na drugie źródło.
+            let longest = pending.iter().map(Vec::len).max().unwrap_or(0);
+            for p in pending.iter_mut() {
+                p.resize(longest, 0.0);
+            }
+        }
+        buf.extend(mix_ready(&mut pending));
+
+        while !buf.is_empty() {
+            if buf.len() < chunker::MIN_LEN && !stopping {
+                break;
+            }
+            // Kawałek nigdy nie przekracza MAX_LEN, więc VAD wystarczy na początku bufora
+            // (po zaległościach bufor bywa długi, a VAD na całości kosztowałby za dużo).
+            let window = buf.len().min(chunker::MAX_LEN + chunker::PAUSE);
+            let speech = vad::detect_speech(vad_model, &buf[..window])?;
+            let mut cut = choose_cut(window, &speech);
+            if stopping && cut == Cut::Wait {
+                // Ostatni kawałek przy zakończeniu (tylko w trybie `drain_on_stop`).
+                cut = if speech.is_empty() { Cut::Drop(window) } else { Cut::Emit(window) };
+            }
+            match cut {
+                Cut::Wait => break,
+                Cut::Drop(n) => {
+                    buf.drain(..n.min(buf.len()));
+                    if !stopping {
+                        break;
+                    }
+                }
+                Cut::Emit(n) => {
+                    let n = n.clamp(1, buf.len());
+                    let started = Instant::now();
+                    let prompt = [vocabulary.and_then(build_initial_prompt).unwrap_or_default(), tail_chars(&previous).to_string()]
+                        .join(" ")
+                        .trim()
+                        .to_string();
+                    let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
+                    params.set_language(Some(language).filter(|l| !l.is_empty()));
+                    params.set_n_threads(num_cpus());
+                    params.set_translate(false);
+                    params.set_no_context(true);
+                    params.set_no_timestamps(true);
+                    params.set_suppress_blank(true);
+                    params.set_print_special(false);
+                    params.set_print_progress(false);
+                    params.set_print_realtime(false);
+                    params.set_print_timestamps(false);
+                    if !prompt.is_empty() {
+                        params.set_initial_prompt(&prompt);
+                    }
+                    // Stop przerywa Whispera w trakcie kawałka (poza `drain_on_stop`, gdzie stop jest
+                    // ustawiony od początku). Flaga żyje dłużej niż wywołanie.
+                    if !drain_on_stop {
+                        unsafe {
+                            params.set_abort_callback(Some(abort_callback_trampoline));
+                            params.set_abort_callback_user_data(stop as *const AtomicBool as *mut c_void);
+                        }
+                    }
+                    let result = state.full(params, &buf[..n]);
+                    buf.drain(..n);
+                    if stop.load(Ordering::Relaxed) && !drain_on_stop {
+                        return Ok(());
+                    }
+                    result.map_err(|e| anyhow!("Błąd transkrypcji na żywo: {e}"))?;
+                    let raw: String = state
+                        .as_iter()
+                        .filter_map(|seg| seg.to_str().ok().map(|t| t.trim().to_string()))
+                        .filter(|t| !t.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let text = strip_repeat(&previous, &raw);
+                    if !text.is_empty() {
+                        previous = format!("{previous} {text}");
+                        emit(Caption {
+                            text,
+                            audio_ms: (n * 1000 / RATE) as u64,
+                            process_ms: started.elapsed().as_millis() as u64,
+                        });
+                    }
+                }
+            }
+        }
+        if stopping {
+            return Ok(());
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+/// Startuje napisy na żywo dla trwającego nagrania (wołane zaraz po `start_system_capture`).
+#[tauri::command]
+pub async fn start_live(
+    app: AppHandle,
+    model_id: Option<String>,
+    language: String,
+    vocabulary: Option<String>,
+    capture_state: State<'_, CaptureState>,
+    live_state: State<'_, LiveState>,
+) -> Result<(), String> {
+    stop_session(&live_state);
+    let files = capture::live_files(&capture_state);
+    if files.is_empty() {
+        return Err("Napisy na żywo działają tylko w trakcie nagrywania".to_string());
+    }
+    let models = models_dir(&app).map_err(|e| e.to_string())?;
+    let model = resolve_whisper_model(&models, model_id.as_deref())
+        .ok_or_else(|| "Brak modelu Whisper do napisów na żywo. Pobierz model w menedżerze modeli.".to_string())?;
+    let vad_model: PathBuf = app
+        .path()
+        .resource_dir()
+        .map(|d| d.join(vad::MODEL_FILE))
+        .ok()
+        .filter(|p| p.exists())
+        .ok_or_else(|| "Brak modelu wykrywania mowy (VAD)".to_string())?;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || {
+        let run = || -> Result<()> {
+            let path = model.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
+            let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default())
+                .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
+            let sources = files.into_iter().map(WavTail::new).collect();
+            run_loop(sources, &ctx, &vad_model, &language, vocabulary.as_deref(), &flag, false, |c| {
+                let _ = app.emit("live-caption", c);
+            })
+        };
+        if let Err(e) = run() {
+            eprintln!("[live] {e}");
+            let _ = app.emit("live-error", e.to_string());
+        }
+    });
+    *live_state.session.lock().unwrap() = Some((stop, handle));
+    Ok(())
+}
+
+/// Kończy napisy na żywo i czeka, aż wątek zwolni model. Bez sesji nic nie robi.
+#[tauri::command]
+pub async fn stop_live(live_state: State<'_, LiveState>) -> Result<(), String> {
+    stop_session(&live_state);
+    Ok(())
+}
+
+fn stop_session(live_state: &LiveState) {
+    let session = live_state.session.lock().unwrap().take();
+    if let Some((stop, handle)) = session {
+        stop.store(true, Ordering::Relaxed);
+        let _ = handle.join();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mix_takes_common_length() {
+        let mut p = vec![vec![0.5; 100], vec![0.25; 60]];
+        let out = mix_ready(&mut p);
+        assert_eq!(out.len(), 60);
+        assert!((out[0] - 0.75).abs() < 1e-6);
+        assert_eq!(p[0].len(), 40);
+        assert!(p[1].is_empty());
+    }
+
+    #[test]
+    fn mix_pads_silent_source_after_skew() {
+        let mut p = vec![vec![0.5; MAX_SKEW + 10], vec![]];
+        let out = mix_ready(&mut p);
+        assert_eq!(out.len(), MAX_SKEW + 10);
+        assert!(p[0].is_empty());
+    }
+
+    #[test]
+    fn tail_chars_cuts_at_word() {
+        let text = "słowo ".repeat(100);
+        let tail = tail_chars(&text);
+        assert!(tail.chars().count() <= PROMPT_TAIL_CHARS);
+        assert!(tail.starts_with("słowo"));
+        assert_eq!(tail_chars("krótki"), "krótki");
+    }
+
+    /// Prawdziwy model na pliku z nagraniem.
+    /// Uruchom: AI_TRANSKRYPT_TEST_MODEL=.../ggml-small.bin cargo test run_on_file_produces_text -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn run_on_file_produces_text() {
+        let model = std::env::var("AI_TRANSKRYPT_TEST_MODEL").expect("AI_TRANSKRYPT_TEST_MODEL");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let wav = root.join("08-KKBaczynski-Dziecko-czyta-Adrian-Wisniewski-16k.wav");
+        let vad_model = Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
+        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let stop = AtomicBool::new(true);
+        let mut captions = Vec::new();
+        run_loop(vec![WavTail::new(wav)], &ctx, &vad_model, "pl", None, &stop, true, |c| {
+            println!("[{} ms / {} ms] {}", c.audio_ms, c.process_ms, c.text);
+            captions.push(c);
+        })
+        .unwrap();
+        let text: String = captions.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join(" ");
+        assert!(text.chars().count() > 50, "za mało tekstu: {text}");
+    }
+}

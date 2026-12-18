@@ -17,6 +17,7 @@ pub fn run() {
             cancel_flag: Arc::new(AtomicBool::new(false)),
         })
         .manage(CaptureState::default())
+        .manage(commands::live::LiveState::default())
         .manage(SummarizeState::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -55,6 +56,9 @@ pub fn run() {
             commands::capture::start_system_capture,
             commands::capture::stop_system_capture,
             commands::capture::capture_mix_supported,
+            commands::capture::live_supported,
+            commands::live::start_live,
+            commands::live::stop_live,
             commands::diagnostics::get_diagnostic_logs,
             commands::summarize::check_llm_backend,
             commands::summarize::summarize_transcript,

@@ -43,6 +43,17 @@ pub fn capture_mix_supported() -> bool {
     platform::MIX_SUPPORTED
 }
 
+/// Czy ten system ma napisy na żywo (wersja testowa).
+#[tauri::command]
+pub fn live_supported() -> bool {
+    platform::LIVE_SUPPORTED
+}
+
+/// Pliki, które nagrywanie właśnie zapisuje (jeden albo dwa przy nagraniu mieszanym).
+pub fn live_files(state: &CaptureState) -> Vec<std::path::PathBuf> {
+    platform::live_files(state)
+}
+
 /// `mic_id` podane: nagrywanie mieszane (`source_id` to wtedy dźwięk systemowy).
 /// Asynchroniczna: przełączanie słuchawek Bluetooth trwa do kilku sekund i nie może zamrozić okna.
 #[tauri::command]

@@ -22,6 +22,13 @@ pub fn start_system_capture(
 
 pub const MIX_SUPPORTED: bool = false;
 
+/// Napisy na żywo: jeszcze nie w tym systemie.
+pub const LIVE_SUPPORTED: bool = false;
+
+pub fn live_files(_state: &CaptureState) -> Vec<std::path::PathBuf> {
+    Vec::new()
+}
+
 /// Nagrywanie mikrofonu i dźwięku systemowego naraz: jeszcze nie na tym systemie (krok 6, najpierw Linux).
 pub fn start_mixed_capture(
     _system_id: Option<String>,
