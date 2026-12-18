@@ -335,11 +335,16 @@ pub fn start_system_capture(
 
 pub const MIX_SUPPORTED: bool = true;
 
-/// Napisy na żywo: jeszcze nie w tym systemie.
-pub const LIVE_SUPPORTED: bool = false;
+/// Napisy na żywo czytają pliki nagrania w trakcie zapisu (Windows pozwala czytać plik otwarty do zapisu).
+pub const LIVE_SUPPORTED: bool = true;
 
-pub fn live_files(_state: &CaptureState) -> Vec<std::path::PathBuf> {
-    Vec::new()
+/// Pliki zapisywane teraz przez nagrywanie (dla napisów na żywo); pusto, gdy nic się nie nagrywa.
+pub fn live_files(state: &CaptureState) -> Vec<PathBuf> {
+    match state.session.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        None => Vec::new(),
+        Some(Session::Single(_)) => vec![capture_path()],
+        Some(Session::Mixed { mic_part, sys_part, .. }) => vec![mic_part.clone(), sys_part.clone()],
+    }
 }
 
 /// Nagrywa mikrofon i dźwięk systemowy (loopback wybranego wyjścia) naraz, każde do osobnego pliku;
