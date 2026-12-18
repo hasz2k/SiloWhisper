@@ -47,18 +47,14 @@ pub fn lang_name(code: &str) -> Option<&'static str> {
 
 pub fn system_prompt(target: &str) -> String {
     format!(
-        "You translate live speech captions into {target}. Translate the text in <current> into {target}. \
-         <previous> is only context, do not translate or repeat it. Output only the translation of <current>, \
-         without quotes, notes or explanations."
+        "You translate live speech captions into {target}. Translate the user's text into {target}. \
+         Output only the translation, without quotes, notes or explanations."
     )
 }
 
-pub fn user_prompt(previous: &str, current: &str) -> String {
-    if previous.is_empty() {
-        format!("<current>{current}</current>")
-    } else {
-        format!("<previous>{previous}</previous>\n<current>{current}</current>")
-    }
+/// Sam bieżący tekst, bez poprzednich fragmentów: małe modele myliły kontekst z tekstem do tłumaczenia.
+pub fn user_prompt(current: &str) -> String {
+    current.to_string()
 }
 
 /// Zabiera z kolejki wszystko, co czeka. Zwraca kawałki do tłumaczenia (ich id i złączony tekst);
@@ -182,7 +178,6 @@ async fn translate_loop(
         .build()?;
     let system = system_prompt(target_name);
     let mut queue: Vec<Piece> = Vec::new();
-    let mut previous = String::new();
     loop {
         if stop.load(Ordering::Relaxed) {
             return Ok(());
@@ -195,7 +190,7 @@ async fn translate_loop(
             continue;
         };
         let started = Instant::now();
-        let (url, payload) = request(endpoint, &system, &user_prompt(&previous, &text));
+        let (url, payload) = request(endpoint, &system, &user_prompt(&text));
         let send = async {
             let resp = client.post(&url).json(&payload).send().await?;
             let status = resp.status();
@@ -214,7 +209,6 @@ async fn translate_loop(
         let process_ms = started.elapsed().as_millis() as u64;
         super::log_line(&format!("tłumacz: {} kawałków, {process_ms} ms: {:?}", ids.len(), tail(&translated, 120)));
         if !translated.is_empty() {
-            previous = tail(&translated, 300);
             emit(Translation { ids, text: translated, process_ms });
         }
     }
@@ -242,9 +236,11 @@ mod tests {
     }
 
     #[test]
-    fn prompt_marks_context_and_current() {
-        assert_eq!(user_prompt("", "Hi"), "<current>Hi</current>");
-        assert_eq!(user_prompt("Cześć.", "Hi"), "<previous>Cześć.</previous>\n<current>Hi</current>");
+    fn prompt_has_only_the_current_text() {
+        // Mały model (Qwen 3B, test na Macu 2026-12-18) z poprzednim fragmentem w prompcie
+        // potrafił przetłumaczyć ponownie poprzedni fragment zamiast bieżącego.
+        assert_eq!(user_prompt("Hi there."), "Hi there.");
+        assert!(!system_prompt("Polish").contains("previous"));
         assert!(system_prompt("Polish").contains("into Polish"));
         assert_eq!(lang_name("de"), Some("German"));
         assert_eq!(lang_name("fr"), None);
