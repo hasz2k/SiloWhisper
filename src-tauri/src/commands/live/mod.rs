@@ -30,6 +30,26 @@ const MAX_SKEW: usize = 2 * RATE;
 /// Ile końcowych znaków poprzedniego tekstu idzie do Whispera jako podpowiedź ciągłości.
 const PROMPT_TAIL_CHARS: usize = 200;
 
+/// Plik logu napisów na żywo (wersja testowa): dopisywany przy każdym uruchomieniu, niezależnie od tego,
+/// jak program wystartował. Na macOS: ~/Library/Logs/<identyfikator>/live.log.
+static LOG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
+
+fn log_line(line: &str) {
+    eprintln!("[live] {line}");
+    if let Some(f) = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        use std::io::Write;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let _ = writeln!(f, "{now} {line}");
+    }
+}
+
+fn open_log(app: &AppHandle) {
+    let Ok(dir) = app.path().app_log_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    let file = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("live.log")).ok();
+    *LOG_FILE.lock().unwrap_or_else(|e| e.into_inner()) = file;
+}
+
 /// Jeden przepisany kawałek, wysyłany do interfejsu jako zdarzenie `live-caption`.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -189,13 +209,13 @@ fn run_loop(
                         .filter(|t| !t.is_empty())
                         .collect::<Vec<_>>()
                         .join(" ");
-                    eprintln!(
-                        "[live] kawałek {} ms, Whisper {} ms, język „{}”, tekst: {:?}",
+                    log_line(&format!(
+                        "kawałek {} ms, Whisper {} ms, język „{}”, tekst: {:?}",
                         n * 1000 / RATE,
                         started.elapsed().as_millis(),
                         language,
                         raw.chars().take(120).collect::<String>()
-                    );
+                    ));
                     let mut text = strip_repeat(&previous, &raw);
                     if !text.is_empty() && skipped > 0 {
                         text = format!("… {text}");
@@ -229,11 +249,14 @@ pub async fn start_live(
     capture_state: State<'_, CaptureState>,
     live_state: State<'_, LiveState>,
 ) -> Result<(), String> {
+    open_log(&app);
+    log_line(&format!("start_live: model {:?}, język „{}”", model_id, language));
     // Blokada przez cały start: równoległy start albo Stop poczeka, aż sesja zostanie zapisana.
     let mut session = live_state.session.lock().unwrap_or_else(|e| e.into_inner());
     finish(session.take());
     let files = capture::live_files(&capture_state);
     if files.is_empty() {
+        log_line("błąd: brak trwającego nagrania");
         return Err("Napisy na żywo działają tylko w trakcie nagrywania".to_string());
     }
     let models = models_dir(&app).map_err(|e| e.to_string())?;
@@ -247,7 +270,7 @@ pub async fn start_live(
         .filter(|p| p.exists())
         .ok_or_else(|| "Brak modelu wykrywania mowy (VAD)".to_string())?;
 
-    eprintln!("[live] start: model {}, język „{}”, pliki {:?}", model.display(), language, files);
+    log_line(&format!("start: model {}, język „{}”, pliki {:?}", model.display(), language, files));
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
@@ -266,9 +289,8 @@ pub async fn start_live(
             })
         };
         let result = run();
-        eprintln!("[live] koniec: {:?}", result.as_ref().map(|_| "ok"));
+        log_line(&format!("koniec: {:?}", result.as_ref().map(|_| "ok")));
         if let Err(e) = result {
-            eprintln!("[live] {e}");
             let _ = app.emit("live-error", e.to_string());
         }
     });
