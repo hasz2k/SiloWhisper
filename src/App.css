@@ -578,3 +578,37 @@ select.btn {
   opacity: 0.55;
   font-style: italic;
 }
+
+.settings {
+  max-width: 620px;
+}
+.settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.settings__heading {
+  margin: 0;
+  font-size: 14px;
+}
+.settings__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.settings__row label {
+  flex: 0 0 130px;
+}
+.settings__row select {
+  flex: 1;
+  min-width: 0;
+}
+.settings__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

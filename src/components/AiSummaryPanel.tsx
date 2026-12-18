@@ -44,6 +44,8 @@ type Props = {
   /** Stan backendu AI (współdzielony z nagłówkiem aplikacji). */
   backend: LlmBackendStatus | null;
   activeLlmId: string | undefined;
+  /** Karta dla modelu AI ("" = automatycznie, "cpu" = procesor). */
+  llmDevice: string;
   onSelectLlm: (id: string) => void;
   onRefreshBackend: () => void;
   /** Stan Pro (limity wersji darmowej); `null` przed odczytem. */
@@ -61,6 +63,7 @@ export function AiSummaryPanel({
   disabled = false,
   backend,
   activeLlmId,
+  llmDevice,
   onSelectLlm,
   onRefreshBackend,
   proStatus = null,
@@ -154,7 +157,7 @@ export function AiSummaryPanel({
     // Model mógł się zmienić (np. Ollama wyłączona) — odśwież etykietę.
     onRefreshBackend();
     try {
-      const result = await summarizeTranscript(taskId, text, mode, llmLanguage, activeLlmId);
+      const result = await summarizeTranscript(taskId, text, mode, llmLanguage, activeLlmId, llmDevice);
       if (taskIdRef.current !== taskId) return;
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
       setOutput(result.text);

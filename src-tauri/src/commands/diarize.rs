@@ -114,7 +114,7 @@ pub async fn run(
     progress: impl Fn(u8),
 ) -> Result<Vec<SpeakerTurn>> {
     let (seg, emb) = model_paths(models_dir)
-        .ok_or_else(|| anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w oknie „Modele”."))?;
+        .ok_or_else(|| anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w Ustawieniach."))?;
     // Wersja darmowa: tylko początek nagrania (16 próbek na ms).
     let samples = match limit_ms {
         Some(ms) => &samples[..samples.len().min((ms as usize).saturating_mul(16))],

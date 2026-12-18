@@ -125,9 +125,9 @@ fn tail(text: &str, max: usize) -> String {
 }
 
 /// Wątek tłumacza: działa do ustawienia `stop` albo zamknięcia kanału. Błędy idą jako `live-translation-error`.
-pub fn run(app: AppHandle, preferred_llm: Option<String>, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
+pub fn run(app: AppHandle, preferred_llm: Option<String>, device: Option<String>, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
     tauri::async_runtime::block_on(async move {
-        if let Err(e) = run_inner(&app, preferred_llm.as_deref(), &target, &rx, &stop).await {
+        if let Err(e) = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), &target, &rx, &stop).await {
             super::log_line(&format!("tłumacz: błąd: {e}"));
             let _ = app.emit("live-translation-error", e.to_string());
         }
@@ -137,6 +137,7 @@ pub fn run(app: AppHandle, preferred_llm: Option<String>, target: String, rx: Re
 async fn run_inner(
     app: &AppHandle,
     preferred_llm: Option<&str>,
+    device: Option<&str>,
     target: &str,
     rx: &Receiver<Piece>,
     stop: &Arc<AtomicBool>,
@@ -147,11 +148,11 @@ async fn run_inner(
     let endpoint = match choose_backend(app, preferred_llm, tags.as_deref()) {
         Some(BackendChoice::Ollama(model)) => Endpoint::Ollama { model },
         Some(BackendChoice::Gguf(path, spec)) => {
-            let (c, base_url, model) = spawn_sidecar(app, stop, &path, spec).await?;
+            let (c, base_url, model) = spawn_sidecar(app, stop, &path, spec, device).await?;
             child = Some(c);
             Endpoint::OpenAi { base_url, model }
         }
-        None => return Err(anyhow!("Brak modelu AI do tłumaczenia. Pobierz model w panelu asystenta albo uruchom Ollamę.")),
+        None => return Err(anyhow!("Brak modelu AI do tłumaczenia. Pobierz model w Ustawieniach albo uruchom Ollamę.")),
     };
     super::log_line(&format!("tłumacz: {endpoint:?}, cel {target}"));
     let result = translate_loop(&endpoint, target, target_name, rx, stop, |t| {

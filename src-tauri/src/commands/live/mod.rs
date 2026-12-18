@@ -6,6 +6,7 @@ pub mod translate;
 pub mod wav_tail;
 
 use crate::commands::capture::{self, CaptureState};
+use crate::commands::devices;
 use crate::commands::model::models_dir;
 use crate::commands::transcribe::{abort_callback_trampoline, build_initial_prompt, num_cpus, resolve_whisper_model};
 use crate::commands::vad;
@@ -20,7 +21,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use wav_tail::WavTail;
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext};
 
 const RATE: usize = 16_000;
 /// Co ile sprawdzamy, czy w pliku przybyło dźwięku.
@@ -273,11 +274,13 @@ pub async fn start_live(
     vocabulary: Option<String>,
     translate_to: Option<String>,
     llm_id: Option<String>,
+    device: Option<String>,
+    llm_device: Option<String>,
     capture_state: State<'_, CaptureState>,
     live_state: State<'_, LiveState>,
 ) -> Result<(), String> {
     open_log(&app);
-    log_line(&format!("start_live: model {:?}, język „{}”, tłumaczenie {:?}", model_id, language, translate_to));
+    log_line(&format!("start_live: model {:?}, język „{}”, tłumaczenie {:?}, urządzenie {:?}, urządzenie AI {:?}", model_id, language, translate_to, device, llm_device));
     // Przy tłumaczeniu Whisper rozpoznaje język sam i przepisuje wiernie; tłumaczy model AI.
     let translate_to = translate_to.filter(|t| translate::lang_name(t).is_some());
     let language = if translate_to.is_some() { String::new() } else { language };
@@ -306,14 +309,14 @@ pub async fn start_live(
     let translator_tx = translate_to.map(|target| {
         let (tx, rx) = std::sync::mpsc::channel::<translate::Piece>();
         let (app, stop) = (app.clone(), Arc::clone(&stop));
-        threads.push(std::thread::spawn(move || translate::run(app, llm_id, target, rx, stop)));
+        threads.push(std::thread::spawn(move || translate::run(app, llm_id, llm_device, target, rx, stop)));
         tx
     });
     let flag = Arc::clone(&stop);
     let handle = std::thread::spawn(move || {
         let run = || -> Result<()> {
             let path = model.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
-            let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default())
+            let ctx = WhisperContext::new_with_params(path, devices::whisper_params(device.as_deref()))
                 .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
             // Wczytywania modelu nie da się przerwać: Stop w tym czasie sprawdzamy dopiero tutaj.
             if flag.load(Ordering::Relaxed) {
@@ -413,7 +416,7 @@ mod tests {
         let secs: u64 = std::env::var("LIVE_TEST_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(30);
         let lang = std::env::var("AI_TRANSKRYPT_TEST_LANG").unwrap_or_else(|_| "pl".into());
         let vad_model = Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
-        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let ctx = WhisperContext::new_with_params(&model, devices::whisper_params(std::env::var("LIVE_TEST_DEVICE").ok().as_deref())).unwrap();
         let stop = Arc::new(AtomicBool::new(false));
         let timer = Arc::clone(&stop);
         std::thread::spawn(move || {
@@ -442,7 +445,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
         let wav = root.join("08-KKBaczynski-Dziecko-czyta-Adrian-Wisniewski-16k.wav");
         let vad_model = Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
-        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let ctx = WhisperContext::new_with_params(&model, devices::whisper_params(std::env::var("LIVE_TEST_DEVICE").ok().as_deref())).unwrap();
         let stop = AtomicBool::new(true);
         let mut captions = Vec::new();
         run_loop(vec![WavTail::new(wav)], &ctx, &vad_model, "pl", None, &stop, true, &|| true, |c| {

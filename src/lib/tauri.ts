@@ -52,6 +52,17 @@ export type OllamaModelInfo = {
   fit: Fit;
 };
 
+/** Karta graficzna do obliczeń; `id` to zapisywany wybór (`""` = automatycznie, `"cpu"` = procesor). */
+export type ComputeDevice = {
+  id: string;
+  name: string;
+  memory_gb: number;
+};
+
+export async function listComputeDevices(): Promise<ComputeDevice[]> {
+  return invoke<ComputeDevice[]>("list_compute_devices");
+}
+
 export async function listOllamaModels(): Promise<OllamaModelInfo[]> {
   return invoke<OllamaModelInfo[]>("list_ollama_models");
 }
@@ -117,7 +128,8 @@ export async function transcribeFile(
   vad: boolean = true,
   diarize: boolean = false,
   numSpeakers?: number,
-  engine: Engine = "whisper"
+  engine: Engine = "whisper",
+  device?: string
 ): Promise<TranscriptionResult> {
   return invoke<TranscriptionResult>("transcribe_file", {
     path,
@@ -128,6 +140,7 @@ export async function transcribeFile(
     diarize,
     numSpeakers,
     engine,
+    device,
   });
 }
 
@@ -295,15 +308,17 @@ export async function liveSupported(): Promise<boolean> {
 }
 
 /** Startuje napisy na żywo dla trwającego nagrania. */
-/** `translateTo`: kod języka tłumaczenia albo puste (bez tłumaczenia); `llmId`: model AI z panelu asystenta. */
+/** `translateTo`: kod języka tłumaczenia albo puste (bez tłumaczenia); `llmId`: model AI z ustawień; `device`, `llmDevice`: karta dla Whispera i dla modelu AI. */
 export async function startLive(
   modelId: string | undefined,
   language: string,
   vocabulary?: string,
   translateTo?: string,
-  llmId?: string
+  llmId?: string,
+  device?: string,
+  llmDevice?: string
 ): Promise<void> {
-  return invoke("start_live", { modelId, language, vocabulary, translateTo: translateTo || undefined, llmId });
+  return invoke("start_live", { modelId, language, vocabulary, translateTo: translateTo || undefined, llmId, device, llmDevice });
 }
 
 /** Kończy napisy na żywo i czeka na zwolnienie modelu. */
@@ -394,9 +409,10 @@ export async function summarizeTranscript(
   text: string,
   mode: SummaryMode,
   language: string,
-  preferredLlmId?: string
+  preferredLlmId?: string,
+  device?: string
 ): Promise<SummaryResult> {
-  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId });
+  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device });
 }
 
 /** Wynik asystenta; `preview`: wersja darmowa przetworzyła tylko początek tekstu. */

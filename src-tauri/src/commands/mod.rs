@@ -2,6 +2,7 @@
 mod audio_route_windows;
 pub mod capture;
 pub mod capture_mix;
+pub mod devices;
 pub mod diagnostics;
 pub mod diarize;
 pub mod export;

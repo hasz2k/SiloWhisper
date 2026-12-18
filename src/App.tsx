@@ -9,7 +9,7 @@ import { ProgressBar } from "./components/ProgressBar";
 import { TranscriptionView } from "./components/TranscriptionView";
 import { ExportButtons } from "./components/ExportButtons";
 import { SetupWizard } from "./components/SetupWizard";
-import { ModelManager } from "./components/ModelManager";
+import { SettingsPanel } from "./components/SettingsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
 import { TesterTools } from "./components/TesterTools";
@@ -19,7 +19,9 @@ import {
   transcribeFile,
   appleSpeechAvailable,
   APPLE_LANGUAGES,
+  type ComputeDevice,
   type Engine,
+  listComputeDevices,
   cancelTranscription,
   exportTxt,
   exportSrt,
@@ -56,7 +58,6 @@ import {
 import { buildSpeakerText, speakerIds, trackSpeakers } from "./lib/speakers";
 import { listen } from "@tauri-apps/api/event";
 import { useLanguage } from "./LanguageContext";
-import type { Lang } from "./i18n";
 
 type Status = "idle" | "transcribing" | "done" | "error" | "cancelled";
 type ProgressPayload = { percent: number };
@@ -75,9 +76,20 @@ const LIVE_TRANSLATE_STORAGE_KEY = "ai-transkrypt.live-translate-to";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
 /** Silnik rozpoznawania mowy wybrany przez użytkownika ("whisper" albo "apple"). */
 const ENGINE_STORAGE_KEY = "ai-transkrypt.engine";
+/** Karta graficzna albo procesor ("" = automatycznie), osobno dla Whispera i modelu AI. */
+const WHISPER_DEVICE_STORAGE_KEY = "ai-transkrypt.whisper-device";
+const LLM_DEVICE_STORAGE_KEY = "ai-transkrypt.llm-device";
+
+function readStored(key: string): string {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}
 
 export default function App() {
-  const { t, lang, setLang } = useLanguage();
+  const { t, lang } = useLanguage();
 
   const [queue, setQueue] = useState<QueueItem[]>([]);
   /** Pozycja kolejki, której transkrypcja jest na ekranie. */
@@ -98,7 +110,6 @@ export default function App() {
       return "";
     }
   });
-  const [showVocabulary, setShowVocabulary] = useState(false);
   const [historyEnabled, setHistoryEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem(HISTORY_ENABLED_STORAGE_KEY) !== "0";
@@ -190,7 +201,37 @@ export default function App() {
     }
   });
   const [modelReady, setModelReady] = useState<boolean | null>(null);
-  const [showModelManager, setShowModelManager] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [devices, setDevices] = useState<ComputeDevice[]>([]);
+  const [whisperDevice, setWhisperDevice] = useState(() => readStored(WHISPER_DEVICE_STORAGE_KEY));
+  const [llmDevice, setLlmDevice] = useState(() => readStored(LLM_DEVICE_STORAGE_KEY));
+  /** Zapisanej karty nie ma w komputerze: wróciliśmy do „Automatycznie”. */
+  const [deviceLost, setDeviceLost] = useState(false);
+
+  function chooseDevice(key: string, set: (id: string) => void, id: string) {
+    set(id);
+    setDeviceLost(false);
+    try {
+      localStorage.setItem(key, id);
+    } catch {
+      // brak localStorage: wybór działa do zamknięcia aplikacji
+    }
+  }
+  const chooseWhisperDevice = (id: string) => chooseDevice(WHISPER_DEVICE_STORAGE_KEY, setWhisperDevice, id);
+  const chooseLlmDevice = (id: string) => chooseDevice(LLM_DEVICE_STORAGE_KEY, setLlmDevice, id);
+
+  useEffect(() => {
+    listComputeDevices()
+      .then((list) => {
+        setDevices(list);
+        const missing = (id: string) => id !== "" && id !== "cpu" && !list.some((d) => d.id === id);
+        const lost = missing(whisperDevice) || missing(llmDevice);
+        if (missing(whisperDevice)) chooseWhisperDevice("");
+        if (missing(llmDevice)) chooseLlmDevice("");
+        setDeviceLost(lost);
+      })
+      .catch(() => {});
+  }, []);
   const [firstTranscriptionDone, setFirstTranscriptionDone] = useState<boolean>(() => {
     try {
       return localStorage.getItem(FIRST_TRANSCRIPTION_DONE_KEY) === "1";
@@ -394,7 +435,7 @@ export default function App() {
         // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
         setLiveActive(true);
         setLiveSessionTranslateTo(liveTranslateTo);
-        startLive(activeModelId, language, vocabulary, liveTranslateTo, activeLlmId).catch((e: any) =>
+        startLive(activeModelId, language, vocabulary, liveTranslateTo, activeLlmId, whisperDevice, llmDevice).catch((e: any) =>
           setLiveError(e?.message ?? String(e))
         );
       }
@@ -683,7 +724,8 @@ export default function App() {
           vadEnabled,
           diarizeEnabled,
           speakersCount > 0 ? speakersCount : undefined,
-          appleInUse ? "apple" : "whisper"
+          appleInUse ? "apple" : "whisper",
+          whisperDevice
         );
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
@@ -861,9 +903,9 @@ export default function App() {
     <button
     className="btn"
     disabled={isBusy || isRecording}
-    onClick={() => setShowModelManager(true)}
+    onClick={() => setShowSettings(true)}
     >
-    {t("modelsButton")}
+    {t("settingsButton")}
     </button>
     <button
     className="btn"
@@ -889,15 +931,6 @@ export default function App() {
       </button>
     )}
     <TesterTools />
-    <select
-    className="btn"
-    value={lang}
-    onChange={(e) => setLang(e.target.value as Lang)}
-    >
-    <option value="pl">🇵🇱 PL</option>
-    <option value="en">🇬🇧 EN</option>
-    <option value="de">🇩🇪 DE</option>
-    </select>
     </div>
     </header>
 
@@ -1024,21 +1057,6 @@ export default function App() {
       </select>
     )}
 
-    {installedModels.length > 1 && (
-      <select
-      className="btn"
-      value={activeModelId}
-      onChange={(e) => selectModel(e.target.value)}
-      disabled={isBusy || isRecording}
-      >
-      {installedModels.map((m) => (
-        <option key={m.id} value={m.id}>
-        {m.name}
-        </option>
-      ))}
-      </select>
-    )}
-
     <select
     className="btn"
     value={language}
@@ -1050,39 +1068,6 @@ export default function App() {
     <option value="de">{t("langGerman")}</option>
     <option value="">{t("langAuto")}</option>
     </select>
-
-    {appleAvailable && (
-      <select
-      className="btn"
-      aria-label={t("engineLabel")}
-      title={t("engineLabel")}
-      value={engine}
-      onChange={(e) => chooseEngine(e.target.value as Engine)}
-      disabled={isBusy || isRecording}
-      >
-      <option value="whisper">{t("engineLabel")}: {t("engineWhisper")}</option>
-      <option value="apple">{t("engineLabel")}: {t("engineApple")}</option>
-      </select>
-    )}
-
-    <button
-    className="btn"
-    aria-expanded={showVocabulary}
-    onClick={() => setShowVocabulary((v) => !v)}
-    disabled={isBusy || isRecording}
-    >
-    {t("vocabularyButton")}{vocabulary.trim() ? " •" : ""}
-    </button>
-
-    <button
-    className="btn"
-    aria-pressed={vadEnabled}
-    title={t("vadHint")}
-    onClick={toggleVad}
-    disabled={isBusy || isRecording}
-    >
-    {vadEnabled ? t("vadOn") : t("vadOff")}
-    </button>
 
     <button
     className="btn"
@@ -1145,6 +1130,8 @@ export default function App() {
       </div>
     )}
 
+    {deviceLost && <div className="progress__hint">⚠ {t("deviceLost")}</div>}
+
     {appleChosen && !appleInUse && (
       <div className={modelReady ? "progress__hint" : "error"}>
       {modelReady
@@ -1152,7 +1139,7 @@ export default function App() {
         : `⚠ ${t(language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper")}`}
       </div>
     )}
-    {appleInUse && vocabulary.trim() && !showVocabulary && (
+    {appleInUse && vocabulary.trim() && (
       <div className="progress__hint">⚠ {t("engineAppleNoVocabulary")}</div>
     )}
 
@@ -1164,26 +1151,6 @@ export default function App() {
       translations={liveTranslations}
       translationError={liveTranslationError}
       />
-    )}
-
-    {showVocabulary && (
-      <div className="vocabulary">
-      <label className="vocabulary__label" htmlFor="vocabulary-input">
-      {t("vocabularyLabel")}
-      </label>
-      <textarea
-      id="vocabulary-input"
-      className="vocabulary__input"
-      rows={3}
-      maxLength={2000}
-      value={vocabulary}
-      placeholder={t("vocabularyPlaceholder")}
-      onChange={(e) => updateVocabulary(e.target.value)}
-      disabled={isBusy || isRecording}
-      />
-      <div className="vocabulary__hint">{t("vocabularyHint")}</div>
-      {appleInUse && <div className="vocabulary__hint vocabulary__hint--warn">⚠ {t("engineAppleNoVocabulary")}</div>}
-      </div>
     )}
 
     {isBusy && (
@@ -1277,6 +1244,7 @@ export default function App() {
       disabled={isBusy || isRecording}
       backend={llmBackend}
       activeLlmId={activeLlmId}
+      llmDevice={llmDevice}
       onSelectLlm={selectLlm}
       onRefreshBackend={() => refreshLlmBackend()}
       proStatus={proStatus}
@@ -1304,12 +1272,30 @@ export default function App() {
       />
     )}
 
-    {showModelManager && (
-      <ModelManager
+    {showSettings && (
+      <SettingsPanel
+      engine={appleAvailable ? engine : null}
+      onEngine={chooseEngine}
+      models={models}
       activeModelId={activeModelId}
-      onSelectModel={(id) => selectModel(id)}
-      onModelsChanged={(updated) => setModels(updated)}
-      onClose={() => setShowModelManager(false)}
+      onSelectModel={selectModel}
+      onModelsChanged={(updated) => {
+        setModels(updated);
+        setModelReady(updated.some((m) => m.installed));
+      }}
+      devices={devices}
+      whisperDevice={whisperDevice}
+      onWhisperDevice={chooseWhisperDevice}
+      llmDevice={llmDevice}
+      onLlmDevice={chooseLlmDevice}
+      vadEnabled={vadEnabled}
+      onToggleVad={toggleVad}
+      vocabulary={vocabulary}
+      onVocabulary={updateVocabulary}
+      llmBackend={llmBackend}
+      onSelectLlm={selectLlm}
+      onRefreshLlm={() => refreshLlmBackend()}
+      onClose={() => setShowSettings(false)}
       />
     )}
     </div>

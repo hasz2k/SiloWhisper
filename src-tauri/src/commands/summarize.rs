@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri_plugin_shell::process::{Command, CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
-use crate::commands::license;
+use crate::commands::{devices, license};
 use crate::commands::usage::{grant, remaining_in, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
 
 use crate::commands::model::{
@@ -516,6 +516,7 @@ pub async fn summarize_transcript(
     mode: String,
     language: String,
     preferred_llm_id: Option<String>,
+    device: Option<String>,
 ) -> Result<SummaryResult, String> {
     if text.trim().is_empty() {
         return Err("Brak tekstu transkrypcji do przetworzenia.".to_string());
@@ -530,7 +531,7 @@ pub async fn summarize_transcript(
         _ => (text, false),
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
-    let summary = summarize_inner(&run, text, mode, language, preferred_llm_id)
+    let summary = summarize_inner(&run, text, mode, language, preferred_llm_id, device)
         .await
         .map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
@@ -542,35 +543,12 @@ pub async fn summarize_transcript(
     Ok(SummaryResult { text: summary, preview })
 }
 
-pub(crate) async fn spawn_sidecar(
-    app: &AppHandle,
-    cancel_flag: &AtomicBool,
-    model_path: &std::path::Path,
-    spec: &ModelSpec,
-) -> Result<(CommandChild, String, String)> {
-    let model_path_str = model_path
-        .to_str()
-        .ok_or_else(|| anyhow!("Nieprawidłowa ścieżka UTF-8 do modelu LLM"))?
-        .to_string();
-    let port = pick_free_port()?;
-
+/// llama-server z bibliotekami z paczki, jeszcze bez argumentów.
+fn llama_command(app: &AppHandle) -> Result<Command> {
     let mut cmd = app
         .shell()
         .sidecar(SIDECAR_NAME)
-        .map_err(|e| anyhow!("Nie można zainicjować sidecara llama-server: {e}"))?
-        .args([
-            "-m",
-            &model_path_str,
-            "--host",
-            "127.0.0.1",
-            "--port",
-            &port.to_string(),
-            "-ngl",
-            "99",
-            "-c",
-            &SIDECAR_CTX_TOKENS.to_string(),
-        ]);
-
+        .map_err(|e| anyhow!("Nie można zainicjować sidecara llama-server: {e}"))?;
     let lib_dirs = llama_lib_dirs(app);
     if let Some(first) = lib_dirs.first() {
         // ggml ładuje backendy (CPU/Vulkan) dynamicznie m.in. z katalogu roboczego,
@@ -580,6 +558,40 @@ pub(crate) async fn spawn_sidecar(
             cmd = cmd.env(key, value);
         }
     }
+    Ok(cmd)
+}
+
+pub(crate) async fn spawn_sidecar(
+    app: &AppHandle,
+    cancel_flag: &AtomicBool,
+    model_path: &std::path::Path,
+    spec: &ModelSpec,
+    device: Option<&str>,
+) -> Result<(CommandChild, String, String)> {
+    let model_path_str = model_path
+        .to_str()
+        .ok_or_else(|| anyhow!("Nieprawidłowa ścieżka UTF-8 do modelu LLM"))?
+        .to_string();
+    let port = pick_free_port()?;
+
+    let list = if devices::needs_device_list(device) {
+        let out = llama_command(app)?.args(["--list-devices"]).output().await?;
+        format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr))
+    } else {
+        String::new()
+    };
+    let cmd = llama_command(app)?
+        .args([
+            "-m",
+            &model_path_str,
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+            "-c",
+            &SIDECAR_CTX_TOKENS.to_string(),
+        ])
+        .args(devices::llama_args(device, &list));
 
     let (mut rx, child) = cmd
         .spawn()
@@ -760,6 +772,7 @@ async fn summarize_inner(
     mode: String,
     language: String,
     preferred_llm_id: Option<String>,
+    device: Option<String>,
 ) -> Result<String> {
     let mut sidecar_child: Option<CommandChild> = None;
 
@@ -771,7 +784,7 @@ async fn summarize_inner(
             (LlmBackend::Ollama { model: ollama_model }, label)
         }
         Some(BackendChoice::Gguf(path, spec)) => {
-            let (child, url, name) = spawn_sidecar(&run.app, &run.cancel_flag, &path, spec).await?;
+            let (child, url, name) = spawn_sidecar(&run.app, &run.cancel_flag, &path, spec, device.as_deref()).await?;
             sidecar_child = Some(child);
             let label = format!("llama.cpp ({name})");
             (LlmBackend::OpenAi { base_url: url, model: name }, label)

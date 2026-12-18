@@ -1,6 +1,6 @@
 use crate::audio::decode::decode_to_16k_mono;
 use crate::commands::apple_speech::{self, Engine};
-use crate::commands::{capture_mix, diarize, license};
+use crate::commands::{capture_mix, devices, diarize, license};
 use crate::commands::usage::{grant, remaining_in, Feature, Usage, FREE_LIMITS_ENABLED};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState};
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperState};
 
 #[derive(Clone, serde::Serialize)]
 pub struct ProgressPayload {
@@ -187,11 +187,12 @@ pub async fn transcribe_file(
     diarize: Option<bool>,
     num_speakers: Option<u32>,
     engine: Option<String>,
+    device: Option<String>,
 ) -> Result<TranscriptionResult, String> {
     let speakers = diarize.unwrap_or(false).then_some(num_speakers.filter(|n| *n > 0));
     // Silnik macOS tylko na wyraźny wybór użytkownika i tylko dla EN/DE; resztę robi Whisper.
     let engine = apple_speech::engine_for(cfg!(target_os = "macos"), engine.as_deref() == Some("apple"), &language, true);
-    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers, engine)
+    transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers, engine, device)
     .await
     .map_err(|e| e.to_string())
 }
@@ -216,6 +217,8 @@ async fn transcribe_inner(
     // Rozpoznawanie mówców: None = wyłączone, Some(None) = liczba automatycznie, Some(Some(n)) = n mówców.
     speakers: Option<Option<u32>>,
     engine: Engine,
+    // Karta, procesor albo automatycznie (zob. `devices`).
+    device: Option<String>,
 ) -> Result<TranscriptionResult> {
     let file_path = PathBuf::from(&path);
     if !file_path.exists() {
@@ -239,7 +242,7 @@ async fn transcribe_inner(
     }
 
     if speakers.is_some() && diarize::model_paths(&models_dir).is_none() {
-        return Err(anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w oknie „Modele”."));
+        return Err(anyhow!("Brak modeli rozpoznawania mówców. Pobierz je w Ustawieniach."));
     }
 
     // Dekodowanie audio (blokujące – przenieś do spawn_blocking)
@@ -294,7 +297,7 @@ async fn transcribe_inner(
             let app_progress = app.clone();
             let cancel = cancel_flag.clone();
             tokio::task::spawn_blocking(move || {
-                run_whisper(&model_path, &inputs, &language, vocabulary.as_deref(), &cancel, move |percent| {
+                run_whisper(&model_path, device.as_deref(), &inputs, &language, vocabulary.as_deref(), &cancel, move |percent| {
                     let _ = app_progress.emit("transcription-progress", ProgressPayload { percent });
                 })
             })
@@ -396,6 +399,7 @@ async fn run_apple(
 /// Przepisuje kolejno wszystkie wejścia jednym wczytanym modelem. Postęp (0–100) liczony łącznie.
 fn run_whisper(
     model_path: &std::path::Path,
+    device: Option<&str>,
     inputs: &[Input],
     language: &str,
     vocabulary: Option<&str>,
@@ -403,7 +407,7 @@ fn run_whisper(
     on_progress: impl Fn(u8) + Clone + 'static,
 ) -> Result<Vec<(Option<Track>, String, Vec<TranscriptSegment>)>> {
     let model = model_path.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
-    let ctx = WhisperContext::new_with_params(model, WhisperContextParameters::default())
+    let ctx = WhisperContext::new_with_params(model, devices::whisper_params(device))
         .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
     // Słownik nazw i terminów jako podpowiedź (initial prompt).
     let initial_prompt = vocabulary.and_then(build_initial_prompt);
@@ -674,7 +678,7 @@ mod tests {
         let audio = decode_to_16k_mono(std::path::Path::new(&wav)).unwrap();
         let vad_model = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
         let (compacted, spans) = apply_vad(&vad_model, audio).unwrap();
-        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let ctx = WhisperContext::new_with_params(&model, devices::whisper_params(None)).unwrap();
         let mut state = ctx.create_state().unwrap();
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         let lang = std::env::var("AI_TRANSKRYPT_TEST_LANG").unwrap_or_else(|_| "pl".into());
@@ -717,7 +721,7 @@ mod tests {
         eprintln!("oryginał {} s, po VAD {} s, fragmenty {:?}", audio.len() / 16_000, compacted.len() / 16_000, spans);
         assert!(compacted.len() + 16_000 * 10 < audio.len(), "VAD nie wyciął ciszy");
 
-        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let ctx = WhisperContext::new_with_params(&model, devices::whisper_params(None)).unwrap();
         let mut state = ctx.create_state().unwrap();
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_language(Some("pl"));
@@ -749,7 +753,7 @@ mod tests {
         let wav = std::env::var("AI_TRANSKRYPT_TEST_WAV").expect("AI_TRANSKRYPT_TEST_WAV");
         let audio = decode_to_16k_mono(std::path::Path::new(&wav)).unwrap();
         let audio = &audio[..audio.len().min(16_000 * 30)];
-        let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
+        let ctx = WhisperContext::new_with_params(&model, devices::whisper_params(None)).unwrap();
         let mut state = ctx.create_state().unwrap();
         let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
         params.set_language(Some("pl"));
@@ -832,7 +836,7 @@ mod tests {
             .filter_map(|(t, a)| prepare_input(Some(t), a, true, Some(&vad_model)))
             .collect();
         let cancel = Arc::new(AtomicBool::new(false));
-        let parts = run_whisper(&env("AI_TRANSKRYPT_TEST_MODEL"), &inputs, "pl", None, &cancel, |_| {}).unwrap();
+        let parts = run_whisper(&env("AI_TRANSKRYPT_TEST_MODEL"), None, &inputs, "pl", None, &cancel, |_| {}).unwrap();
         let (mut mic, mut sys) = (vec![], vec![]);
         for (t, _, segs) in parts {
             if t == Some(Track::Mic) { mic = segs } else { sys = segs }

@@ -65,6 +65,7 @@ pub fn run() {
             commands::summarize::cancel_summary,
             commands::summarize::list_ollama_models,
             commands::system::get_system_info,
+            commands::devices::list_compute_devices,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
