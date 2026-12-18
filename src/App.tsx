@@ -14,6 +14,7 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
 import { TesterTools } from "./components/TesterTools";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
+import { LiveCaptions } from "./components/LiveCaptions";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -40,6 +41,10 @@ import {
   listAudioSources,
   startSystemCapture,
   stopSystemCapture,
+  liveSupported,
+  startLive,
+  stopLive,
+  LiveCaption,
   checkLlmBackend,
   activeLlmLabel,
   AudioSource,
@@ -64,6 +69,7 @@ const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
+const LIVE_ENABLED_STORAGE_KEY = "ai-transkrypt.live-enabled";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
 /** Silnik rozpoznawania mowy wybrany przez użytkownika ("whisper" albo "apple"). */
 const ENGINE_STORAGE_KEY = "ai-transkrypt.engine";
@@ -140,6 +146,18 @@ export default function App() {
   const [viewKey, setViewKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [canRecord, setCanRecord] = useState(true);
+  /** Napisy na żywo (wersja testowa): czy system je ma, czy włączone, tekst bieżącego nagrania. */
+  const [canLive, setCanLive] = useState(false);
+  const [liveEnabled, setLiveEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(LIVE_ENABLED_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [liveCaptions, setLiveCaptions] = useState<LiveCaption[]>([]);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveActive, setLiveActive] = useState(false);
 
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
   const [selectedSourceId, setSelectedSourceId] = useState<string>("default-system");
@@ -267,6 +285,9 @@ export default function App() {
     captureSupported()
     .then(setCanRecord)
     .catch(() => {});
+    liveSupported()
+    .then(setCanLive)
+    .catch(() => {});
     captureMixSupported()
     .then(setMixSupported)
     .catch(() => {});
@@ -350,6 +371,14 @@ export default function App() {
         await startSystemCapture(selectedSourceId);
       }
       setIsRecording(true);
+      setLiveCaptions([]);
+      setLiveError(null);
+      setLiveActive(false);
+      if (canLive && liveEnabled) {
+        // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
+        setLiveActive(true);
+        startLive(activeModelId, language, vocabulary).catch((e: any) => setLiveError(e?.message ?? String(e)));
+      }
     } catch (e: any) {
       setError(e?.message ?? String(e));
     } finally {
@@ -365,6 +394,9 @@ export default function App() {
   }
 
   async function handleStopCapture() {
+    // Najpierw napisy na żywo: zwalniają model przed pełną transkrypcją.
+    await stopLive().catch(() => {});
+    setLiveActive(false);
     try {
       const wavPath = await stopSystemCapture(recordingStem());
       setIsRecording(false);
@@ -488,6 +520,36 @@ export default function App() {
       setShowHistory(false);
     }
   }
+
+  function toggleLive() {
+    const value = !liveEnabled;
+    setLiveEnabled(value);
+    try {
+      localStorage.setItem(LIVE_ENABLED_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
+  // Zdarzenia napisów na żywo z wątku w Ruście.
+  useEffect(() => {
+    let unCaption: (() => void) | undefined;
+    let unError: (() => void) | undefined;
+    listen<LiveCaption>("live-caption", (event) => {
+      setLiveCaptions((c) => [...c, event.payload]);
+    }).then((fn) => {
+      unCaption = fn;
+    });
+    listen<string>("live-error", (event) => {
+      setLiveError(event.payload);
+    }).then((fn) => {
+      unError = fn;
+    });
+    return () => {
+      if (unCaption) unCaption();
+      if (unError) unError();
+    };
+  }, []);
 
   function toggleVad() {
     const value = !vadEnabled;
@@ -892,6 +954,18 @@ export default function App() {
       </button>
     ))}
 
+    {canRecord && canLive && (
+      <button
+      className="btn"
+      aria-pressed={liveEnabled}
+      title={t("liveHint")}
+      onClick={toggleLive}
+      disabled={isRecording || isStartingCapture}
+      >
+      {liveEnabled ? t("liveOn") : t("liveOff")}
+      </button>
+    )}
+
     {installedModels.length > 1 && (
       <select
       className="btn"
@@ -1022,6 +1096,10 @@ export default function App() {
     )}
     {appleInUse && vocabulary.trim() && !showVocabulary && (
       <div className="progress__hint">⚠ {t("engineAppleNoVocabulary")}</div>
+    )}
+
+    {(liveActive || liveCaptions.length > 0 || liveError) && (
+      <LiveCaptions captions={liveCaptions} error={liveError} />
     )}
 
     {showVocabulary && (

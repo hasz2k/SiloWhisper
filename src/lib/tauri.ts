@@ -273,6 +273,28 @@ export async function captureMixSupported(): Promise<boolean> {
   return invoke<boolean>("capture_mix_supported");
 }
 
+/** Jeden przepisany kawałek z napisów na żywo (zdarzenie `live-caption`). */
+export interface LiveCaption {
+  text: string;
+  audioMs: number;
+  processMs: number;
+}
+
+/** Czy ten system ma napisy na żywo (wersja testowa). */
+export async function liveSupported(): Promise<boolean> {
+  return invoke<boolean>("live_supported");
+}
+
+/** Startuje napisy na żywo dla trwającego nagrania. */
+export async function startLive(modelId: string | undefined, language: string, vocabulary?: string): Promise<void> {
+  return invoke("start_live", { modelId, language, vocabulary });
+}
+
+/** Kończy napisy na żywo i czeka na zwolnienie modelu. */
+export async function stopLive(): Promise<void> {
+  return invoke("stop_live");
+}
+
 export async function getDiagnosticLogs(): Promise<string> {
   return invoke<string>("get_diagnostic_logs");
 }
