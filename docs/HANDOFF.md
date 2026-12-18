@@ -6,6 +6,16 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Panel ustawień i wybór karty (2026-12-18)
+
+- Przycisk „⚙ Ustawienia” zamiast „Modele AI”: silnik (Mac), modele, urządzenie (automatycznie, karta, procesor), wycinanie ciszy,
+  słownik, język programu. Projekt: `docs/superpowers/specs/2026-12-18-panel-ustawien-design.md`.
+- Kod: `src-tauri/src/commands/devices.rs`, `src/components/SettingsPanel.tsx`.
+- Pomiar napisów na żywo (model small, kawałki 6–10 s): RX 5500 XT 0,3–0,4 s, GT 1030 3,5–7 s, Intel HD 630 5,5–8 s, procesor ok. 10 s (nie nadąża).
+- Stop czeka na wątek napisów najwyżej 2 s (na procesorze trwało to 7 s).
+- Bety: `scripts/build-linux-beta.sh` (AppImage), `scripts/build-windows-beta.ps1` (NSIS, jeszcze nieuruchomiony na Windows).
+- Mac: zainstalowana beta 0.5.0-165 zostaje bez zmian; panel trafi tam w wersji finalnej (decyzja właściciela).
+
 ## Wydanie 0.4.5: stan (2026-12-13)
 
 - [x] Wersja 0.4.5, README, scalenie `main`, limit rozpoznawania mówców wyłączony, budowanie paczek Linux i Windows na GitHubie

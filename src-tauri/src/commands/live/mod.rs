@@ -342,7 +342,7 @@ pub async fn start_live(
     Ok(())
 }
 
-/// Kończy napisy na żywo i czeka, aż wątek zwolni model. Bez sesji nic nie robi.
+/// Kończy napisy na żywo i czeka (najwyżej `STOP_WAIT`), aż wątek zwolni model. Bez sesji nic nie robi.
 #[tauri::command]
 pub async fn stop_live(live_state: State<'_, LiveState>) -> Result<(), String> {
     stop_session(&live_state);
@@ -355,11 +355,16 @@ pub fn stop_session(live_state: &LiveState) {
     finish(session);
 }
 
+/// Najdłuższe czekanie na wątki po Stop. Whisper nie przerywa rozpoczętego kodowania kawałka, a na procesorze
+/// trwa ono kilka sekund; wątek z ustawioną flagą kończy się potem sam i zwalnia model.
+const STOP_WAIT: Duration = Duration::from_secs(2);
+
 fn finish(session: Option<Session>) {
     if let Some(Session { stop, threads }) = session {
         stop.store(true, Ordering::Relaxed);
-        for t in threads {
-            let _ = t.join();
+        let deadline = Instant::now() + STOP_WAIT;
+        while threads.iter().any(|t| !t.is_finished()) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
 }
@@ -367,6 +372,21 @@ fn finish(session: Option<Session>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stop_does_not_wait_for_a_slow_chunk() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let slow = std::thread::spawn(|| std::thread::sleep(Duration::from_secs(6)));
+        let started = Instant::now();
+        finish(Some(Session { stop: Arc::clone(&stop), threads: vec![slow] }));
+        assert!(stop.load(Ordering::Relaxed));
+        assert!(started.elapsed() < Duration::from_secs(4));
+        // Szybki wątek: bez zbędnego czekania.
+        let quick = std::thread::spawn(|| {});
+        let started = Instant::now();
+        finish(Some(Session { stop, threads: vec![quick] }));
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
 
     #[test]
     fn mix_takes_common_length() {
