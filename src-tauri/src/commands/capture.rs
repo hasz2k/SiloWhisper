@@ -77,7 +77,10 @@ pub async fn start_system_capture(
 pub async fn stop_system_capture(
     file_stem: Option<String>,
     state: State<'_, CaptureState>,
+    live: State<'_, super::live::LiveState>,
 ) -> Result<String, String> {
+    // Napisy na żywo kończą się razem z nagraniem i zwalniają model przed pełną transkrypcją.
+    super::live::stop_session(&live);
     let path = platform::stop_system_capture(state)?;
     match file_stem {
         Some(stem) => super::capture_mix::rename_recording(std::path::Path::new(&path), &stem)

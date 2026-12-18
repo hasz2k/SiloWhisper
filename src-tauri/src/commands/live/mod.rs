@@ -66,6 +66,16 @@ fn mix_ready(pending: &mut [Vec<f32>]) -> Vec<f32> {
     out
 }
 
+/// Zaległość, powyżej której najstarszy dźwięk jest pomijany (sprzęt nie nadąża).
+const MAX_BACKLOG: usize = 30 * RATE;
+
+/// Przycina bufor do `MAX_BACKLOG` od końca; zwraca liczbę pominiętych próbek.
+fn trim_backlog(buf: &mut Vec<f32>) -> usize {
+    let excess = buf.len().saturating_sub(MAX_BACKLOG);
+    buf.drain(..excess);
+    excess
+}
+
 /// Końcówka tekstu (pełne słowa, najwyżej `PROMPT_TAIL_CHARS` znaków).
 fn tail_chars(text: &str) -> &str {
     let count = text.chars().count();
@@ -78,7 +88,8 @@ fn tail_chars(text: &str) -> &str {
 }
 
 /// Główna pętla. `drain_on_stop`: po ustawieniu stopu przepisz jeszcze resztę bufora (testy);
-/// w programie false, żeby Stop nie czekał na Whispera.
+/// w programie false, żeby Stop nie czekał na Whispera. `still_recording`: false kończy pętlę
+/// (nagranie zatrzymane inną drogą albo zaczęło się nowe), żeby wątek nie trzymał modelu.
 #[allow(clippy::too_many_arguments)]
 fn run_loop(
     mut sources: Vec<WavTail>,
@@ -88,16 +99,19 @@ fn run_loop(
     vocabulary: Option<&str>,
     stop: &AtomicBool,
     drain_on_stop: bool,
+    still_recording: &dyn Fn() -> bool,
     mut emit: impl FnMut(Caption),
 ) -> Result<()> {
     let mut state = whisper.create_state().map_err(|e| anyhow!("Nie można utworzyć stanu Whispera: {e}"))?;
     let mut pending: Vec<Vec<f32>> = vec![Vec::new(); sources.len()];
     let mut buf: Vec<f32> = Vec::new();
     let mut previous = String::new();
+    // Próbki pominięte, bo sprzęt nie nadążał; sygnalizowane „…” przed następnym tekstem.
+    let mut skipped = 0usize;
 
     loop {
         let stopping = stop.load(Ordering::Relaxed);
-        if stopping && !drain_on_stop {
+        if (stopping && !drain_on_stop) || !still_recording() {
             return Ok(());
         }
         for (src, p) in sources.iter_mut().zip(pending.iter_mut()) {
@@ -111,6 +125,7 @@ fn run_loop(
             }
         }
         buf.extend(mix_ready(&mut pending));
+        skipped += trim_backlog(&mut buf);
 
         while !buf.is_empty() {
             if buf.len() < chunker::MIN_LEN && !stopping {
@@ -174,7 +189,11 @@ fn run_loop(
                         .filter(|t| !t.is_empty())
                         .collect::<Vec<_>>()
                         .join(" ");
-                    let text = strip_repeat(&previous, &raw);
+                    let mut text = strip_repeat(&previous, &raw);
+                    if !text.is_empty() && skipped > 0 {
+                        text = format!("… {text}");
+                        skipped = 0;
+                    }
                     if !text.is_empty() {
                         previous = format!("{previous} {text}");
                         emit(Caption {
@@ -203,7 +222,9 @@ pub async fn start_live(
     capture_state: State<'_, CaptureState>,
     live_state: State<'_, LiveState>,
 ) -> Result<(), String> {
-    stop_session(&live_state);
+    // Blokada przez cały start: równoległy start albo Stop poczeka, aż sesja zostanie zapisana.
+    let mut session = live_state.session.lock().unwrap_or_else(|e| e.into_inner());
+    finish(session.take());
     let files = capture::live_files(&capture_state);
     if files.is_empty() {
         return Err("Napisy na żywo działają tylko w trakcie nagrywania".to_string());
@@ -226,8 +247,13 @@ pub async fn start_live(
             let path = model.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
             let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default())
                 .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
-            let sources = files.into_iter().map(WavTail::new).collect();
-            run_loop(sources, &ctx, &vad_model, &language, vocabulary.as_deref(), &flag, false, |c| {
+            // Wczytywania modelu nie da się przerwać: Stop w tym czasie sprawdzamy dopiero tutaj.
+            if flag.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            let sources = files.iter().cloned().map(WavTail::new).collect();
+            let still_recording = || capture::live_files(&app.state::<CaptureState>()) == files;
+            run_loop(sources, &ctx, &vad_model, &language, vocabulary.as_deref(), &flag, false, &still_recording, |c| {
                 let _ = app.emit("live-caption", c);
             })
         };
@@ -236,7 +262,7 @@ pub async fn start_live(
             let _ = app.emit("live-error", e.to_string());
         }
     });
-    *live_state.session.lock().unwrap() = Some((stop, handle));
+    *session = Some((stop, handle));
     Ok(())
 }
 
@@ -247,8 +273,13 @@ pub async fn stop_live(live_state: State<'_, LiveState>) -> Result<(), String> {
     Ok(())
 }
 
-fn stop_session(live_state: &LiveState) {
-    let session = live_state.session.lock().unwrap().take();
+/// Kończy napisy na żywo (wołane też przez `stop_system_capture`). Blokada tylko na czas `take`.
+pub fn stop_session(live_state: &LiveState) {
+    let session = live_state.session.lock().unwrap_or_else(|e| e.into_inner()).take();
+    finish(session);
+}
+
+fn finish(session: Option<(Arc<AtomicBool>, JoinHandle<()>)>) {
     if let Some((stop, handle)) = session {
         stop.store(true, Ordering::Relaxed);
         let _ = handle.join();
@@ -275,6 +306,17 @@ mod tests {
         let out = mix_ready(&mut p);
         assert_eq!(out.len(), MAX_SKEW + 10);
         assert!(p[0].is_empty());
+    }
+
+    #[test]
+    fn backlog_keeps_newest_30_s() {
+        let mut buf: Vec<f32> = (0..40 * RATE).map(|i| i as f32).collect();
+        assert_eq!(trim_backlog(&mut buf), 10 * RATE);
+        assert_eq!(buf.len(), MAX_BACKLOG);
+        assert_eq!(buf[0], (10 * RATE) as f32);
+        let mut short = vec![0.0f32; 20 * RATE];
+        assert_eq!(trim_backlog(&mut short), 0);
+        assert_eq!(short.len(), 20 * RATE);
     }
 
     #[test]
@@ -305,7 +347,7 @@ mod tests {
         });
         let started = Instant::now();
         let mut count = 0;
-        run_loop(vec![WavTail::new(PathBuf::from(wav))], &ctx, &vad_model, &lang, None, &stop, false, |c| {
+        run_loop(vec![WavTail::new(PathBuf::from(wav))], &ctx, &vad_model, &lang, None, &stop, false, &|| true, |c| {
             count += 1;
             println!("[t={:.1}s] [{} ms / {} ms] {}", started.elapsed().as_secs_f32(), c.audio_ms, c.process_ms, c.text);
         })
@@ -328,7 +370,7 @@ mod tests {
         let ctx = WhisperContext::new_with_params(&model, WhisperContextParameters::default()).unwrap();
         let stop = AtomicBool::new(true);
         let mut captions = Vec::new();
-        run_loop(vec![WavTail::new(wav)], &ctx, &vad_model, "pl", None, &stop, true, |c| {
+        run_loop(vec![WavTail::new(wav)], &ctx, &vad_model, "pl", None, &stop, true, &|| true, |c| {
             println!("[{} ms / {} ms] {}", c.audio_ms, c.process_ms, c.text);
             captions.push(c);
         })
