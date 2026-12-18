@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 # Wyższy numer niż wydane 0.5.0, żeby beta nie proponowała „aktualizacji” do starszej wersji.
 version="0.5.1-$(git rev-list --count HEAD)"
 target="$PWD/src-tauri/target/release"
-rm -f "$target"/bundle/appimage/*Beta*
+rm -rf "$target"/bundle/appimage/*Beta*
 # linuxdeploy (AppImage) szuka bibliotek llama-server w systemie, a one są w resources/llama-libs.
 export LD_LIBRARY_PATH="$PWD/src-tauri/resources/llama-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export GGML_NATIVE=OFF APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1
