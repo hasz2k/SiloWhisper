@@ -11,10 +11,12 @@ interface Props {
   translationError: string | null;
   /** Tłumaczy zapasowy model zamiast wybranego. */
   fallback: LiveFallback | null;
+  /** Nazwa wczytywanego modelu tłumaczenia; puste = nic się nie wczytuje. */
+  loadingModel: string;
 }
 
 /** Podgląd napisów na żywo w trakcie nagrywania, z czasem przepisania ostatniego kawałka. */
-export function LiveCaptions({ captions, error, translateTo, translations, translationError, fallback }: Props) {
+export function LiveCaptions({ captions, error, translateTo, translations, translationError, fallback, loadingModel }: Props) {
   const { t } = useLanguage();
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -62,6 +64,7 @@ export function LiveCaptions({ captions, error, translateTo, translations, trans
           {translateTo && lastTr && ` · ${t("liveTranslateInfo").replace("{proc}", sec(lastTr.processMs))}`}
         </div>
       )}
+      {loadingModel && <div className="live__fallback">⏳ {t("liveTranslateLoading").replace("{model}", () => loadingModel)}</div>}
       {fallback && (
         <div className="live__fallback">
           ℹ {t(fallback.ollamaOff ? "liveFallbackOllamaOff" : "liveFallbackMissing")

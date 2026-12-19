@@ -186,6 +186,7 @@ export default function App() {
   const [liveTranslations, setLiveTranslations] = useState<LiveTranslation[]>([]);
   const [liveTranslationError, setLiveTranslationError] = useState<string | null>(null);
   const [liveFallback, setLiveFallback] = useState<LiveFallback | null>(null);
+  const [liveLoadingModel, setLiveLoadingModel] = useState("");
   /** Język tłumaczenia bieżącego nagrania (zmiana wyboru w trakcie nie myli panelu). */
   const [liveSessionTranslateTo, setLiveSessionTranslateTo] = useState("");
 
@@ -456,6 +457,7 @@ export default function App() {
       setLiveTranslations([]);
       setLiveTranslationError(null);
       setLiveFallback(null);
+      setLiveLoadingModel("");
       setLiveActive(false);
       if (canLive && liveEnabled) {
         // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
@@ -639,6 +641,7 @@ export default function App() {
     let unTr: (() => void) | undefined;
     let unTrError: (() => void) | undefined;
     let unFallback: (() => void) | undefined;
+    let unLoading: (() => void) | undefined;
     listen<LiveTranslation>("live-translation", (event) => {
       setLiveTranslations((tr) => [...tr, event.payload]);
     }).then((fn) => {
@@ -653,6 +656,11 @@ export default function App() {
       setLiveFallback(event.payload);
     }).then((fn) => {
       unFallback = fn;
+    });
+    listen<string>("live-translation-loading", (event) => {
+      setLiveLoadingModel(event.payload);
+    }).then((fn) => {
+      unLoading = fn;
     });
     listen<LiveCaption>("live-caption", (event) => {
       setLiveCaptions((c) => [...c, event.payload]);
@@ -670,6 +678,7 @@ export default function App() {
       if (unTr) unTr();
       if (unTrError) unTrError();
       if (unFallback) unFallback();
+      if (unLoading) unLoading();
     };
   }, []);
 
@@ -1191,6 +1200,7 @@ export default function App() {
       translations={liveTranslations}
       translationError={liveTranslationError}
       fallback={liveFallback}
+      loadingModel={liveLoadingModel}
       />
     )}
 

@@ -103,6 +103,9 @@ pub fn take_batch(queue: &mut Vec<Piece>, target: &str) -> Option<(Vec<u64>, Str
     Some((ids, text))
 }
 
+/// Kontekst Ollamy: ten sam przy wczytywaniu i tłumaczeniu, bo inna wartość wczytuje model od nowa.
+const OLLAMA_CTX: u32 = 4096;
+
 /// Adres i treść zapytania bez strumieniowania.
 pub fn request(endpoint: &Endpoint, system: &str, user: &str) -> (String, Value) {
     let messages = json!([
@@ -113,7 +116,7 @@ pub fn request(endpoint: &Endpoint, system: &str, user: &str) -> (String, Value)
         Endpoint::Ollama { model } => (
             format!("{OLLAMA_BASE_URL}/api/chat"),
             json!({ "model": model, "stream": false, "think": false, "messages": messages,
-                    "options": { "temperature": 0.2, "num_ctx": 4096 } }),
+                    "options": { "temperature": 0.2, "num_ctx": OLLAMA_CTX } }),
         ),
         Endpoint::OpenAi { base_url, model } => (
             format!("{base_url}/v1/chat/completions"),
@@ -167,10 +170,21 @@ fn tail(text: &str, max: usize) -> String {
     text.chars().skip(count.saturating_sub(max)).collect()
 }
 
-/// Wątek tłumacza: działa do ustawienia `stop` albo zamknięcia kanału. Błędy idą jako `live-translation-error`.
+/// Wczytywanie modelu z wolnego dysku trwa nawet minuty (pendrive, 2026-12-19).
+const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Wątek tłumacza: działa do ustawienia `stop` albo zamknięcia kanału. Błędy idą jako `live-translation-error`,
+/// a nazwa wczytywanego modelu jako `live-translation-loading` (pusta: koniec wczytywania).
 pub fn run(app: AppHandle, preferred_llm: Option<String>, device: Option<String>, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
     tauri::async_runtime::block_on(async move {
-        if let Err(e) = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), &target, &rx, &stop).await {
+        let result = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), &target, &rx, &stop).await;
+        let _ = app.emit("live-translation-loading", "");
+        if let Err(e) = result {
+            // Stop w trakcie wczytywania przerywa start modelu: to nie jest błąd.
+            if stop.load(Ordering::Relaxed) {
+                super::log_line(&format!("tłumacz: przerwany przez Stop: {e}"));
+                return;
+            }
             super::log_line(&format!("tłumacz: błąd: {e}"));
             let _ = app.emit("live-translation-error", e.to_string());
         }
@@ -194,16 +208,30 @@ async fn run_inner(
         super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {})", f.used, f.wanted, f.ollama_off));
         let _ = app.emit("live-translation-fallback", f);
     }
+    let started = Instant::now();
+    let loading = |name: &str| {
+        super::log_line(&format!("tłumacz: wczytywanie modelu „{name}”"));
+        let _ = app.emit("live-translation-loading", name);
+    };
     let endpoint = match choice {
-        Some(BackendChoice::Ollama(model)) => Endpoint::Ollama { model },
+        Some(BackendChoice::Ollama(model)) => {
+            loading(&model);
+            if !load_ollama(OLLAMA_BASE_URL, &model, stop).await? {
+                super::log_line("tłumacz: Stop przerwał wczytywanie modelu, nic nie przetłumaczono");
+                return Ok(());
+            }
+            Endpoint::Ollama { model }
+        }
         Some(BackendChoice::Gguf(path, spec)) => {
+            loading(spec.name);
             let (c, base_url, model) = spawn_sidecar(app, stop, &path, spec, device).await?;
             child = Some(c);
             Endpoint::OpenAi { base_url, model }
         }
         None => return Err(anyhow!("Brak modelu AI do tłumaczenia. Pobierz model w Ustawieniach albo uruchom Ollamę.")),
     };
-    super::log_line(&format!("tłumacz: {endpoint:?}, cel {target}"));
+    super::log_line(&format!("tłumacz: {endpoint:?}, cel {target}, model gotowy po {} ms", started.elapsed().as_millis()));
+    let _ = app.emit("live-translation-loading", "");
     let result = translate_loop(&endpoint, target, target_name, rx, stop, |t| {
         let _ = app.emit("live-translation", t);
     })
@@ -212,6 +240,38 @@ async fn run_inner(
         let _ = c.kill();
     }
     result
+}
+
+/// Każe Ollamie wczytać model (puste `messages`), z tym samym kontekstem co tłumaczenie, żeby nie wczytywała go ponownie.
+/// `false`: Stop przerwał czekanie.
+async fn load_ollama(base_url: &str, model: &str, stop: &AtomicBool) -> Result<bool> {
+    let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(10)).timeout(LOAD_TIMEOUT).build()?;
+    let payload = json!({ "model": model, "stream": false, "messages": [], "options": { "num_ctx": OLLAMA_CTX } });
+    let resp = tokio::select! {
+        r = client.post(format!("{base_url}/api/chat")).json(&payload).send() => r.map_err(|e| anyhow!("Nie można wczytać modelu „{model}” w Ollamie: {e}"))?,
+        _ = wait_for_stop(stop) => return Ok(false),
+    };
+    let status = resp.status();
+    if !status.is_success() {
+        let body = resp.text().await.unwrap_or_default();
+        return Err(anyhow!("Nie można wczytać modelu „{model}” w Ollamie ({status}): {}", body.chars().take(300).collect::<String>()));
+    }
+    Ok(true)
+}
+
+async fn wait_for_stop(stop: &AtomicBool) {
+    while !stop.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Wpis w logu po Stop: ile kawałków zostało bez tłumaczenia.
+fn log_unfinished(in_flight: usize, queue: &mut Vec<Piece>, rx: &Receiver<Piece>, target: &str) {
+    queue.extend(rx.try_iter());
+    let left = in_flight + take_batch(queue, target).map_or(0, |(ids, _)| ids.len());
+    if left > 0 {
+        super::log_line(&format!("tłumacz: Stop, kawałków bez tłumaczenia: {left}"));
+    }
 }
 
 /// Jedno zapytanie do modelu. `None`: Stop przerwał czekanie (porzucone połączenie kończy generowanie).
@@ -225,7 +285,7 @@ async fn ask(client: &reqwest::Client, endpoint: &Endpoint, system: &str, text: 
     };
     let (status, body) = tokio::select! {
         r = send => r.map_err(|e| anyhow!("Błąd połączenia z modelem AI: {e}"))?,
-        _ = async { while !stop.load(Ordering::Relaxed) { tokio::time::sleep(Duration::from_millis(100)).await } } => return Ok(None),
+        _ = wait_for_stop(stop) => return Ok(None),
     };
     if !status.is_success() {
         return Err(anyhow!("Model AI zwrócił błąd {status}: {}", body.chars().take(300).collect::<String>()));
@@ -250,6 +310,7 @@ async fn translate_loop(
     let mut queue: Vec<Piece> = Vec::new();
     loop {
         if stop.load(Ordering::Relaxed) {
+            log_unfinished(0, &mut queue, rx, target);
             return Ok(());
         }
         while let Ok(p) = rx.try_recv() {
@@ -261,12 +322,16 @@ async fn translate_loop(
         };
         let started = Instant::now();
         let Some(mut translated) = ask(&client, endpoint, &system, &text, stop).await? else {
+            log_unfinished(ids.len(), &mut queue, rx, target);
             return Ok(());
         };
         if has_cjk(&translated) {
             super::log_line(&format!("tłumacz: obce znaki, ponawiam: {translated:?}"));
             match ask(&client, endpoint, &strict, &text, stop).await? {
-                None => return Ok(()),
+                None => {
+                    log_unfinished(ids.len(), &mut queue, rx, target);
+                    return Ok(());
+                }
                 // Drugi raz źle: zostaje oryginał na ekranie.
                 Some(second) if has_cjk(&second) => {
                     super::log_line(&format!("tłumacz: znowu obce znaki, zostaje oryginał: {second:?}"));
@@ -464,6 +529,41 @@ mod tests {
         assert_eq!(requests, 3);
         assert_eq!(got.len(), 1);
         assert_eq!((got[0].ids.as_slice(), got[0].text.as_str()), ([2u64].as_slice(), "Dzień dobry."));
+    }
+
+    #[test]
+    fn stop_interrupts_loading_the_model() {
+        // Serwer przyjmuje połączenie i nie odpowiada, jak Ollama wczytująca duży model.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let stop = Arc::new(AtomicBool::new(false));
+        let timer = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            timer.store(true, Ordering::Relaxed);
+        });
+        let started = Instant::now();
+        assert!(!tauri::async_runtime::block_on(load_ollama(&url, "x", &stop)).unwrap());
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    /// Prawdziwa Ollama: wczytanie, a potem zapytanie bez ponownego wczytywania.
+    /// Uruchom: LIVE_TEST_OLLAMA=gemma4:e4b-it-qat cargo test ollama_loads_before -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn ollama_loads_before_the_first_question() {
+        let model = std::env::var("LIVE_TEST_OLLAMA").expect("LIVE_TEST_OLLAMA");
+        let stop = AtomicBool::new(false);
+        tauri::async_runtime::block_on(async {
+            let t = Instant::now();
+            assert!(load_ollama(OLLAMA_BASE_URL, &model, &stop).await.unwrap());
+            println!("wczytanie: {} ms", t.elapsed().as_millis());
+            let t = Instant::now();
+            let endpoint = Endpoint::Ollama { model: model.clone() };
+            let text = ask(&reqwest::Client::new(), &endpoint, &system_prompt("Polish"), "Good morning, captain.", &stop).await.unwrap().unwrap();
+            println!("pierwsze tłumaczenie: {} ms: {text}", t.elapsed().as_millis());
+            assert!(load_ollama(OLLAMA_BASE_URL, "nie-ma-takiego-modelu", &stop).await.is_err());
+        });
     }
 
     #[test]
