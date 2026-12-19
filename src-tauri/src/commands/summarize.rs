@@ -247,13 +247,15 @@ pub(crate) enum BackendChoice {
 }
 
 /// Wybór użytkownika ma pierwszeństwo. Gdy wybranego modelu nie ma (Ollama
-/// wyłączona, plik usunięty) albo niczego nie wybrano — automat: Ollama, potem GGUF.
+/// wyłączona, plik usunięty) albo niczego nie wybrano — automat: Ollama, potem GGUF
+/// (`gguf_first`, jeśli jest pobrany, inaczej pierwszy z listy).
 pub(crate) fn choose_backend(
     app: &AppHandle,
     preferred: Option<&str>,
     ollama: Option<&[OllamaTagItem]>,
+    gguf_first: Option<&str>,
 ) -> Option<BackendChoice> {
-    choose_backend_in(models_dir(app).ok().as_deref(), preferred, ollama)
+    choose_backend_in(models_dir(app).ok().as_deref(), preferred, ollama, gguf_first)
 }
 
 /// Jak `choose_backend`, dla podanego katalogu modeli.
@@ -261,6 +263,7 @@ pub(crate) fn choose_backend_in(
     models: Option<&Path>,
     preferred: Option<&str>,
     ollama: Option<&[OllamaTagItem]>,
+    gguf_first: Option<&str>,
 ) -> Option<BackendChoice> {
     let ollama_names: Vec<String> = ollama
         .unwrap_or_default()
@@ -286,7 +289,7 @@ pub(crate) fn choose_backend_in(
     if let Some(name) = pick_ollama_model(&ollama_names) {
         return Some(BackendChoice::Ollama(name));
     }
-    installed_llm_in(models?, None)
+    installed_llm_in(models?, gguf_first)
         .ok()
         .map(|(path, spec)| BackendChoice::Gguf(path, spec))
 }
@@ -297,7 +300,7 @@ pub async fn check_llm_backend(
     preferred_llm_id: Option<String>,
 ) -> Result<LlmBackendStatus, String> {
     let tags = ollama_tags().await;
-    let choice = choose_backend(&app, preferred_llm_id.as_deref(), tags.as_deref());
+    let choice = choose_backend(&app, preferred_llm_id.as_deref(), tags.as_deref(), None);
     let (ollama_model, sidecar_model_name, active_backend) = match &choice {
         Some(BackendChoice::Ollama(name)) => (Some(name.clone()), None, Some("ollama")),
         Some(BackendChoice::Gguf(_, spec)) => (None, Some(spec.name.to_string()), Some("llama.cpp")),
@@ -786,7 +789,7 @@ async fn summarize_inner(
     let mut sidecar_child: Option<CommandChild> = None;
 
     let tags = ollama_tags().await;
-    let choice = choose_backend(&run.app, preferred_llm_id.as_deref(), tags.as_deref());
+    let choice = choose_backend(&run.app, preferred_llm_id.as_deref(), tags.as_deref(), None);
     let (backend, backend_label) = match choice {
         Some(BackendChoice::Ollama(ollama_model)) => {
             let label = format!("Ollama ({ollama_model})");

@@ -73,6 +73,12 @@ pub fn lang_name(code: &str) -> Option<&'static str> {
     }
 }
 
+/// Wbudowany model, od którego zaczyna automat. Na polski Bielik 4.5B tłumaczy dużo lepiej niż Qwen 2.5 3B
+/// i nadąża na karcie (test na Windows 2026-12-19); na inne języki zostaje kolejność z listy.
+fn best_gguf(target: &str) -> Option<&'static str> {
+    (target == "pl").then_some("bielik-4.5b")
+}
+
 pub fn system_prompt(target: &str) -> String {
     format!(
         "You translate live speech captions into {target}. Translate the user's text into {target}. \
@@ -173,7 +179,7 @@ async fn run_inner(
     let target_name = lang_name(target).ok_or_else(|| anyhow!("Nieobsługiwany język tłumaczenia: {target}"))?;
     let tags = ollama_tags().await;
     let mut child = None;
-    let choice = choose_backend(app, preferred_llm, tags.as_deref());
+    let choice = choose_backend(app, preferred_llm, tags.as_deref(), best_gguf(target));
     // Przed startem modelu, bo jego wczytywanie trwa.
     if let Some(f) = choice.as_ref().and_then(|c| fallback(preferred_llm, c, tags.is_some())) {
         super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {})", f.used, f.wanted, f.ollama_off));
@@ -317,11 +323,35 @@ mod tests {
         let empty = std::env::temp_dir().join(format!("silowhisper-no-models-{}", std::process::id()));
         std::fs::create_dir_all(&empty).unwrap();
         for preferred in [None, Some("ollama:gemma4:e4b"), Some("bielik-4.5b")] {
-            assert!(choose_backend_in(Some(&empty), preferred, None).is_none());
-            assert!(choose_backend_in(Some(&empty), preferred, Some(&[])).is_none());
-            assert!(choose_backend_in(None, preferred, None).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, None, None).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, Some(&[]), None).is_none());
+            assert!(choose_backend_in(None, preferred, None, None).is_none());
         }
         std::fs::remove_dir(&empty).unwrap();
+    }
+
+    /// Pliki rzadkie: właściwy rozmiar bez zajmowania dysku (na Windows `set_len` rezerwuje miejsce).
+    #[cfg(unix)]
+    #[test]
+    fn polish_fallback_prefers_bielik() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("silowhisper-gguf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let install = |id: &str| {
+            let spec = AVAILABLE_LLM_MODELS.iter().find(|m| m.id == id).unwrap();
+            let mut f = std::fs::File::create(dir.join(spec.filename)).unwrap();
+            f.write_all(b"GGUF").unwrap();
+            f.set_len(spec.size_bytes).unwrap();
+        };
+        let picked = |target: &str| match choose_backend_in(Some(&dir), Some("ollama:gemma4:e4b"), None, best_gguf(target)) {
+            Some(BackendChoice::Gguf(_, spec)) => spec.id,
+            _ => "brak",
+        };
+        install("qwen2.5-3b");
+        assert_eq!(picked("pl"), "qwen2.5-3b");
+        install("bielik-4.5b");
+        assert_eq!((picked("pl"), picked("de"), picked("en")), ("bielik-4.5b", "qwen2.5-3b", "qwen2.5-3b"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
