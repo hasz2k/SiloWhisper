@@ -152,6 +152,15 @@ pub fn clean_output(raw: &str) -> String {
     s.trim().to_string()
 }
 
+/// Znaki chińskie, japońskie albo koreańskie (także ich interpunkcja). W tłumaczeniu na pl, en i de to błąd:
+/// małe modele Qwen wtrącają je w środek zdania.
+fn has_cjk(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(c, '\u{3000}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'
+            | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{3FFFF}')
+    })
+}
+
 /// Ostatnie znaki tekstu (kontekst dla następnego zapytania).
 fn tail(text: &str, max: usize) -> String {
     let count = text.chars().count();
@@ -205,6 +214,25 @@ async fn run_inner(
     result
 }
 
+/// Jedno zapytanie do modelu. `None`: Stop przerwał czekanie (porzucone połączenie kończy generowanie).
+async fn ask(client: &reqwest::Client, endpoint: &Endpoint, system: &str, text: &str, stop: &AtomicBool) -> Result<Option<String>> {
+    let (url, payload) = request(endpoint, system, &user_prompt(text));
+    let send = async {
+        let resp = client.post(&url).json(&payload).send().await?;
+        let status = resp.status();
+        let body = resp.text().await?;
+        Ok::<_, reqwest::Error>((status, body))
+    };
+    let (status, body) = tokio::select! {
+        r = send => r.map_err(|e| anyhow!("Błąd połączenia z modelem AI: {e}"))?,
+        _ = async { while !stop.load(Ordering::Relaxed) { tokio::time::sleep(Duration::from_millis(100)).await } } => return Ok(None),
+    };
+    if !status.is_success() {
+        return Err(anyhow!("Model AI zwrócił błąd {status}: {}", body.chars().take(300).collect::<String>()));
+    }
+    parse_response(&body).map(Some)
+}
+
 async fn translate_loop(
     endpoint: &Endpoint,
     target: &str,
@@ -218,6 +246,7 @@ async fn translate_loop(
         .timeout(Duration::from_secs(120))
         .build()?;
     let system = system_prompt(target_name);
+    let strict = format!("{system} Write only in {target_name}, using only the Latin alphabet.");
     let mut queue: Vec<Piece> = Vec::new();
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -231,22 +260,21 @@ async fn translate_loop(
             continue;
         };
         let started = Instant::now();
-        let (url, payload) = request(endpoint, &system, &user_prompt(&text));
-        let send = async {
-            let resp = client.post(&url).json(&payload).send().await?;
-            let status = resp.status();
-            let body = resp.text().await?;
-            Ok::<_, reqwest::Error>((status, body))
+        let Some(mut translated) = ask(&client, endpoint, &system, &text, stop).await? else {
+            return Ok(());
         };
-        // Stop przerywa czekanie na model (porzucone połączenie kończy generowanie).
-        let (status, body) = tokio::select! {
-            r = send => r.map_err(|e| anyhow!("Błąd połączenia z modelem AI: {e}"))?,
-            _ = async { while !stop.load(Ordering::Relaxed) { tokio::time::sleep(Duration::from_millis(100)).await } } => return Ok(()),
-        };
-        if !status.is_success() {
-            return Err(anyhow!("Model AI zwrócił błąd {status}: {}", body.chars().take(300).collect::<String>()));
+        if has_cjk(&translated) {
+            super::log_line(&format!("tłumacz: obce znaki, ponawiam: {translated:?}"));
+            match ask(&client, endpoint, &strict, &text, stop).await? {
+                None => return Ok(()),
+                // Drugi raz źle: zostaje oryginał na ekranie.
+                Some(second) if has_cjk(&second) => {
+                    super::log_line(&format!("tłumacz: znowu obce znaki, zostaje oryginał: {second:?}"));
+                    continue;
+                }
+                Some(second) => translated = second,
+            }
         }
-        let translated = parse_response(&body)?;
         let process_ms = started.elapsed().as_millis() as u64;
         super::log_line(&format!("tłumacz: {} kawałków, {process_ms} ms: {:?}", ids.len(), tail(&translated, 120)));
         if !translated.is_empty() {
@@ -352,6 +380,90 @@ mod tests {
         install("bielik-4.5b");
         assert_eq!((picked("pl"), picked("de"), picked("en")), ("bielik-4.5b", "qwen2.5-3b", "qwen2.5-3b"));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn detects_cjk_but_not_polish_or_german() {
+        // Prawdziwe odpowiedzi Qwen 2.5 3B (Windows, 2026-12-19).
+        for bad in ["Jak rozwiązać sznury, które je牢你？", "Nie wierź w一切都你思考的每一件事。", "z力a hard", "カナ", "한국"] {
+            assert!(has_cjk(bad), "{bad}");
+        }
+        for good in ["Zażółć gęślą jaźń… „tak” — nie?", "Größe, Übung, Straße", "50 °C × 2 → 100 €", "Привет", ""] {
+            assert!(!has_cjk(good), "{good}");
+        }
+    }
+
+    /// Serwer HTTP z przygotowanymi odpowiedziami; zwraca adres i licznik zapytań.
+    fn fake_llm(answers: Vec<&'static str>) -> (Endpoint, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let served = Arc::clone(&count);
+        std::thread::spawn(move || {
+            for answer in answers {
+                let (mut conn, _) = listener.accept().unwrap();
+                // Nagłówki i treść według Content-Length.
+                let mut got = Vec::new();
+                let mut buf = [0u8; 4096];
+                loop {
+                    let n = conn.read(&mut buf).unwrap();
+                    got.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&got).to_lowercase();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let len: usize = text.split("content-length: ").nth(1).and_then(|r| r.lines().next()).unwrap().trim().parse().unwrap();
+                        if got.len() >= end + 4 + len || n == 0 {
+                            break;
+                        }
+                    }
+                }
+                served.fetch_add(1, Ordering::SeqCst);
+                let body = json!({ "choices": [{ "message": { "content": answer } }] }).to_string();
+                write!(conn, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+        });
+        (Endpoint::OpenAi { base_url, model: "test".into() }, count)
+    }
+
+    /// Wysyła zdania po kolei i zbiera tłumaczenia, aż serwer odpowie `requests` razy.
+    fn translate_with_fake(answers: Vec<&'static str>, lines: &[&str]) -> (Vec<Translation>, usize) {
+        let requests = answers.len();
+        let (endpoint, count) = fake_llm(answers);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut got = Vec::new();
+        let (lines, feeder_stop, seen) = (lines.iter().map(|l| l.to_string()).collect::<Vec<_>>(), Arc::clone(&stop), Arc::clone(&count));
+        let feeder = std::thread::spawn(move || {
+            for (i, text) in lines.into_iter().enumerate() {
+                tx.send(Piece { id: i as u64 + 1, text, lang: "en".into() }).unwrap();
+                std::thread::sleep(Duration::from_millis(700));
+            }
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while seen.load(Ordering::SeqCst) < requests && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            std::thread::sleep(Duration::from_millis(300));
+            feeder_stop.store(true, Ordering::Relaxed);
+        });
+        tauri::async_runtime::block_on(translate_loop(&endpoint, "pl", "Polish", &rx, &stop, |t| got.push(t))).unwrap();
+        feeder.join().unwrap();
+        (got, count.load(Ordering::SeqCst))
+    }
+
+    #[test]
+    fn retries_once_when_the_answer_has_cjk() {
+        let (got, requests) = translate_with_fake(vec!["które je牢你？", "które cię wiążą?"], &["that tie you down?"]);
+        assert_eq!(requests, 2);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].text, "które cię wiążą?");
+    }
+
+    #[test]
+    fn keeps_the_original_after_two_bad_answers_and_goes_on() {
+        let (got, requests) = translate_with_fake(vec!["牢你", "一切", "Dzień dobry."], &["Bad one.", "Good morning."]);
+        assert_eq!(requests, 3);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].ids.as_slice(), got[0].text.as_str()), ([2u64].as_slice(), "Dzień dobry."));
     }
 
     #[test]

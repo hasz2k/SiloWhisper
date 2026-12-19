@@ -78,7 +78,7 @@ Test 2026-12-19, Windows 10 Pro N 22H2, Claude + użytkownik. Karty: Radeon RX 5
 2. ✅ Informacja pod ramką napisów, gdy tłumaczy zapasowy model: nazwa, powód i wybrany model (2026-12-19, sprawdzić w becie).
    Sytuacja bez Ollamy i bez modeli ma test automatyczny (`no_backend_without_ollama_and_models`).
 3. ✅ Zapasowy model według języka: do polskiego Bielik 4.5B, jeśli jest pobrany (2026-12-19).
-4. Zabezpieczenie przed znakami CJK w tłumaczeniu na pl/de: ponowić zapytanie albo pokazać oryginał.
+4. ✅ Znaki CJK w tłumaczeniu: jedno ponowienie z ostrzejszym poleceniem, a po drugim błędzie zostaje oryginał (2026-12-19).
 5. „Wczytywanie modelu tłumaczenia…” podczas startu modelu; wpis w logu, gdy Stop przerwie czekanie na tłumaczenie.
 6. `live.log`: pełny tekst zamiast 120 znaków.
 7. Usunąć nieużywane `resample_to_16k`.
