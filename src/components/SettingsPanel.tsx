@@ -193,6 +193,20 @@ export function SettingsPanel(p: Props) {
             </select>
           </div>
           <div className="vocabulary__hint">{t(usesOllama ? "settingsOllamaHint" : "settingsAssistantHint")}</div>
+          {p.llmBackend !== null && !p.llmBackend.ollama_running && (
+            <div className="settings__row">
+              <div className="vocabulary__hint">{t("settingsOllamaOff")}</div>
+              <button
+                className="btn"
+                onClick={() => {
+                  refreshLlmModels();
+                  p.onRefreshLlm();
+                }}
+              >
+                {t("settingsOllamaRetry")}
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="settings__section">
