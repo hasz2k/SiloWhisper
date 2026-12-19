@@ -6,6 +6,80 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Windows: napisy na żywo (2026-12-18)
+
+Test 2026-12-19, Windows 10 Pro N 22H2, Claude + użytkownik. Karty: Radeon RX 5500 XT, GeForce GT 1030 (2 GB), Intel HD 630.
+`live.log` z bety leży obok bundle'a w `wyniki/`. Uwaga: log obcina tekst do 120 znaków (oryginał od początku, tłumaczenie od końca).
+
+**Kod i budowanie**
+- ✅ Kod z bundle'a `51ee3a7`; `cargo test --lib` 161 OK / 10 ignorowanych, 0 ostrzeżeń; `npm run test:i18n` OK (pl, en, de).
+- ✅ `npm run tauri dev` działa (Ustawienia i Napisy widać, brak „os error 32”). `capture_windows.rs` bez poprawek.
+- ✅ `scripts/build-windows-beta.ps1` działa bez poprawek: beta 0.5.1-171, potem 0.5.1-172 (`962344c`). Osobne dane
+  (`%APPDATA%\pl.hasz2k.ai-transkrypt.beta`), skrót na pulpicie z nową ikoną (silos), zwykłe 0.5.0 nietknięte.
+- ⚠️ Ostrzeżenie kompilatora w release: `resample_to_16k` w `live/wav_tail.rs` nieużywane.
+
+**Ustawienia**
+- ✅ Lista „Urządzenie” pokazuje 3 karty i „Tylko procesor”; wybór zostaje po ponownym uruchomieniu.
+- ✅ GGUF (Qwen 2.5 3B, Bielik 4.5B) działa na wybranej karcie; przy Ollamie pole urządzenia nieaktywne.
+- ✅ NOWE `962344c` (zrobione na Windows na prośbę właściciela): gdy Ollama nie działa, jej modele znikały z listy bez słowa.
+  Teraz jest podpowiedź „Ollama nie działa…” i przycisk „Sprawdź ponownie” (odświeża listę bez zamykania okna). Sprawdzone w becie 172.
+
+**Napisy na żywo (model small, film TED, dźwięk systemowy), czas Whispera na kawałek**
+
+| Urządzenie | dev: auto / en | beta: auto / en | 1. kawałek (beta) |
+|---|---|---|---|
+| RX 5500 XT | 2,1 s / 1,1–1,3 s | 2,1–2,4 s / 1,2–1,5 s | 5 s |
+| GT 1030 | 4,5–4,9 s / 2,8 s | 4,8–5,2 s / 2,6–2,9 s | 14,5 s |
+| Intel HD 630 | 39 s | 43 s | — |
+| Procesor | 14,7 s / 7,8 s (gubi tekst) | ❌ 98 s na kawałek 6,8 s | — |
+
+- ✅ Przycisk napisów widoczny, tekst po kilku sekundach; przy polu „Polski” i angielskim filmie napisy po angielsku.
+- ✅ Stop szybki (także w trakcie pracy na procesorze); nagranie trafia do kolejki, pełna transkrypcja działa.
+- ✅ Medium na RX: 7–8 s (auto) / 3,5–5 s (en) na 10 s kawałku, na granicy nadążania.
+- ❌ **Procesor w becie (release) 98 s na kawałek 6,8 s, 100% CPU; w dev 14,7 s.** Dev = whisper z `GGML_NATIVE=ON` RelWithDebInfo,
+  release = `NATIVE=OFF` (AVX2, FMA, F16C). Trop do sprawdzenia na Linuksie: `flash_attn(true)` z `51ee3a7`
+  (`devices.rs::whisper_params`) włączone też dla procesora, a mierzone było tylko na karcie. Decyzja właściciela: nie badać dalej
+  na Windows; przy „Tylko procesor” dopisać „bardzo wolno: transkrypcja tak, napisy na żywo raczej nie” (pl/en/de).
+- ⚠️ Kawałek 3 s rozpoznany jako walijski („y gallwn ni'n ddweud”); kawałek 640 ms dał `[BLANK_AUDIO]` po 3,6 s pracy.
+- ⚠️ Granica kawałka tnie słowa i zdania (np. „…a sex…” | „…cess.” zamiast „success”; „…but eventually realize.” | „She can't.”).
+  Tłumaczenie dostaje pół zdania, więc tłumaczy gorzej. Do sprawdzenia: doklejanie niedokończonego zdania do następnego kawałka.
+- ⚠️ Sesja „de” miała w logu dwa „koniec” z kawałkami pomiędzy (do wyjaśnienia).
+
+**Mikrofon + dźwięk systemowy**
+- ✅ Dwa źródła transkrybowane osobno, zdania się nie mieszają (small, film + mikrofon: 1,3–2,4 s, nadąża).
+- ✅ Cisza (film zatrzymany, 40 s): zero kawałków, nic nie zmyśla.
+- ❌ Medium w tym trybie na RX 5500 nie nadąża (9,9–19 s na 10 s kawałku, opóźnienie rośnie). Small wystarcza.
+
+**Tłumaczenie**
+
+| Model | Gdzie | Czas | Jakość (pl) |
+|---|---|---|---|
+| Bielik 4.5B Q8 (GGUF) | RX | 0,9–1,5 s | dobra, dużo lepsza niż Qwen |
+| gemma4:e4b (Ollama) | RX | 1. 23,4 s (wczytywanie z pendrive'a), potem 1–2 s | dobra (jeden błąd: „captain” → „kapitału”) |
+| qwen3.5:9b (Ollama) | RX | brak tłumaczeń w ~1 min sesji | — (za długie wczytywanie, za duży obok Whispera) |
+| Qwen 2.5 3B Q4 (GGUF) | RX | 0,3–3,8 s | ❌ słaba: w 14 parach 3 dobre, 4 znośne, 7 złych |
+
+- ✅ Najpierw szary oryginał, potem tłumaczenie; czas w stopce. Niemiecki (Qwen 2.5 3B) lepszy niż polski.
+- ❌ **Qwen 2.5 3B wtrąca chińskie znaki i angielskie słowa** („Jak rozwiązać sznury, które je牢你？”, „Nie wierź w一切都你思考的…”,
+  „w spite jej zdolności”), zmienia sens („unfulfilled” → „niepełnosprawność”) i rodzaj („on” zamiast „ona”).
+- ⚠️ Pierwsze tłumaczenie (2 kawałki zebrane podczas startu modelu) bywa po angielsku.
+- ⚠️ Gdy wczytywanie modelu trwa dłużej niż sesja, nie ma żadnego tłumaczenia, komunikatu ani wpisu w logu (Stop przerywa czekanie po cichu).
+- ✅ Po Stop llama-server znika (sprawdzone dwa razy); model w Ollamie zostaje w pamięci ok. 5 min, to normalne.
+- ⚠️ Ollama wyłączona przy wybranym modelu z Ollamy: program po cichu bierze zapasowy GGUF (tu Qwen 2.5 3B), komunikatu
+  „Tłumaczenie niedostępne” nie ma. **Decyzja właściciela: zapasowy model zostaje**, ale z informacją. Sam komunikat (bez Ollamy
+  i bez GGUF) nie był sprawdzany na Windows; zrobić test automatyczny.
+
+**Do zrobienia na Linuksie przed 0.5.1 (kolejność zatwierdzona przez właściciela 2026-12-19)**
+1. Procesor: sprawdzić `flash_attn` dla CPU; dopisek „bardzo wolno…” przy „Tylko procesor” (pl/en/de).
+2. Informacja pod ramką napisów albo u góry, który model tłumaczy, gdy to zapasowy wbudowany (nazwa i powód, np. „Ollama nie działa”).
+3. Zapasowy model według języka: do polskiego Bielik, jeśli jest zainstalowany (dziś program wziął Qwen 2.5 3B).
+4. Zabezpieczenie przed znakami CJK w tłumaczeniu na pl/de: ponowić zapytanie albo pokazać oryginał.
+5. „Wczytywanie modelu tłumaczenia…” podczas startu modelu; wpis w logu, gdy Stop przerwie czekanie na tłumaczenie.
+6. `live.log`: pełny tekst zamiast 120 znaków.
+7. Usunąć nieużywane `resample_to_16k`.
+8. Potem test bety na Linuksie, wersja 0.5.1, paczki Linux i macOS, podpisy, `latest.json`, archiwa, opis; instalator Windows
+   z ostatecznego commita (GitHub CI albo krótka sesja Windows).
+
 ## Panel ustawień i wybór karty (2026-12-18)
 
 - Przycisk „⚙ Ustawienia” zamiast „Modele AI”: silnik (Mac), modele, urządzenie (automatycznie, karta, procesor), wycinanie ciszy,
