@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { LiveCaption, LiveTranslation } from "../lib/tauri";
+import type { LiveCaption, LiveFallback, LiveTranslation } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 
 interface Props {
@@ -9,10 +9,12 @@ interface Props {
   translateTo: string;
   translations: LiveTranslation[];
   translationError: string | null;
+  /** Tłumaczy zapasowy model zamiast wybranego. */
+  fallback: LiveFallback | null;
 }
 
 /** Podgląd napisów na żywo w trakcie nagrywania, z czasem przepisania ostatniego kawałka. */
-export function LiveCaptions({ captions, error, translateTo, translations, translationError }: Props) {
+export function LiveCaptions({ captions, error, translateTo, translations, translationError, fallback }: Props) {
   const { t } = useLanguage();
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -58,6 +60,13 @@ export function LiveCaptions({ captions, error, translateTo, translations, trans
         <div className={lagging ? "live__info live__info--lagging" : "live__info"}>
           {t("liveChunkInfo").replace("{audio}", sec(last.audioMs)).replace("{proc}", sec(last.processMs))}
           {translateTo && lastTr && ` · ${t("liveTranslateInfo").replace("{proc}", sec(lastTr.processMs))}`}
+        </div>
+      )}
+      {fallback && (
+        <div className="live__fallback">
+          ℹ {t(fallback.ollamaOff ? "liveFallbackOllamaOff" : "liveFallbackMissing")
+            .replace("{used}", () => fallback.used)
+            .replace("{wanted}", () => fallback.wanted)}
         </div>
       )}
       {error && <div className="live__error">⚠ {t("liveError")}: {error}</div>}

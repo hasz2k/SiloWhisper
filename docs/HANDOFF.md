@@ -75,7 +75,8 @@ Test 2026-12-19, Windows 10 Pro N 22H2, Claude + użytkownik. Karty: Radeon RX 5
    procesorze dokłada 30%, więc jest już tylko dla kart. Flagi: `docs/WINDOWS.md`, pilnuje ich `src-tauri/build.rs`.
    **Do sprawdzenia na Windows:** nowa beta i czas na procesorze (na Linuksie w release ok. 5 s na kawałek).
    Zostaje dopisek przy „Tylko procesor” (pl/en/de): treść ustalić po tym pomiarze.
-2. Informacja pod ramką napisów albo u góry, który model tłumaczy, gdy to zapasowy wbudowany (nazwa i powód, np. „Ollama nie działa”).
+2. ✅ Informacja pod ramką napisów, gdy tłumaczy zapasowy model: nazwa, powód i wybrany model (2026-12-19, sprawdzić w becie).
+   Sytuacja bez Ollamy i bez modeli ma test automatyczny (`no_backend_without_ollama_and_models`).
 3. Zapasowy model według języka: do polskiego Bielik, jeśli jest zainstalowany (dziś program wziął Qwen 2.5 3B).
 4. Zabezpieczenie przed znakami CJK w tłumaczeniu na pl/de: ponowić zapytanie albo pokazać oryginał.
 5. „Wczytywanie modelu tłumaczenia…” podczas startu modelu; wpis w logu, gdy Stop przerwie czekanie na tłumaczenie.

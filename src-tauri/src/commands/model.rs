@@ -207,7 +207,11 @@ pub fn resolve_installed_llm(
     app: &AppHandle,
     preferred_id: Option<&str>,
 ) -> Result<(PathBuf, &'static ModelSpec)> {
-    let dir = models_dir(app)?;
+    installed_llm_in(&models_dir(app)?, preferred_id)
+}
+
+/// Jak `resolve_installed_llm`, dla podanego katalogu modeli.
+pub(crate) fn installed_llm_in(dir: &Path, preferred_id: Option<&str>) -> Result<(PathBuf, &'static ModelSpec)> {
     let preferred = preferred_id
         .and_then(|id| AVAILABLE_LLM_MODELS.iter().find(|m| m.id == id));
     preferred

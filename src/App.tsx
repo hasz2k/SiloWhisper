@@ -50,6 +50,7 @@ import {
   startLive,
   stopLive,
   LiveCaption,
+  LiveFallback,
   LiveTranslation,
   checkLlmBackend,
   activeLlmLabel,
@@ -184,6 +185,7 @@ export default function App() {
   });
   const [liveTranslations, setLiveTranslations] = useState<LiveTranslation[]>([]);
   const [liveTranslationError, setLiveTranslationError] = useState<string | null>(null);
+  const [liveFallback, setLiveFallback] = useState<LiveFallback | null>(null);
   /** Język tłumaczenia bieżącego nagrania (zmiana wyboru w trakcie nie myli panelu). */
   const [liveSessionTranslateTo, setLiveSessionTranslateTo] = useState("");
 
@@ -453,6 +455,7 @@ export default function App() {
       setLiveError(null);
       setLiveTranslations([]);
       setLiveTranslationError(null);
+      setLiveFallback(null);
       setLiveActive(false);
       if (canLive && liveEnabled) {
         // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
@@ -635,6 +638,7 @@ export default function App() {
     let unError: (() => void) | undefined;
     let unTr: (() => void) | undefined;
     let unTrError: (() => void) | undefined;
+    let unFallback: (() => void) | undefined;
     listen<LiveTranslation>("live-translation", (event) => {
       setLiveTranslations((tr) => [...tr, event.payload]);
     }).then((fn) => {
@@ -644,6 +648,11 @@ export default function App() {
       setLiveTranslationError(event.payload);
     }).then((fn) => {
       unTrError = fn;
+    });
+    listen<LiveFallback>("live-translation-fallback", (event) => {
+      setLiveFallback(event.payload);
+    }).then((fn) => {
+      unFallback = fn;
     });
     listen<LiveCaption>("live-caption", (event) => {
       setLiveCaptions((c) => [...c, event.payload]);
@@ -660,6 +669,7 @@ export default function App() {
       if (unError) unError();
       if (unTr) unTr();
       if (unTrError) unTrError();
+      if (unFallback) unFallback();
     };
   }, []);
 
@@ -1180,6 +1190,7 @@ export default function App() {
       translateTo={liveSessionTranslateTo}
       translations={liveTranslations}
       translationError={liveTranslationError}
+      fallback={liveFallback}
       />
     )}
 

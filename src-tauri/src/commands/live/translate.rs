@@ -1,6 +1,7 @@
 //! Tłumaczenie napisów na żywo lokalnym modelem AI (ten sam wybór co asystent: Ollama albo GGUF przez llama-server).
 //! Osobny wątek: odbiera kawałki z wątku napisów, zaległe tłumaczy razem i wysyła zdarzenie `live-translation`.
-use crate::commands::summarize::{choose_backend, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL};
+use crate::commands::model::AVAILABLE_LLM_MODELS;
+use crate::commands::summarize::{choose_backend, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX};
 use anyhow::{anyhow, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -26,6 +27,33 @@ pub struct Translation {
     pub ids: Vec<u64>,
     pub text: String,
     pub process_ms: u64,
+}
+
+/// Zdarzenie `live-translation-fallback`: tłumaczy inny model niż wybrany w Ustawieniach.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Fallback {
+    pub wanted: String,
+    pub used: String,
+    /// Wybrano model z Ollamy, a Ollama nie odpowiada. `false`: wybranego modelu nie ma.
+    pub ollama_off: bool,
+}
+
+/// `None`: tłumaczy wybrany model albo użytkownik zostawił wybór programowi.
+fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool) -> Option<Fallback> {
+    let wanted_id = preferred.filter(|p| !p.is_empty())?;
+    let (used_id, used_name) = match used {
+        BackendChoice::Ollama(name) => (format!("{OLLAMA_ID_PREFIX}{name}"), name.clone()),
+        BackendChoice::Gguf(_, spec) => (spec.id.to_string(), spec.name.to_string()),
+    };
+    if used_id == wanted_id {
+        return None;
+    }
+    let from_ollama = wanted_id.strip_prefix(OLLAMA_ID_PREFIX);
+    let wanted = from_ollama
+        .or_else(|| AVAILABLE_LLM_MODELS.iter().find(|m| m.id == wanted_id).map(|m| m.name))
+        .unwrap_or(wanted_id);
+    Some(Fallback { wanted: wanted.to_string(), used: used_name, ollama_off: from_ollama.is_some() && !ollama_running })
 }
 
 /// Dokąd wysyłać zapytania.
@@ -145,7 +173,13 @@ async fn run_inner(
     let target_name = lang_name(target).ok_or_else(|| anyhow!("Nieobsługiwany język tłumaczenia: {target}"))?;
     let tags = ollama_tags().await;
     let mut child = None;
-    let endpoint = match choose_backend(app, preferred_llm, tags.as_deref()) {
+    let choice = choose_backend(app, preferred_llm, tags.as_deref());
+    // Przed startem modelu, bo jego wczytywanie trwa.
+    if let Some(f) = choice.as_ref().and_then(|c| fallback(preferred_llm, c, tags.is_some())) {
+        super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {})", f.used, f.wanted, f.ollama_off));
+        let _ = app.emit("live-translation-fallback", f);
+    }
+    let endpoint = match choice {
         Some(BackendChoice::Ollama(model)) => Endpoint::Ollama { model },
         Some(BackendChoice::Gguf(path, spec)) => {
             let (c, base_url, model) = spawn_sidecar(app, stop, &path, spec, device).await?;
@@ -218,6 +252,7 @@ async fn translate_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::summarize::choose_backend_in;
 
     fn piece(id: u64, text: &str, lang: &str) -> Piece {
         Piece { id, text: text.into(), lang: lang.into() }
@@ -255,6 +290,38 @@ mod tests {
         assert_eq!(parse_response(openai).unwrap(), "Guten Tag.");
         assert!(parse_response(r#"{"error":"x"}"#).is_err());
         assert!(parse_response("nie json").is_err());
+    }
+
+    #[test]
+    fn reports_a_fallback_model_with_the_reason() {
+        let qwen = &AVAILABLE_LLM_MODELS[0];
+        let gguf = BackendChoice::Gguf("x.gguf".into(), qwen);
+        let off = fallback(Some("ollama:gemma4:e4b"), &gguf, false).unwrap();
+        assert_eq!(off, Fallback { wanted: "gemma4:e4b".into(), used: qwen.name.into(), ollama_off: true });
+        // Ollama działa, ale modelu już w niej nie ma.
+        let removed = fallback(Some("ollama:gemma4:e4b"), &BackendChoice::Ollama("qwen3.5:9b".into()), true).unwrap();
+        assert_eq!((removed.used.as_str(), removed.ollama_off), ("qwen3.5:9b", false));
+        // Usunięty plik GGUF: nazwa modelu zamiast id, niezależnie od Ollamy.
+        let file = fallback(Some("bielik-4.5b"), &gguf, false).unwrap();
+        assert!(file.wanted.starts_with("Bielik 4.5B") && !file.ollama_off);
+        // Wybrany model albo wybór automatyczny: bez informacji.
+        assert_eq!(fallback(Some(qwen.id), &gguf, false), None);
+        assert_eq!(fallback(Some("ollama:a"), &BackendChoice::Ollama("a".into()), true), None);
+        assert_eq!(fallback(None, &gguf, false), None);
+        assert_eq!(fallback(Some(""), &gguf, false), None);
+    }
+
+    /// Bez Ollamy i bez pobranych modeli nie ma czym tłumaczyć: `run_inner` zgłasza wtedy „Tłumaczenie niedostępne”.
+    #[test]
+    fn no_backend_without_ollama_and_models() {
+        let empty = std::env::temp_dir().join(format!("silowhisper-no-models-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        for preferred in [None, Some("ollama:gemma4:e4b"), Some("bielik-4.5b")] {
+            assert!(choose_backend_in(Some(&empty), preferred, None).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, Some(&[])).is_none());
+            assert!(choose_backend_in(None, preferred, None).is_none());
+        }
+        std::fs::remove_dir(&empty).unwrap();
     }
 
     #[test]

@@ -3,7 +3,7 @@ use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,7 +14,7 @@ use crate::commands::{devices, license};
 use crate::commands::usage::{grant, remaining_in, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
 
 use crate::commands::model::{
-    is_model_file_valid, models_dir, resolve_installed_llm, ModelSpec, AVAILABLE_LLM_MODELS,
+    installed_llm_in, is_model_file_valid, models_dir, resolve_installed_llm, ModelSpec, AVAILABLE_LLM_MODELS,
 };
 use crate::commands::system::{assess_fit, system_info, Fit};
 
@@ -253,6 +253,15 @@ pub(crate) fn choose_backend(
     preferred: Option<&str>,
     ollama: Option<&[OllamaTagItem]>,
 ) -> Option<BackendChoice> {
+    choose_backend_in(models_dir(app).ok().as_deref(), preferred, ollama)
+}
+
+/// Jak `choose_backend`, dla podanego katalogu modeli.
+pub(crate) fn choose_backend_in(
+    models: Option<&Path>,
+    preferred: Option<&str>,
+    ollama: Option<&[OllamaTagItem]>,
+) -> Option<BackendChoice> {
     let ollama_names: Vec<String> = ollama
         .unwrap_or_default()
         .iter()
@@ -265,7 +274,7 @@ pub(crate) fn choose_backend(
                 return Some(BackendChoice::Ollama(name.to_string()));
             }
         } else if let Some(spec) = AVAILABLE_LLM_MODELS.iter().find(|m| m.id == id) {
-            if let Ok(dir) = models_dir(app) {
+            if let Some(dir) = models {
                 let path = dir.join(spec.filename);
                 if is_model_file_valid(&path, spec) {
                     return Some(BackendChoice::Gguf(path, spec));
@@ -277,7 +286,7 @@ pub(crate) fn choose_backend(
     if let Some(name) = pick_ollama_model(&ollama_names) {
         return Some(BackendChoice::Ollama(name));
     }
-    resolve_installed_llm(app, None)
+    installed_llm_in(models?, None)
         .ok()
         .map(|(path, spec)| BackendChoice::Gguf(path, spec))
 }

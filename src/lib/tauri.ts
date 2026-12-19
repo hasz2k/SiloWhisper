@@ -314,6 +314,13 @@ export interface LiveTranslation {
   processMs: number;
 }
 
+/** Tłumaczy inny model niż wybrany (zdarzenie `live-translation-fallback`); `ollamaOff`: bo Ollama nie odpowiada. */
+export interface LiveFallback {
+  wanted: string;
+  used: string;
+  ollamaOff: boolean;
+}
+
 /** Czy ten system ma napisy na żywo (wersja testowa). */
 export async function liveSupported(): Promise<boolean> {
   return invoke<boolean>("live_supported");
