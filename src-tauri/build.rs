@@ -1,4 +1,23 @@
+/// Na MSVC crate `cmake` nadpisuje flagi Release własnymi, bez `/O2`: whisper.cpp powstaje wtedy bez optymalizacji
+/// i na procesorze działa około 10× wolniej (tak wyszły wersje do 0.5.0). Poprawne flagi podajemy przez środowisko.
+fn require_optimized_whisper() {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    if var("CARGO_CFG_TARGET_ENV") != "msvc" || var("PROFILE") != "release" {
+        return;
+    }
+    for name in ["CMAKE_C_FLAGS_RELEASE", "CMAKE_CXX_FLAGS_RELEASE"] {
+        println!("cargo:rerun-if-env-changed={name}");
+        if !var(name).contains("O2") {
+            panic!(
+                "{name} must be \"-MD -O2 -Ob2 -DNDEBUG\", otherwise whisper.cpp is built without optimization. \
+                 Set it, run `cargo clean --release -p whisper-rs-sys` and build again (docs/WINDOWS.md)."
+            );
+        }
+    }
+}
+
 fn main() {
+    require_optimized_whisper();
     #[cfg(target_os = "macos")]
     {
         println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");

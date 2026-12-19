@@ -64,14 +64,16 @@ pub async fn list_compute_devices() -> Result<Vec<Device>, String> {
 /// Parametry Whispera dla wyboru użytkownika. Puste albo nieznane urządzenie: automatycznie (pierwsza karta).
 pub fn whisper_params(choice: Option<&str>) -> WhisperContextParameters<'static> {
     let mut params = WhisperContextParameters::default();
-    // Prawie 2× szybciej na karcie, dokładność bez zmian (WER na 3 nagraniach, 2026-12-18); whisper-rs domyślnie wyłącza.
-    params.flash_attn(true);
+    let gpus = gpus();
+    // Na karcie prawie 2× szybciej, dokładność bez zmian (WER na 3 nagraniach, 2026-12-18); whisper-rs domyślnie
+    // wyłącza. Procesor liczy z tym o 30% wolniej (i5-7500, small: 6,35 zamiast 4,84 s, 2026-12-19).
+    params.flash_attn(choice != Some(CPU) && !gpus.is_empty());
     match choice.filter(|c| !c.is_empty()) {
         None => {}
         Some(CPU) => {
             params.use_gpu(false);
         }
-        Some(id) => match gpus().iter().position(|d| d.id == id) {
+        Some(id) => match gpus.iter().position(|d| d.id == id) {
             Some(index) => {
                 params.gpu_device(index as i32);
             }
@@ -221,7 +223,10 @@ mod tests {
 
     #[test]
     fn whisper_params_follow_the_choice() {
-        assert!(!whisper_params(Some(CPU)).use_gpu);
+        let cpu = whisper_params(Some(CPU));
+        assert!(!cpu.use_gpu && !cpu.flash_attn);
+        // Automatycznie bez karty też liczy procesor.
+        assert_eq!(whisper_params(None).flash_attn, !gpus().is_empty());
         let auto = WhisperContextParameters::default();
         for choice in [None, Some(""), Some("nie ma takiej karty#0")] {
             let p = whisper_params(choice);

@@ -70,7 +70,11 @@ Test 2026-12-19, Windows 10 Pro N 22H2, Claude + użytkownik. Karty: Radeon RX 5
   i bez GGUF) nie był sprawdzany na Windows; zrobić test automatyczny.
 
 **Do zrobienia na Linuksie przed 0.5.1 (kolejność zatwierdzona przez właściciela 2026-12-19)**
-1. Procesor: sprawdzić `flash_attn` dla CPU; dopisek „bardzo wolno…” przy „Tylko procesor” (pl/en/de).
+1. ✅ Procesor (2026-12-19): główna przyczyna to whisper.cpp bez `/O2` w wersji release na MSVC (crate `cmake` nadpisuje flagi;
+   dotyczy też wydanego 0.5.0). Na Linuksie, small, 6,8 s dźwięku: 60 s bez optymalizacji, 4,8 s z nią. `flash_attn` na
+   procesorze dokłada 30%, więc jest już tylko dla kart. Flagi: `docs/WINDOWS.md`, pilnuje ich `src-tauri/build.rs`.
+   **Do sprawdzenia na Windows:** nowa beta i czas na procesorze (na Linuksie w release ok. 5 s na kawałek).
+   Zostaje dopisek przy „Tylko procesor” (pl/en/de): treść ustalić po tym pomiarze.
 2. Informacja pod ramką napisów albo u góry, który model tłumaczy, gdy to zapasowy wbudowany (nazwa i powód, np. „Ollama nie działa”).
 3. Zapasowy model według języka: do polskiego Bielik, jeśli jest zainstalowany (dziś program wziął Qwen 2.5 3B).
 4. Zabezpieczenie przed znakami CJK w tłumaczeniu na pl/de: ponowić zapytanie albo pokazać oryginał.
@@ -148,6 +152,8 @@ Gdy PowerShell blokuje `npm`/`npx`, użyj `npm.cmd`/`npx.cmd`.
    ```powershell
    $env:CARGO_TARGET_DIR = "C:\t"
    $env:GGML_NATIVE = "OFF"
+   $env:CMAKE_C_FLAGS_RELEASE = "-MD -O2 -Ob2 -DNDEBUG"
+   $env:CMAKE_CXX_FLAGS_RELEASE = $env:CMAKE_C_FLAGS_RELEASE
    npm ci
    powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
    powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1

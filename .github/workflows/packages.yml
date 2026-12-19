@@ -62,6 +62,14 @@ jobs:
         shell: pwsh
         run: '"CARGO_TARGET_DIR=C:\t" >> $env:GITHUB_ENV'
 
+      # Crate cmake nadpisuje flagi Release na MSVC własnymi, bez /O2: whisper.cpp byłby około 10× wolniejszy na procesorze.
+      - name: Windows optimized whisper.cpp
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "CMAKE_C_FLAGS_RELEASE=-MD -O2 -Ob2 -DNDEBUG" >> $env:GITHUB_ENV
+          "CMAKE_CXX_FLAGS_RELEASE=-MD -O2 -Ob2 -DNDEBUG" >> $env:GITHUB_ENV
+
       - run: npm ci
 
       - name: llama-server (Linux)
@@ -95,6 +103,8 @@ jobs:
         run: |
           cache="$(find /c/t/release/build -path '*whisper-rs-sys*/out/build/CMakeCache.txt' | head -n 1)"
           grep '^GGML_NATIVE:.*=OFF' "$cache"
+          grep '^CMAKE_C_FLAGS_RELEASE:.*O2' "$cache"
+          grep '^CMAKE_CXX_FLAGS_RELEASE:.*O2' "$cache"
           mkdir -p out
           cp /c/t/release/bundle/nsis/*-setup.exe out/
           (cd out && sha256sum * | tee SHA256SUMS-windows)

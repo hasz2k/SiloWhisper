@@ -31,6 +31,18 @@ powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
 npm run tauri dev
 ```
 
+### Wersja release: flagi whisper.cpp
+Crate `cmake` nadpisuje na MSVC flagi Release własnymi, bez `/O2`, i whisper.cpp liczy na procesorze około 10× wolniej
+(tak wyszły wydania do 0.5.0). Przed `npm run tauri build` ustaw (beta: robi to `scripts\build-windows-beta.ps1`):
+```powershell
+$env:CARGO_TARGET_DIR = "C:\t"
+$env:GGML_NATIVE = "OFF"
+$env:CMAKE_C_FLAGS_RELEASE = "-MD -O2 -Ob2 -DNDEBUG"
+$env:CMAKE_CXX_FLAGS_RELEASE = $env:CMAKE_C_FLAGS_RELEASE
+cargo clean --release -p whisper-rs-sys --manifest-path src-tauri\Cargo.toml   # po zmianie flag
+```
+Bez tych flag `src-tauri/build.rs` przerywa kompilację release.
+
 ## Do zrobienia na Windowsie
 - [x] Aplikacja się buduje i otwiera.
 - [x] Pobieranie modelu Whisper i transkrypcja na GPU (pierwsza trwa kilka minut, bo sterownik przygotowuje shadery).
