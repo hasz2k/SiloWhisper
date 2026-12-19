@@ -81,8 +81,9 @@ Test 2026-12-19, Windows 10 Pro N 22H2, Claude + użytkownik. Karty: Radeon RX 5
 4. ✅ Znaki CJK w tłumaczeniu: jedno ponowienie z ostrzejszym poleceniem, a po drugim błędzie zostaje oryginał (2026-12-19).
 5. ✅ „Wczytywanie modelu tłumaczenia…” podczas startu modelu (Ollama wczytuje go od razu, nie przy pierwszym zdaniu);
    Stop w tym czasie nie pokazuje błędu, a log podaje, ile kawałków zostało bez tłumaczenia (2026-12-19).
-6. `live.log`: pełny tekst zamiast 120 znaków.
-7. Usunąć nieużywane `resample_to_16k`.
+6. ✅ `live.log`: pełny tekst w becie, w zwykłym wydaniu tylko liczba znaków (prywatność). Dochodzi opis komputera, czas wczytania
+   modelu i czas transkrypcji pliku (2026-12-19).
+7. ✅ Usunięte nieużywane `resample_to_16k` (2026-12-19).
 8. Potem test bety na Linuksie, wersja 0.5.1, paczki Linux i macOS, podpisy, `latest.json`, archiwa, opis; instalator Windows
    z ostatecznego commita (GitHub CI albo krótka sesja Windows).
 

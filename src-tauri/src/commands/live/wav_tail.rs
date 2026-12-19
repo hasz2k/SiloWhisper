@@ -119,7 +119,7 @@ fn frame_to_mono(frame: &[u8], f: &Format) -> f32 {
     sum / f.channels as f32
 }
 
-/// Przeliczanie do 16 kHz z zachowaniem stanu między kolejnymi porcjami (bez dryfu długości).
+/// Przeliczanie do 16 kHz (interpolacja liniowa, wystarczy do podglądu) z zachowaniem stanu między kolejnymi porcjami (bez dryfu długości).
 struct Resampler {
     /// Ile próbek źródła przypada na jedną próbkę 16 kHz.
     ratio: f64,
@@ -150,11 +150,6 @@ impl Resampler {
         self.next -= drop as f64;
         out
     }
-}
-
-/// Przelicza próbki na 16 kHz (interpolacja liniowa). Wystarczy do podglądu na żywo.
-pub fn resample_to_16k(samples: &[f32], rate: u32) -> Vec<f32> {
-    Resampler::new(rate).push(samples)
 }
 
 #[cfg(test)]
@@ -288,13 +283,13 @@ mod tests {
     #[test]
     fn resample_16k_is_identity() {
         let s = vec![0.1, 0.2, 0.3];
-        assert_eq!(resample_to_16k(&s, 16000), s);
+        assert_eq!(Resampler::new(16000).push(&s), s);
     }
 
     #[test]
     fn resample_48k_len() {
         let s = vec![0.5f32; 48000];
-        let out = resample_to_16k(&s, 48000);
+        let out = Resampler::new(48000).push(&s);
         assert!((out.len() as i64 - 16000).abs() <= 1);
         assert!(out.iter().all(|v| (v - 0.5).abs() < 1e-6));
     }

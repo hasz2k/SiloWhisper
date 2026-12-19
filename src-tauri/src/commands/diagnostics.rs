@@ -16,6 +16,20 @@ fn run_cmd(bin: &str, args: &[&str]) -> String {
     .unwrap_or_else(|| "brak / niedostępne".to_string())
 }
 
+/// Krótki opis komputera do logu: system, układ albo karty, rdzenie i RAM.
+pub(crate) fn machine() -> String {
+    let (os, chip) = if cfg!(target_os = "macos") {
+        (format!("macOS {}", run_cmd("sw_vers", &["-productVersion"])), run_cmd("sysctl", &["-n", "machdep.cpu.brand_string"]))
+    } else if cfg!(target_os = "windows") {
+        (windows_info::os_version(), windows_info::gpus())
+    } else {
+        let gpus = crate::commands::devices::gpus().into_iter().map(|d| d.name).collect::<Vec<_>>().join(", ");
+        (run_cmd("uname", &["-sr"]), gpus)
+    };
+    let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
+    format!("{os}, {chip}, rdzenie: {cores}, RAM: {:.0} GB", crate::commands::system::system_info().ram_gb)
+}
+
 /// Dane diagnostyczne Windows bez uruchamiania zewnętrznych programów
 /// (rejestr, DXGI, WASAPI), więc nie mignie okno konsoli.
 #[cfg(target_os = "windows")]

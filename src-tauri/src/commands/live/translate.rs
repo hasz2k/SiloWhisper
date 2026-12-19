@@ -164,12 +164,6 @@ fn has_cjk(text: &str) -> bool {
     })
 }
 
-/// Ostatnie znaki tekstu (kontekst dla następnego zapytania).
-fn tail(text: &str, max: usize) -> String {
-    let count = text.chars().count();
-    text.chars().skip(count.saturating_sub(max)).collect()
-}
-
 /// Wczytywanie modelu z wolnego dysku trwa nawet minuty (pendrive, 2026-12-19).
 const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -326,7 +320,7 @@ async fn translate_loop(
             return Ok(());
         };
         if has_cjk(&translated) {
-            super::log_line(&format!("tłumacz: obce znaki, ponawiam: {translated:?}"));
+            super::log_line(&format!("tłumacz: obce znaki, ponawiam: {}", super::for_log(&translated)));
             match ask(&client, endpoint, &strict, &text, stop).await? {
                 None => {
                     log_unfinished(ids.len(), &mut queue, rx, target);
@@ -334,14 +328,14 @@ async fn translate_loop(
                 }
                 // Drugi raz źle: zostaje oryginał na ekranie.
                 Some(second) if has_cjk(&second) => {
-                    super::log_line(&format!("tłumacz: znowu obce znaki, zostaje oryginał: {second:?}"));
+                    super::log_line(&format!("tłumacz: znowu obce znaki, zostaje oryginał: {}", super::for_log(&second)));
                     continue;
                 }
                 Some(second) => translated = second,
             }
         }
         let process_ms = started.elapsed().as_millis() as u64;
-        super::log_line(&format!("tłumacz: {} kawałków, {process_ms} ms: {:?}", ids.len(), tail(&translated, 120)));
+        super::log_line(&format!("tłumacz: {} kawałków, {process_ms} ms: {}", ids.len(), super::for_log(&translated)));
         if !translated.is_empty() {
             emit(Translation { ids, text: translated, process_ms });
         }

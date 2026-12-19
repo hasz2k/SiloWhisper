@@ -4,18 +4,22 @@
 # Beta ma własną nazwę, identyfikator, dane i zgody systemowe.
 # Uruchamiać na Linuksie. Na Maca trafiają tylko commity, prosto przez ssh, z pominięciem GitHuba.
 #
-# Użycie:  ./scripts/build-mac.sh [--no-open]
+# Użycie:  ./scripts/build-mac.sh [--no-open] [--dmg KATALOG]   (--dmg: kopiuje też obraz dmg na tego Linuksa)
 # Pełny log na Macu: ~/Library/Logs/silowhisper-build.log
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 OPEN=1
-for arg in "$@"; do
-  case "$arg" in
+DMG_DIR=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --no-open) OPEN=0 ;;
-    *) echo "Użycie: $0 [--no-open]" >&2; exit 2 ;;
+    --dmg) DMG_DIR="${2:?--dmg wymaga katalogu}"; shift ;;
+    *) echo "Użycie: $0 [--no-open] [--dmg KATALOG]" >&2; exit 2 ;;
   esac
+  shift
 done
+[ -z "$DMG_DIR" ] || mkdir -p "$DMG_DIR"
 
 if [ -n "$(git status --porcelain -uno)" ]; then
   echo "UWAGA: niezacommitowane zmiany NIE trafią na Maca." >&2
@@ -24,7 +28,7 @@ fi
 # Osobny ref: nie rusza żadnej gałęzi na Macu.
 git push --quiet --force mac-builder:AI-transkrypt HEAD:refs/linux/build
 
-ssh -o BatchMode=yes mac-builder "OPEN=$OPEN zsh -l -c 'bash -s'" <<'REMOTE'
+ssh -o BatchMode=yes mac-builder "OPEN=$OPEN DMG=$([ -n "$DMG_DIR" ] && echo 1 || echo 0) zsh -l -c 'bash -s'" <<'REMOTE'
 set -euo pipefail
 
 # Wynik polecenia idzie do logu; na ekran tylko nazwa kroku albo same błędy.
@@ -63,8 +67,8 @@ main() {
   step "moduł mówców" bash scripts/build-diarize.sh
   step "silnik macOS" bash scripts/build-apple-speech.sh
 
-  # Numer rośnie z każdym commitem, np. 0.5.0-57 (starszy niż wydane 0.5.0).
-  local version="0.5.0-$(git rev-list --count HEAD)"
+  # Numer rośnie z każdym commitem i jest wyższy niż wydane 0.5.0, żeby beta nie proponowała „aktualizacji” do niego.
+  local version="0.5.1-$(git rev-list --count HEAD)"
   local built="src-tauri/target/release/bundle/macos/SiloWhisper Beta.app"
   local app="/Applications/SiloWhisper Beta.app"
   # Bez paczek aktualizacji, więc klucz podpisu nie jest potrzebny na Macu.
@@ -79,6 +83,18 @@ main() {
     "bundle": {"createUpdaterArtifacts": false}
   }'
   step "podpis" codesign --verify --deep --strict "$built"
+
+  # Obraz dmg dla innych Maców (exFAT na pendrivie nie przenosi dowiązań z paczki .app).
+  local dmg="$HOME/Library/Caches/silowhisper-beta.dmg"
+  rm -f "$dmg"
+  if [ "$DMG" = 1 ]; then
+    local stage
+    stage="$(mktemp -d)"
+    step "dmg: kopia" ditto "$built" "$stage/SiloWhisper Beta.app"
+    ln -s /Applications "$stage/Applications"
+    step "dmg" hdiutil create -volname "SiloWhisper Beta" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
+    rm -rf "$stage"
+  fi
 
   # Stara Beta musi się zamknąć, zanim ją podmienimy.
   pkill -x silowhisper-beta || true
@@ -102,3 +118,9 @@ main() {
 # /dev/null: npm i cargo nie mogą zjeść reszty skryptu ze stdin.
 main </dev/null
 REMOTE
+
+if [ -n "$DMG_DIR" ]; then
+  out="$DMG_DIR/SiloWhisper-Beta-0.5.1-$(git rev-list --count HEAD)-mac.dmg"
+  scp -q -o BatchMode=yes mac-builder:Library/Caches/silowhisper-beta.dmg "$out"
+  echo "OK: $out"
+fi

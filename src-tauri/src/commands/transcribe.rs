@@ -290,6 +290,13 @@ async fn transcribe_inner(
     }
 
     // Transkrypcja
+    let audio_ms = inputs.iter().map(|i| i.audio.len()).sum::<usize>() / 16;
+    let engine_name = match (&engine, &model_path) {
+        (Engine::Whisper, Some(p)) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        _ => "silnik macOS".to_string(),
+    };
+    let device_name = device.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "auto".into());
+    let started = std::time::Instant::now();
     let parts = match engine {
         Engine::Apple => run_apple(&app, &inputs, &language, &cancel_flag).await?,
         Engine::Whisper => {
@@ -305,6 +312,11 @@ async fn transcribe_inner(
             .map_err(|e| anyhow!("Błąd zadania transkrypcji: {e}"))??
         }
     };
+
+    super::live::log_event(
+        &app,
+        &format!("plik: {engine_name}, urządzenie {device_name}, mowa {audio_ms} ms, przepisane w {} ms (z wczytaniem modelu)", started.elapsed().as_millis()),
+    );
 
     let mut whole: Option<(String, Vec<TranscriptSegment>)> = None;
     let (mut mic, mut system) = (Vec::new(), Vec::new());

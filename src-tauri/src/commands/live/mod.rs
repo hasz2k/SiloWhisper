@@ -36,6 +36,26 @@ const PROMPT_TAIL_CHARS: usize = 200;
 /// jak program wystartował. Na macOS: ~/Library/Logs/<identyfikator>/live.log.
 static LOG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
 
+/// Czy log zawiera treść wypowiedzi. Tylko w becie: w zwykłym wydaniu zapis rozmów nie może po cichu zostawać na dysku.
+static LOG_TEXT: AtomicBool = AtomicBool::new(false);
+
+/// Tekst do logu: cały w becie, w zwykłym wydaniu sama długość.
+fn for_log(text: &str) -> String {
+    if LOG_TEXT.load(Ordering::Relaxed) {
+        format!("{text:?}")
+    } else {
+        format!("({} znaków)", text.chars().count())
+    }
+}
+
+/// Wpis spoza napisów (np. czas transkrypcji pliku) w tym samym logu.
+pub(crate) fn log_event(app: &AppHandle, line: &str) {
+    if LOG_FILE.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+        open_log(app);
+    }
+    log_line(line);
+}
+
 fn log_line(line: &str) {
     eprintln!("[live] {line}");
     if let Some(f) = LOG_FILE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
@@ -50,6 +70,9 @@ fn open_log(app: &AppHandle) {
     let _ = std::fs::create_dir_all(&dir);
     let file = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("live.log")).ok();
     *LOG_FILE.lock().unwrap_or_else(|e| e.into_inner()) = file;
+    let beta = app.config().identifier.ends_with(".beta");
+    LOG_TEXT.store(beta || cfg!(debug_assertions), Ordering::Relaxed);
+    log_line(&format!("program {}, {}", app.package_info().version, crate::commands::diagnostics::machine()));
 }
 
 /// Jeden przepisany kawałek, wysyłany do interfejsu jako zdarzenie `live-caption`.
@@ -225,11 +248,11 @@ fn run_loop(
                         .collect::<Vec<_>>()
                         .join(" ");
                     log_line(&format!(
-                        "kawałek {} ms, Whisper {} ms, język „{}”, tekst: {:?}",
+                        "kawałek {} ms, Whisper {} ms, język „{}”, tekst: {}",
                         n * 1000 / RATE,
                         started.elapsed().as_millis(),
                         if forced.is_empty() { "auto" } else { &forced },
-                        raw.chars().take(120).collect::<String>()
+                        for_log(&raw)
                     ));
                     let mut text = strip_repeat(&previous, &raw);
                     if !text.is_empty() && skipped > 0 {
@@ -317,8 +340,10 @@ pub async fn start_live(
     let handle = std::thread::spawn(move || {
         let run = || -> Result<()> {
             let path = model.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
+            let started = Instant::now();
             let ctx = WhisperContext::new_with_params(path, devices::whisper_params(device.as_deref()))
                 .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
+            log_line(&format!("model Whisper wczytany w {} ms", started.elapsed().as_millis()));
             // Wczytywania modelu nie da się przerwać: Stop w tym czasie sprawdzamy dopiero tutaj.
             if flag.load(Ordering::Relaxed) {
                 return Ok(());
