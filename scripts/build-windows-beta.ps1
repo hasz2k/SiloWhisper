@@ -9,11 +9,25 @@ $env:GGML_NATIVE = "OFF"
 # whisper.cpp is not optimized and runs about 10 times slower on the processor.
 $env:CMAKE_C_FLAGS_RELEASE = "-MD -O2 -Ob2 -DNDEBUG"
 $env:CMAKE_CXX_FLAGS_RELEASE = $env:CMAKE_C_FLAGS_RELEASE
+# CMake caches of whisper.cpp. Newer cargo versions use whisper-rs-sys\<hash> instead of whisper-rs-sys-<hash>.
+function Get-WhisperCaches {
+  $build = Join-Path $env:CARGO_TARGET_DIR "release\build"
+  Get-ChildItem "$build\whisper-rs-sys-*\out\build\CMakeCache.txt" -ErrorAction SilentlyContinue
+  Get-ChildItem "$build\whisper-rs-sys\*\out\build\CMakeCache.txt" -ErrorAction SilentlyContinue
+}
+function Test-Optimized($cache) {
+  foreach ($name in "CMAKE_C_FLAGS_RELEASE", "CMAKE_CXX_FLAGS_RELEASE") {
+    if (-not (Select-String -Path $cache.FullName -Pattern "^${name}:.*O2" -Quiet)) { return $false }
+  }
+  return $true
+}
 # Cargo does not rebuild whisper.cpp when these variables change, so drop a build made with other flags.
-$caches = @(Get-ChildItem "$env:CARGO_TARGET_DIR\release\build\whisper-rs-sys-*\out\build\CMakeCache.txt" -ErrorAction SilentlyContinue)
-if ($caches | Where-Object { -not (Select-String -Path $_ -Pattern '^CMAKE_CXX_FLAGS_RELEASE:.*O2' -Quiet) }) {
+if (@(Get-WhisperCaches | Where-Object { -not (Test-Optimized $_) }).Count -gt 0) {
+  "whisper.cpp was built without optimization, building it again"
   cargo clean --release -p whisper-rs-sys --manifest-path src-tauri\Cargo.toml
   if ($LASTEXITCODE -ne 0) { exit 1 }
+  # What is left comes from another cargo version and is not used; it would only fail the check below.
+  Get-WhisperCaches | Where-Object { -not (Test-Optimized $_) } | Remove-Item
 }
 $count = git rev-list --count HEAD
 $version = "0.5.1-$count"  # higher than the released 0.5.0, so the beta offers no "update" to it
@@ -33,4 +47,9 @@ $file = Join-Path $env:TEMP "silowhisper-beta.json"
 [IO.File]::WriteAllText($file, $config)
 npm.cmd run tauri -- build --bundles nsis --config $file
 if ($LASTEXITCODE -ne 0) { exit 1 }
+$caches = @(Get-WhisperCaches)
+if ($caches.Count -eq 0 -or @($caches | Where-Object { -not (Test-Optimized $_) }).Count -gt 0) {
+  "ERROR: whisper.cpp is not optimized (no O2 in CMakeCache.txt). Do not use this installer."
+  exit 1
+}
 Get-ChildItem "$env:CARGO_TARGET_DIR\release\bundle\nsis\*Beta*$version*setup.exe" | ForEach-Object { "OK: $($_.FullName)" }
