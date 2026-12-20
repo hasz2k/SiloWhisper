@@ -6,6 +6,47 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Windows: pełna 0.5.1
+
+Test 2026-12-20, Windows 10 Pro N 22H2, i5-7500, 16 GB, RX 5500 XT / GT 1030 / HD 630, skala ekranu 100%. Kod `6f5d22a`
+z bundle'a, bez zmian w kodzie. Zrzuty w `wyniki/` na pendrivie `WINDOWS-2026-12-20`.
+
+**Budowanie i instalacja**
+- ✅ `npm ci` + `tauri build --bundles nsis` bez updatera, 8,6 min. `CMakeCache.txt`: oba `FLAGS_RELEASE` = `-MD -O2 -Ob2 -DNDEBUG`,
+  `GGML_NATIVE=OFF` (whisper-rs-sys z kompilacji bety 180).
+- Instalator `SiloWhisper_0.5.1_x64-setup.exe`, 32 740 905 B,
+  SHA-256 `1BA1BF22C9C033F0764FF22D6EFC7D98800A9C7CF62E52C65C2BA6A0C71B441C`. Bez `.sig` (powstanie na Linuksie).
+- ✅ Zainstalowany `/S` na 0.5.0 (`%LOCALAPPDATA%\SiloWhisper`), dane zostały. Beta 0.5.1-180 nietknięta.
+
+**Sprawdzone w oknie**
+- ✅ Cztery ekrany, czcionki, polskie znaki; pod nazwą samo „0.5.1”.
+- ✅ Pliki: przeciągnięcie z Eksploratora, „Wybierz pliki”, „Dodaj folder” (bez duplikatów), kolejka z postępem, Anuluj
+  („Przerwane” + komunikat o wznowieniu). Eksport TXT, DOCX, PDF, SRT, VTT: pliki poprawne (UTF-8, czasy, czcionka w PDF).
+- ✅ Nagrywanie na ekranie Transkrypcja: mikrofon, system, oba naraz (osobne ścieżki, mówcy „Ja” i „System”, podpowiedź o słuchawkach).
+- ✅ Napisy (small, RX): Whisper 1,1–2,2 s na kawałek; tłumaczenie Bielik na pl 1,2–4,2 s, pierwsze tłumaczenie po ok. 45 s (zimny start), ciepły start 5,3 s.
+  Rozmiar A/A/A, „Pokazuj oryginał”, Zatrzymaj, „Przejdź do transkrypcji” (3 nagrania w kolejce, przepisane 5–8 s).
+- ✅ Ustawienia: lista pokazuje zapisany wybór (`gemma4:e4b-it-qat · Ollama (niedostępny)`), ostrzeżenie z nazwą zapasowego
+  modelu, podpowiedź „Ollama nie działa” + „Sprawdź ponownie”.
+- ✅ Escape zamyka „Zarządzaj” i „Wpisz klucz Pro”.
+- ✅ Asystent: wynik zostaje po Ustawieniach i powrocie przez pasek boczny. Przerwany wynik nie zużywa licznika.
+- ✅ Limity (bez licencji): 3/3 → po dwóch nagraniach > 3 min z mówcami 1/3 → 0/3 („podgląd”). Czwarte: transkrypcja pełna,
+  mówcy tylko w pierwszych 3 min, komunikat + „Kup Pro” (otwiera `silowhisper.com/cennik`) i „Mam klucz”; „Kup Pro” jest też
+  w oknie klucza. Krótkie nagrania (< 3 min) i krótki tekst Asystenta (< 3000 znaków) słusznie nie zużywają licznika.
+  Po teście `usage.json` usunięty (licznik od nowa).
+
+**Uwagi do poprawienia na Linuksie (dla trzech systemów)**
+1. Okno 1000×700 (to samo co 1250×875 przy skali 125%): w ramce „Nagraj” segment „Oba naraz” wystaje poza ramkę i jest poziomy
+   pasek przewijania ekranu Transkrypcja. Napisy i Ustawienia mieszczą się.
+2. Napisy: w trakcie sesji i po Stop przewija się cała strona, więc tytuł i przycisk „Zatrzymaj” uciekają poza ekran. Lepiej,
+   żeby przewijała się tylko ramka napisów.
+3. Asystent na bardzo krótkim tekście (3 zdania) zapętla się: Bielik powtarza „(zatrzymuje się, by podkreślić)” bez końca, aż do
+   „Przerwij”. Potrzebny limit długości odpowiedzi albo wykrywanie powtórzeń; może ostrzeżenie przy bardzo krótkim tekście.
+4. Zapasowy model Asystenta przy niedziałającej Ollamie to Qwen 2.5 3B (słaby po polsku), a napisów Bielik. Ujednolicić na Bielika.
+5. Wynik Asystenta znika po ponownym otwarciu pliku z Historii (`viewKey` w `App.tsx`); ewentualnie zapisywać go w historii.
+6. Drobne: „3.5 s” / „2.2 s” z kropką w polskim oknie; przy „Tylko procesor” słowo „Wolniej” dwa razy (opis i plakietka);
+   Intel HD 630 pokazuje „8.1 GB” (pamięć współdzielona), log mówi 128 MB VRAM; pasek boczny pokazuje „podgląd” do odświeżenia
+   po zmianie `usage.json` (tylko przy ręcznym kasowaniu, nie problem dla klientów).
+
 ## Linux: poprawki i nowy wygląd 0.5.1 (2026-12-20)
 
 Decyzja właściciela: wariant B z `docs/DESIGN.md` wchodzi do 0.5.1 na trzech systemach. Wersja w plikach: 0.5.1.
