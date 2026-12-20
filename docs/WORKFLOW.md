@@ -34,11 +34,13 @@ Jeśli czegoś z listy brakuje, zainstaluj to (polecenia są te same w bash, zsh
 claude plugin marketplace add anthropics/claude-plugins-official
 claude plugin marketplace add anthropics/skills
 claude plugin marketplace add anthropics/knowledge-work-plugins
+claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill
 claude plugin install rust-analyzer-lsp@claude-plugins-official
 claude plugin install typescript-lsp@claude-plugins-official
 claude plugin install example-skills@anthropic-agent-skills
 claude plugin install design@knowledge-work-plugins
 claude plugin install product-management@knowledge-work-plugins
+claude plugin install ui-ux-pro-max@ui-ux-pro-max-skill
 rustup component add rust-analyzer
 npm install -g typescript-language-server typescript
 ```
@@ -50,6 +52,7 @@ Używaj ich, gdy zadanie tego wymaga, bez czekania na prośbę:
 | Zmiany w `src-tauri`, `sidecars` (Rust) | `rust-analyzer-lsp`: definicje, użycia, błędy typów |
 | Zmiany w `src` (TypeScript, React) | `typescript-lsp` |
 | Wygląd okna, układ, nowy ekran | `design:design-critique` |
+| Styl, kolory, czcionki okna albo strony SiloWhisper | `ui-ux-pro-max` (lokalna baza stylów, palet, czcionek) |
 | Teksty przycisków, błędów i pustych stanów (PL, EN, DE) | `design:ux-copy` |
 | Kontrast, klawiatura, czytnik ekranu | `design:accessibility-review` |
 | Test interfejsu w przeglądarce (`npm run dev`, bez funkcji Tauri) | `example-skills:webapp-testing` |
@@ -59,9 +62,18 @@ Używaj ich, gdy zadanie tego wymaga, bez czekania na prośbę:
 
 - Nie instaluj całych katalogów: to ponad 440 wtyczek, a każda zajmuje kontekst w każdej sesji.
 - Konektory z `design` i `product-management` (Slack, Figma, Notion i inne) nie są potrzebne. Nie loguj się do nich bez prośby użytkownika.
+- `ui-ux-pro-max` (od 2026-12-20, wersja 2.15.0) ma też skille `design`, `brand`, `banner-design`, `slides`: ich generator logo i tła z Pexels łączą się z siecią, więc uruchamiaj je tylko na prośbę użytkownika. Paczki npm `ui-ux-pro-max-cli` nie instaluj, wtyczka wystarcza.
 - `security-guidance` pominięto celowo: po każdej turze wysyła zmiany do Opusa i zużywa limit planu.
 - `anthropics/claude-quickstarts` to nie wtyczki, tylko przykładowe programy na płatnym API Claude. Kopia do wglądu:
   `git clone --depth 1 https://github.com/anthropics/claude-quickstarts` w katalogu domowym, nigdy w repozytorium projektu.
+
+### Serwery MCP (każdy system, od 2026-12-20)
+Zasięg `user`, czyli działają w każdym projekcie. Po dodaniu użytkownik loguje się w Claude Code przez `/mcp` (przeglądarka):
+```
+claude mcp add --scope user --transport http paddle-live https://mcp.paddle.com/mcp
+claude mcp add --scope user --transport http stripe https://mcp.stripe.com/
+```
+Paddle to produkcja z prawdziwymi klientami: tylko odczyt, a zwrot, zmiana ceny czy anulowanie wyłącznie po wyraźnej zgodzie użytkownika.
 
 ## Zasady w kodzie
 - Kod jednego systemu oznaczaj `#[cfg(target_os = "...")]` albo trzymaj w osobnym pliku.
