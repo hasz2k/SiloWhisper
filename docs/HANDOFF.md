@@ -6,6 +6,66 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Windows: beta 0.5.1-180
+
+Test 2026-12-20, Windows 10 Pro N 22H2, Core i5-7500 (4 rdzenie), 16 GB RAM, Claude + użytkownik. Kod `03a4e5d` z bundle'a.
+`live.log` bety leży obok bundle'a w `wyniki/` (pendrive `WINDOWS-2026-12-19`).
+
+**Budowanie**
+- ✅ `npm ci`, potem `scripts\build-windows-beta.ps1` bez poprawek (11 min 40 s). Skrypt znalazł starą kompilację
+  w nowym układzie (`C:\t\release\build\whisper-rs-sys\8b5ebe0ce935144d`, flagi `-nologo -MD -Brepro -W0`), wypisał
+  „whisper.cpp was built without optimization, building it again” i po budowaniu kontrola przeszła.
+- ✅ `CMakeCache.txt`: `CMAKE_C_FLAGS_RELEASE` i `CMAKE_CXX_FLAGS_RELEASE` = `-MD -O2 -Ob2 -DNDEBUG`, `GGML_NATIVE=OFF`.
+- Instalator `SiloWhisper Beta_0.5.1-180_x64-setup.exe` (31,1 MiB, SHA-256 `4f462f59…eb5fb8`), zainstalowany `/S` na betę 172.
+
+**Napisy na żywo: czas Whispera na kawałek (small, film TED, dźwięk systemowy, bez tłumaczenia)**
+
+| Urządzenie | beta 172: auto / en | beta 180: auto / en | plik po nagraniu (beta 180) |
+|---|---|---|---|
+| Procesor | 98 s (auto) | **11,2–11,6 s / 5,7–6,3 s** | 86 s mowy w 33,8 s; 105 s w 50,9 s |
+| RX 5500 XT | 2,1–2,4 s / 1,2–1,5 s | 2,05–2,18 s / 1,06–1,20 s | 149 s w 15,3 s |
+| GT 1030 | 4,8–5,2 s / 2,6–2,9 s | 4,13–4,40 s / 2,37–2,76 s | 133 s w 30,5 s |
+
+- ✅ Poprawka `/O2` działa: procesor ok. 16× szybciej, zgodnie z Linuksem (ok. 5 s). Karty bez pogorszenia (nawet trochę szybciej).
+- Procesor a napisy: kawałki 2–10 s (średnio ok. 6,5 s), Whisper 6 s, co 2.–3. kawałek (wykrywanie języka) 11 s,
+  więc napisy ledwo nadążają i opóźnienie powoli rośnie. Do transkrypcji pliku procesor jest dobry (2–3× szybciej niż nagranie).
+- ✅ Pierwszy wiersz sesji opisuje komputer (system, 3 karty z VRAM, rdzenie, RAM).
+- Przy tłumaczeniu (Bielik na tej samej karcie) Whisper na RX zwalnia: 1,1 → 1,5 s (en), 2,1 → 2,8 s (auto). Nadąża.
+
+**Propozycja dopisku przy „Tylko procesor”** (`deviceCpu` w `src/i18n.ts`, teraz „(wolniej)”):
+- pl: „Tylko procesor (wolniej; napisy na żywo mogą się opóźniać)”
+- en: „Processor only (slower; live captions may lag behind)”
+- de: „Nur Prozessor (langsamer; Live-Untertitel können sich verzögern)”
+Uzasadnienie: na 4-rdzeniowym i5-7500 napisy są na granicy, a nie „nie działają”; na słabszym procesorze nie nadążą.
+Wcześniejsza uwaga właściciela („bardzo wolno: transkrypcja tak, napisy na żywo raczej nie”) pochodziła z 98 s sprzed poprawki.
+
+**Tłumaczenie (🌐 Tłumacz na: polski, RX 5500 XT)**
+- ✅ „Wczytywanie modelu tłumaczenia: …” pojawia się i znika. Bielik 4.5B gotowy po 25,1 s (zimny start), potem 5,2–5,5 s.
+  Kawałki zebrane w czasie wczytywania poszły razem (3 kawałki, 2,1 s) i tym razem pierwsze tłumaczenie jest po polsku.
+- ✅ Stop w trakcie wczytywania: bez czerwonego błędu, w logu „tłumacz: przerwany przez Stop: Anulowano uruchamianie lokalnego silnika LLM.”
+- ✅ Model z Ollamy (`qwen3.5:9b`), Ollama wyłączona: „ℹ Tłumaczy zapasowy model Bielik 4.5B v3.0 Instruct (Q8_0), bo Ollama
+  nie odpowiada (wybrany model: qwen3.5:9b).” Zapasowy = Bielik, nie Qwen ✅. Do potwierdzenia: użytkownik wkleił komunikat
+  dwa razy; nie wiadomo, czy na ekranie też był podwójny.
+- ✅ Qwen 2.5 3B: chińskie „锻炼” złapane, „obce znaki, ponawiam”, potem „znowu obce znaki, zostaje oryginał”; do napisów nic nie trafiło.
+- Jakość: Bielik dobry (drobne: „self-pity” → „samolubstwa”, „$2,000” w reklamie → „2000 złotych”). Qwen 2.5 3B na polski
+  bardzo słaby: „Gratitude remplaces poczucie winy zjoyami” (francuski), „practicinga wdzięczności to jak moje humoru”.
+
+**Do poprawienia na Linuksie**
+1. ❌ **Lista modeli w Ustawieniach pokazuje inny model, niż tłumaczy napisy.** Wybór zapisany: `ollama:qwen3.5:9b`, Ollama
+   wyłączona. Lista pokazuje model „w użyciu” z `check_llm_backend` (`summarize.rs:303`, `gguf_first = None`, więc pierwszy
+   z listy: Qwen 2.5 3B), a napisy biorą `best_gguf("pl")` = Bielik (`translate.rs:199`). Użytkownik widzi „Qwen 2.5 3B”,
+   tłumaczy Bielik, a ponowny wybór Qwena nic nie robi (ta sama wartość w `<select>`, brak `onChange`, `SettingsPanel.tsx:60–62, 169`).
+   Obejście w teście: wybrać inny model, potem Qwena. Propozycja: lista pokazuje zapisany wybór (`activeLlmId`), a zapasowy
+   model tylko w podpowiedzi pod nią; albo `check_llm_backend` dostaje ten sam `gguf_first` co napisy.
+2. Zabezpieczenie przed obcymi znakami łapie tylko CJK. Qwen 3B wtrąca francuskie i angielskie słowa (łacinka); rozważyć
+   ostrzeżenie przy Qwen 3B dla polskiego albo nie proponować go do pl. Cyrylica już zapisana w planie (log z Maca).
+3. Po przełączaniu modeli w sesji z Qwenem log ma `urządzenie AI Some("")` (pusta wartość); model i tak ruszył na karcie. Sprawdzić skąd.
+4. Obserwacja: dwie krótkie sesje z testu Stopu (3 s i 7 s) nie miały od razu wpisu „plik:”; trzy wpisy „plik:” (3,8 s, 6,7 s, 33,8 s
+   mowy) pojawiły się dopiero po późniejszej sesji. Wygląda na opóźnioną kolejkę; sprawdzić w logu i kodzie kolejki.
+
+**Inne z tej sesji:** na prośbę właściciela dodane serwery MCP Paddle (produkcja, OAuth) i Stripe, oba `--scope user`.
+Na Linuksie zrobić to samo: `wyniki/DLA-LINUKSA.md` na pendrivie.
+
 ## Windows: napisy na żywo (2026-12-18)
 
 Test 2026-12-19, Windows 10 Pro N 22H2, Claude + użytkownik. Karty: Radeon RX 5500 XT, GeForce GT 1030 (2 GB), Intel HD 630.
