@@ -102,6 +102,22 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
   i opis aktualizacji „Co nowego” w trzech językach (sekcje `[pl]`/`[en]`/`[de]` w `notes` z `latest.json`;
   aplikacja pokazuje swój język, a gdy go brak, angielski). Teraz `notes` pokazuje się bez względu na język aplikacji.
 
+## Pomysły na następne wersje (dopisane 2026-12-20)
+
+- **Parakeet v3 dla komputerów bez karty graficznej.** Na samym procesorze (i5-7500, 70 min nagrań czytanych) robi mniej błędów niż Whisper Small (PL 8,9% wobec 18,0%) i jest szybszy. Przed wdrożeniem sprawdzić rozmowy, hałas, Windows i Maca. Ciąć na kawałki 15–30 s.
+- **Lektor po polsku, angielsku i niemiecku** (czytanie na głos transkrypcji i tłumaczeń, lokalnie). Wybrany po odsłuchu: Supertonic 3 (sherpa-onnx), głos 0 dla polskiego i niemieckiego, głos 5 dla angielskiego. Przed wdrożeniem: sprawdzić licencję OpenRAIL-M (lista zakazanych zastosowań musi trafić do warunków dla użytkowników).
+
+### Oznaczanie treści z AI (wymóg, nie dodatek)
+
+Podstawa: art. 50 rozporządzenia (UE) 2024/1689 (AI Act), stosowany od 2 sierpnia 2026. Okres przejściowy do 2 grudnia 2026 (art. 111 ust. 4, dodany rozporządzeniem (UE) 2026/1744) dotyczył tylko systemów z rynku sprzed 2 sierpnia 2026. Otwarty kod nie zwalnia z art. 50 (art. 2 ust. 12). W Polsce nadzór i kary: ustawa z 3 lipca 2026 r., Dz.U. 2026 poz. 1003. Interpretację potwierdzić z prawnikiem.
+
+Lektor nie wychodzi bez:
+- oznaczenia w pliku do odczytu maszynowego (art. 50 ust. 2): metadane w każdym zapisanym formacie i, jeśli to wykonalne, znak wodny w dźwięku, bo metadane łatwo usunąć;
+- wyraźnej informacji w oknie przy odtwarzaniu i zapisie: „Głos wygenerowany przez AI”, po polsku, angielsku i niemiecku, dostępnej też dla czytników ekranu (art. 50 ust. 5);
+- informacji w pomocy i warunkach, że użytkownik publikujący taki głos może sam mieć obowiązek ujawnienia tego (art. 50 ust. 4), oraz listy zakazów z licencji OpenRAIL-M.
+
+Do sprawdzenia też w obecnym programie: streszczenia i tłumaczenia z asystenta AI to tekst generowany, a eksport go dziś nie oznacza.
+
 ## Zasady wydania
 - Wydanie dopiero, gdy wszystkie kroki działają na trzech systemach albo użytkownik zdecyduje inaczej.
 - Wersja 0.4.5 w `package.json`, `src-tauri/Cargo.toml` i `src-tauri/tauri.conf.json`.

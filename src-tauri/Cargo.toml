@@ -4,7 +4,7 @@ version = "0.5.1"
 description = "A Tauri App"
 authors = ["Mateusz Iżycki <Hasz2k>"]
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
 metadata = { year = "2026" }
 
 [lib]
