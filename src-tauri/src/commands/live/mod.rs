@@ -304,7 +304,8 @@ pub async fn start_live(
     live_state: State<'_, LiveState>,
 ) -> Result<(), String> {
     open_log(&app);
-    log_line(&format!("start_live: model {:?}, tłumaczenie {:?}, urządzenie {:?}, urządzenie AI {:?}", model_id, translate_to, device, llm_device));
+    let name = |d: &Option<String>| d.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "automatycznie".into());
+    log_line(&format!("start_live: model {:?}, tłumaczenie {:?}, urządzenie {}, urządzenie AI {}", model_id, translate_to, name(&device), name(&llm_device)));
     // Whisper zawsze sam rozpoznaje język: z narzuconym innym językiem nie przepisuje, tylko nieudolnie tłumaczy.
     let translate_to = translate_to.filter(|t| translate::lang_name(t).is_some());
     let language = String::new();

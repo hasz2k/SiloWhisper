@@ -1172,6 +1172,10 @@ export default function App() {
       <div className="progress__hint">🎧 {t("mixHint")}</div>
     )}
 
+    {canLive && liveEnabled && liveTranslateTo === "pl" && activeLlmId === "qwen2.5-3b" && (
+      <div className="progress__hint">⚠ {t("weakPolishModel")}</div>
+    )}
+
     {diarizeDownload !== null && (
       <div className="progress__hint">
       {t("diarizeDownloading").replace("{p}", String(diarizeDownload))}
@@ -1344,6 +1348,7 @@ export default function App() {
       vocabulary={vocabulary}
       onVocabulary={updateVocabulary}
       llmBackend={llmBackend}
+      activeLlmId={activeLlmId}
       onSelectLlm={selectLlm}
       onRefreshLlm={() => refreshLlmBackend()}
       onClose={() => setShowSettings(false)}

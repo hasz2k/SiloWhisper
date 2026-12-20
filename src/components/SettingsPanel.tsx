@@ -32,6 +32,8 @@ type Props = {
   vocabulary: string;
   onVocabulary: (value: string) => void;
   llmBackend: LlmBackendStatus | null;
+  /** Zapisany wybór użytkownika; brak = model wybiera program. */
+  activeLlmId: string | undefined;
   onSelectLlm: (id: string) => void;
   onRefreshLlm: () => void;
   onClose: () => void;
@@ -44,9 +46,14 @@ export function SettingsPanel(p: Props) {
   const [llmModels, setLlmModels] = useState<WhisperModelInfo[]>([]);
   const [ollamaModels, setOllamaModels] = useState<OllamaModelInfo[]>([]);
 
-  function refreshLlmModels() {
-    listLlmModels().then(setLlmModels).catch(() => {});
-    listOllamaModels().then(setOllamaModels).catch(() => {});
+  /** Listy modeli są już wczytane: dopiero wtedy wiadomo, że wybranego modelu brakuje. */
+  const [llmListsReady, setLlmListsReady] = useState(false);
+
+  async function refreshLlmModels() {
+    const [llm, ollama] = await Promise.allSettled([listLlmModels(), listOllamaModels()]);
+    if (llm.status === "fulfilled") setLlmModels(llm.value);
+    if (ollama.status === "fulfilled") setOllamaModels(ollama.value);
+    setLlmListsReady(true);
   }
   useEffect(() => {
     refreshLlmModels();
@@ -56,11 +63,17 @@ export function SettingsPanel(p: Props) {
   const installed = p.models.filter((m) => m.installed);
   const installedLlm = llmModels.filter((m) => m.installed);
   const usesOllama = p.llmBackend?.active_backend === "ollama";
-  // Pokazujemy model, który naprawdę zostanie użyty, także gdy użytkownik jeszcze nic nie wybrał.
   const llmInUse = usesOllama
     ? OLLAMA_ID_PREFIX + (p.llmBackend?.ollama_model ?? "")
     : (installedLlm.find((m) => m.name === p.llmBackend?.sidecar_model_name)?.id ?? "");
-  const llmKnown = [...installedLlm, ...ollamaModels].some((m) => m.id === llmInUse);
+  // Lista pokazuje zapisany wybór, także gdy chwilowo działa model zapasowy; bez wyboru: model używany przez program.
+  const llmShown = p.activeLlmId ?? llmInUse;
+  const llmKnown = [...installedLlm, ...ollamaModels].some((m) => m.id === llmShown);
+  const llmMissing = llmListsReady && p.activeLlmId !== undefined && !llmKnown;
+  const llmShownName =
+    llmModels.find((m) => m.id === llmShown)?.name ??
+    (llmShown.startsWith(OLLAMA_ID_PREFIX) ? `${llmShown.slice(OLLAMA_ID_PREFIX.length)} · Ollama` : llmShown);
+  const llmInUseName = p.llmBackend?.ollama_model ?? p.llmBackend?.sidecar_model_name;
 
   function deviceOptions() {
     return (
@@ -80,7 +93,7 @@ export function SettingsPanel(p: Props) {
     return (
       <ModelManager
         kind={manager}
-        activeModelId={manager === "llm" ? llmInUse : p.activeModelId}
+        activeModelId={manager === "llm" ? llmShown : p.activeModelId}
         onSelectModel={manager === "llm" ? p.onSelectLlm : p.onSelectModel}
         onModelsChanged={(list) => {
           if (manager === "whisper") p.onModelsChanged(list);
@@ -166,11 +179,21 @@ export function SettingsPanel(p: Props) {
             <select
               id="set-llm"
               className="btn"
-              value={llmKnown ? llmInUse : ""}
+              value={llmShown}
               onChange={(e) => p.onSelectLlm(e.target.value)}
               disabled={installedLlm.length + ollamaModels.length === 0}
             >
-              {!llmKnown && <option value="" disabled>{p.llmBackend === null ? "…" : t("headerNoAi")}</option>}
+              {!llmKnown && (
+                <option value={llmShown} disabled>
+                  {llmMissing
+                    ? t("settingsModelMissing").replace("{model}", () => llmShownName)
+                    : llmShown
+                      ? llmShownName
+                      : p.llmBackend === null
+                        ? "…"
+                        : t("headerNoAi")}
+                </option>
+              )}
               {installedLlm.map((m) => (
                 <option key={m.id} value={m.id}>{m.name}</option>
               ))}
@@ -180,6 +203,13 @@ export function SettingsPanel(p: Props) {
             </select>
             <button className="btn" onClick={() => setManager("llm")}>{t("settingsManage")}</button>
           </div>
+          {llmMissing && p.llmBackend !== null && (
+            <div className="vocabulary__hint vocabulary__hint--warn" role="status">
+              ⚠ {t(llmInUseName ? "settingsFallback" : "settingsNoFallback")
+                .replace("{wanted}", () => llmShownName)
+                .replace("{used}", () => llmInUseName ?? "")}
+            </div>
+          )}
           <div className="settings__row">
             <label htmlFor="set-llm-device">{t("settingsDevice")}</label>
             <select

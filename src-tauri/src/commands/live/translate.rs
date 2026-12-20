@@ -155,11 +155,11 @@ pub fn clean_output(raw: &str) -> String {
     s.trim().to_string()
 }
 
-/// Znaki chińskie, japońskie albo koreańskie (także ich interpunkcja). W tłumaczeniu na pl, en i de to błąd:
+/// Cyrylica albo znaki chińskie, japońskie i koreańskie (także ich interpunkcja). W tłumaczeniu na pl, en i de to błąd:
 /// małe modele Qwen wtrącają je w środek zdania.
-fn has_cjk(text: &str) -> bool {
+fn has_foreign_script(text: &str) -> bool {
     text.chars().any(|c| {
-        matches!(c, '\u{3000}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'
+        matches!(c, '\u{0400}'..='\u{052F}' | '\u{3000}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'
             | '\u{AC00}'..='\u{D7AF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{3FFFF}')
     })
 }
@@ -319,7 +319,7 @@ async fn translate_loop(
             log_unfinished(ids.len(), &mut queue, rx, target);
             return Ok(());
         };
-        if has_cjk(&translated) {
+        if has_foreign_script(&translated) {
             super::log_line(&format!("tłumacz: obce znaki, ponawiam: {}", super::for_log(&translated)));
             match ask(&client, endpoint, &strict, &text, stop).await? {
                 None => {
@@ -327,7 +327,7 @@ async fn translate_loop(
                     return Ok(());
                 }
                 // Drugi raz źle: zostaje oryginał na ekranie.
-                Some(second) if has_cjk(&second) => {
+                Some(second) if has_foreign_script(&second) => {
                     super::log_line(&format!("tłumacz: znowu obce znaki, zostaje oryginał: {}", super::for_log(&second)));
                     continue;
                 }
@@ -442,13 +442,13 @@ mod tests {
     }
 
     #[test]
-    fn detects_cjk_but_not_polish_or_german() {
+    fn detects_foreign_script_but_not_polish_or_german() {
         // Prawdziwe odpowiedzi Qwen 2.5 3B (Windows, 2026-12-19).
-        for bad in ["Jak rozwiązać sznury, które je牢你？", "Nie wierź w一切都你思考的每一件事。", "z力a hard", "カナ", "한국"] {
-            assert!(has_cjk(bad), "{bad}");
+        for bad in ["Jak rozwiązać sznury, które je牢你？", "Nie wierź w一切都你思考的每一件事。", "z力a hard", "カナ", "한국", "Привет", "To jest очень dobre."] {
+            assert!(has_foreign_script(bad), "{bad}");
         }
-        for good in ["Zażółć gęślą jaźń… „tak” — nie?", "Größe, Übung, Straße", "50 °C × 2 → 100 €", "Привет", ""] {
-            assert!(!has_cjk(good), "{good}");
+        for good in ["Zażółć gęślą jaźń… „tak” — nie?", "Größe, Übung, Straße", "50 °C × 2 → 100 €", "kąt α = 30°", ""] {
+            assert!(!has_foreign_script(good), "{good}");
         }
     }
 
