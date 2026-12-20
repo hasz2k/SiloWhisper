@@ -117,6 +117,8 @@ a { color: var(--ptext); }
   justify-content: space-between;
   gap: 16px;
 }
+/* Długi podtytuł zawija się sam, zamiast spychać przyciski do nowego wiersza. */
+.page__header > :first-child { flex: 1 1 280px; min-width: 0; }
 .page__header p { margin-top: 6px; color: var(--dim); }
 .page__actions { display: flex; align-items: center; gap: 14px; }
 
@@ -318,7 +320,7 @@ textarea.input { padding: 10px 12px; resize: vertical; }
   background: var(--bg);
 }
 .segmented--fill { display: flex; }
-.segmented--fill button { flex: 1; }
+.segmented--fill button { flex: 1 1 auto; }
 .segmented button {
   min-height: 36px;
   padding: 0 14px;
@@ -575,7 +577,8 @@ button.queue__name:hover:not(:disabled) { color: var(--ptext); }
 /* --- Napisy na żywo --- */
 .captions {
   --caption: 30px;
-  flex: 1;
+  /* 0px, nie 0%: przy wysokości rodzica „auto” procent liczy się z treści i przewijałaby się cała strona. */
+  flex: 1 1 0px;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -678,6 +681,9 @@ button.queue__name:hover:not(:disabled) { color: var(--ptext); }
 @media (max-width: 1080px) {
   .page { padding: 24px; }
   .settings { grid-template-columns: minmax(0, 1fr); }
+  .record { padding: 16px; }
+  .record .segmented { gap: 2px; padding: 3px; }
+  .record .segmented button { padding: 0 7px; font-size: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

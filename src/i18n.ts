@@ -198,7 +198,7 @@ export const translations = {
     sourceSystem: "Dźwięk systemu",
     sourceDefault: "Domyślne",
     sourceLabel: "Co nagrać",
-    deviceCpuNote: "Wolniej; napisy na żywo mogą się opóźniać",
+    deviceCpuNote: "Napisy na żywo mogą się opóźniać",
     deviceCpuShort: "procesor",
     deviceSlower: "Wolniej",
     deviceAutoNote: "Pierwsza karta graficzna: {device}",
@@ -443,7 +443,7 @@ export const translations = {
     sourceSystem: "System sound",
     sourceDefault: "Default",
     sourceLabel: "What to record",
-    deviceCpuNote: "Slower; live captions may lag behind",
+    deviceCpuNote: "Live captions may lag behind",
     deviceCpuShort: "processor",
     deviceSlower: "Slower",
     deviceAutoNote: "First graphics card: {device}",
@@ -688,7 +688,7 @@ export const translations = {
     sourceSystem: "Systemton",
     sourceDefault: "Standard",
     sourceLabel: "Was aufnehmen",
-    deviceCpuNote: "Langsamer; Live-Untertitel können sich verzögern",
+    deviceCpuNote: "Live-Untertitel können sich verzögern",
     deviceCpuShort: "Prozessor",
     deviceSlower: "Langsamer",
     deviceAutoNote: "Erste Grafikkarte: {device}",
@@ -776,3 +776,8 @@ export const modelNotes: Record<Lang, Record<string, string>> = {
     "bielik-11b": "Bestes Polnisch. Braucht einen leistungsstarken Computer.",
   },
 };
+
+/** Liczba z jednym miejscem po przecinku, w zapisie języka interfejsu: „3,5” po polsku i niemiecku, „3.5” po angielsku. */
+export function formatDecimal(n: number, lang: Lang): string {
+  return n.toFixed(1).replace(".", lang === "en" ? "." : ",");
+}

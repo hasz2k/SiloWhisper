@@ -1,6 +1,6 @@
 import { Fit, SystemInfo, WhisperModelInfo } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
-import type { Lang } from "../i18n";
+import { formatDecimal, type Lang } from "../i18n";
 
 const FIT_CLASS: Record<Fit, string> = { ok: "done", tight: "warn", insufficient: "error", unknown: "waiting" };
 
@@ -16,8 +16,8 @@ export function FitBadge({ fit }: { fit: Fit }) {
   return <span className={`badge badge--${FIT_CLASS[fit]}`}>{label}</span>;
 }
 
-export function formatGb(gb: number): string {
-  return gb >= 10 ? `${Math.round(gb)} GB` : `${gb.toFixed(1)} GB`;
+export function formatGb(gb: number, lang: Lang): string {
+  return gb >= 10 ? `${Math.round(gb)} GB` : `${formatDecimal(gb, lang)} GB`;
 }
 
 /** „Twój komputer: 16 GB RAM · karta graficzna 8 GB”. */

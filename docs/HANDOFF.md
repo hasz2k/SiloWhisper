@@ -6,6 +6,23 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Linux: poprawki po teście pełnej 0.5.1 (2026-12-20)
+
+Uwagi z sekcji „Windows: pełna 0.5.1” niżej. Układ zmierzony w Chromium z podstawionymi danymi: pl, en, de; okna 1000×670, 1000×700, 1280×800.
+
+1. ✅ „Oba naraz” mieści się w ramce „Nagraj” (przed poprawką wystawało o 34 px).
+2. ✅ W trakcie napisów przewija się tylko ich ramka, „Zatrzymaj” zostaje na ekranie. Przyczyna: `flex: 1` daje bazę `0%`,
+   która przy wysokości rodzica „auto” liczy się z treści; teraz `0px`. Przed startem i po Stop okno 1000×700 nadal przewija się
+   o ok. 100 px, bo wraca ramka wyboru źródła.
+3. ✅ Asystent: limit długości odpowiedzi i przerwanie, gdy ten sam fragment powtarza się co najmniej 4 razy z rzędu
+   (`looped_tail` w `summarize.rs`). Powtórzenia z nagrania (refren) zostają. Sprawdzone testem na zdaniu z Windowsa;
+   na prawdziwym Bieliku zapętlenia nie udało się odtworzyć (6 prób).
+4. ✅ Zapasowy model asystenta po polsku to Bielik 4.5B, tak jak w napisach (wspólne `best_gguf`).
+5. ⬜ Zapis wyniku asystenta w historii: odłożone na następną wersję (nowa funkcja, zmiana danych historii).
+6. ✅ Przecinek w liczbach po polsku i niemiecku; jedno „Wolniej” przy „Tylko procesor”. Pamięć Intel HD 630 („8,1 GB”) bez zmian.
+
+**Do sprawdzenia w prawdziwym oknie na każdym systemie:** punkty 1–4 w oknie 1000×700.
+
 ## Windows: pełna 0.5.1
 
 Test 2026-12-20, Windows 10 Pro N 22H2, i5-7500, 16 GB, RX 5500 XT / GT 1030 / HD 630, skala ekranu 100%. Kod `6f5d22a`

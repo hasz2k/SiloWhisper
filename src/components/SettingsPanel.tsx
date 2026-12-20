@@ -75,10 +75,10 @@ export function SettingsPanel(p: Props) {
     (llmShown.startsWith(OLLAMA_ID_PREFIX) ? `${llmShown.slice(OLLAMA_ID_PREFIX.length)} · Ollama` : llmShown);
   const llmInUseName = p.llmBackend?.ollama_model ?? p.llmBackend?.sidecar_model_name;
 
-  const deviceName = (d: ComputeDevice) => `${d.name} (${formatGb(d.memory_gb)})`;
+  const deviceName = (d: ComputeDevice) => `${d.name} (${formatGb(d.memory_gb, lang)})`;
   const whisperDevices: { id: string; name: string; note?: string; slow?: boolean }[] = [
     { id: "", name: t("deviceAuto"), note: p.devices[0] ? t("deviceAutoNote").replace("{device}", () => p.devices[0].name) : undefined },
-    ...p.devices.map((d) => ({ id: d.id, name: d.name, note: formatGb(d.memory_gb) })),
+    ...p.devices.map((d) => ({ id: d.id, name: d.name, note: formatGb(d.memory_gb, lang) })),
     { id: "cpu", name: t("deviceCpu"), note: t("deviceCpuNote"), slow: true },
   ];
 

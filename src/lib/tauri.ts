@@ -418,8 +418,9 @@ export async function listLlmModels(): Promise<WhisperModelInfo[]> {
   return invoke<WhisperModelInfo[]>("list_llm_models");
 }
 
-export async function checkLlmBackend(preferredLlmId?: string): Promise<LlmBackendStatus> {
-  return invoke<LlmBackendStatus>("check_llm_backend", { preferredLlmId });
+/** `language`: język tekstu dla asystenta; od niego zależy model zapasowy. */
+export async function checkLlmBackend(language: string, preferredLlmId?: string): Promise<LlmBackendStatus> {
+  return invoke<LlmBackendStatus>("check_llm_backend", { language, preferredLlmId });
 }
 
 export async function summarizeTranscript(

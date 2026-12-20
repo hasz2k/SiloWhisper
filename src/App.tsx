@@ -304,8 +304,8 @@ export default function App() {
   function lowMemoryText(low: LowMemory): string {
     return t("deviceLowMemory")
       .replace("{device}", low.device)
-      .replace("{have}", formatGb(low.device_gb))
-      .replace("{need}", formatGb(low.needed_gb));
+      .replace("{have}", formatGb(low.device_gb, lang))
+      .replace("{need}", formatGb(low.needed_gb, lang));
   }
 
   const currentTaskId = useRef<number>(0);
@@ -325,7 +325,7 @@ export default function App() {
 
   async function refreshLlmBackend(llmId = activeLlmId) {
     try {
-      setLlmBackend(await checkLlmBackend(llmId));
+      setLlmBackend(await checkLlmBackend(language || lang, llmId));
     } catch {
       setLlmBackend({
         ollama_running: false,
@@ -336,6 +336,11 @@ export default function App() {
       });
     }
   }
+
+  // Model zapasowy asystenta zależy od języka tekstu.
+  useEffect(() => {
+    refreshLlmBackend();
+  }, [language, lang]);
 
   function selectLlm(id: string) {
     setActiveLlmId(id);
@@ -367,7 +372,6 @@ export default function App() {
 
   useEffect(() => {
     refreshModels();
-    refreshLlmBackend();
     captureSupported()
     .then(setCanRecord)
     .catch(() => {});

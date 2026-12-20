@@ -130,7 +130,7 @@ export function ModelManager({
                             </div>
                             {modelNotes[lang][m.id] && <div className="hint">{modelNotes[lang][m.id]}</div>}
                             <div className="hint model-row__fit">
-                                <span>{t("setupNeeds")} {formatGb(m.memory_gb)}</span>
+                                <span>{t("setupNeeds")} {formatGb(m.memory_gb, lang)}</span>
                                 <FitBadge fit={m.fit} />
                             </div>
                         </div>
@@ -176,10 +176,10 @@ export function ModelManager({
                             <div key={m.id} className="model-row">
                                 <div className="model-row__text">
                                     <div>
-                                        <strong>{m.name}</strong> <span className="hint">({formatGb(m.size_gb)})</span>
+                                        <strong>{m.name}</strong> <span className="hint">({formatGb(m.size_gb, lang)})</span>
                                     </div>
                                     <div className="hint model-row__fit">
-                                        <span>{t("setupNeeds")} {formatGb(m.memory_gb)}</span>
+                                        <span>{t("setupNeeds")} {formatGb(m.memory_gb, lang)}</span>
                                         <FitBadge fit={m.fit} />
                                     </div>
                                 </div>

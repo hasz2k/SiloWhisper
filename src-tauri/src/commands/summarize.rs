@@ -34,6 +34,8 @@ const CHUNK_TOKENS: usize = 5_000;
 /// Zapas kontekstu na odpowiedź modelu (streszczenie, notatki, lista zadań).
 /// Redakcja („cleanup”) zwraca tyle tekstu, ile dostała — patrz `output_reserve`.
 const OUTPUT_RESERVE_TOKENS: usize = 2_048;
+/// Dodatkowy limit dla modeli z Ollamy, które przed odpowiedzią „myślą” (te tokeny też się liczą).
+const THINKING_RESERVE_TOKENS: usize = 4_096;
 /// Górny limit num_ctx dla Ollamy (VRAM na KV cache).
 const MAX_CTX_TOKENS: usize = 16_384;
 /// Kontekst sidecara llama-server — mieści jedną część + odpowiedź.
@@ -246,6 +248,13 @@ pub(crate) enum BackendChoice {
     Gguf(PathBuf, &'static ModelSpec),
 }
 
+/// Wbudowany model, od którego zaczyna automat (asystent i tłumaczenie napisów). Po polsku Bielik 4.5B pisze
+/// dużo lepiej niż Qwen 2.5 3B i nadąża na karcie (testy na Windows 2026-12-19/20); w innych językach
+/// zostaje kolejność z listy.
+pub(crate) fn best_gguf(language: &str) -> Option<&'static str> {
+    (language == "pl").then_some("bielik-4.5b")
+}
+
 /// Wybór użytkownika ma pierwszeństwo. Gdy wybranego modelu nie ma (Ollama
 /// wyłączona, plik usunięty) albo niczego nie wybrano — automat: Ollama, potem GGUF
 /// (`gguf_first`, jeśli jest pobrany, inaczej pierwszy z listy).
@@ -297,10 +306,11 @@ pub(crate) fn choose_backend_in(
 #[tauri::command]
 pub async fn check_llm_backend(
     app: AppHandle,
+    language: String,
     preferred_llm_id: Option<String>,
 ) -> Result<LlmBackendStatus, String> {
     let tags = ollama_tags().await;
-    let choice = choose_backend(&app, preferred_llm_id.as_deref(), tags.as_deref(), None);
+    let choice = choose_backend(&app, preferred_llm_id.as_deref(), tags.as_deref(), best_gguf(&language));
     let (ollama_model, sidecar_model_name, active_backend) = match &choice {
         Some(BackendChoice::Ollama(name)) => (Some(name.clone()), None, Some("ollama")),
         Some(BackendChoice::Gguf(_, spec)) => (None, Some(spec.name.to_string()), Some("llama.cpp")),
@@ -789,7 +799,7 @@ async fn summarize_inner(
     let mut sidecar_child: Option<CommandChild> = None;
 
     let tags = ollama_tags().await;
-    let choice = choose_backend(&run.app, preferred_llm_id.as_deref(), tags.as_deref(), None);
+    let choice = choose_backend(&run.app, preferred_llm_id.as_deref(), tags.as_deref(), best_gguf(&language));
     let (backend, backend_label) = match choice {
         Some(BackendChoice::Ollama(ollama_model)) => {
             let label = format!("Ollama ({ollama_model})");
@@ -942,7 +952,7 @@ async fn chat(
                 "model": model,
                 "stream": true,
                 "messages": messages,
-                "options": { "temperature": 0.2, "num_ctx": num_ctx }
+                "options": { "temperature": 0.2, "num_ctx": num_ctx, "num_predict": output_tokens + THINKING_RESERVE_TOKENS }
             }),
             true,
         ),
@@ -952,6 +962,7 @@ async fn chat(
                 "model": model,
                 "stream": true,
                 "temperature": 0.2,
+                "max_tokens": output_tokens,
                 "messages": messages
             }),
             false,
@@ -1010,12 +1021,49 @@ async fn chat(
                     if emit {
                         run.emit_chunk(&delta, false, backend_label);
                     }
+                    // Wyjście z funkcji zamyka połączenie, więc serwer przestaje generować.
+                    if let Some(keep) = looped_tail(&full_output, user) {
+                        full_output.truncate(keep);
+                        return Ok(full_output);
+                    }
                 }
             }
         }
     }
 
     Ok(full_output)
+}
+
+/// Najdłuższy fragment, którego powtarzanie wykrywamy, i najkrótszy powtarzany ciąg uznawany za zapętlenie.
+const LOOP_MAX_UNIT_CHARS: usize = 400;
+const LOOP_MIN_CHARS: usize = 200;
+
+/// Mały model potrafi powtarzać jedno zdanie bez końca (Bielik na trzech zdaniach, Windows 2026-12-20).
+/// Gdy odpowiedź kończy się tym samym fragmentem co najmniej 4 razy z rzędu, zwraca liczbę bajtów do
+/// zachowania: tekst z jednym wystąpieniem. Powtórzenia z `source` (redakcja przepisuje tekst) zostają,
+/// także gdy model zmienił w nich interpunkcję albo wielkość liter.
+fn looped_tail(output: &str, source: &str) -> Option<usize> {
+    const REPEATS: usize = 4;
+    let tail: Vec<(usize, char)> =
+        output.char_indices().rev().take((LOOP_MAX_UNIT_CHARS * REPEATS).max(LOOP_MIN_CHARS)).collect();
+    for unit in 1..=LOOP_MAX_UNIT_CHARS {
+        let needed = (unit * REPEATS).max(LOOP_MIN_CHARS);
+        if tail.len() < needed {
+            break;
+        }
+        if (unit..needed).any(|i| tail[i].1 != tail[i - unit].1) {
+            continue;
+        }
+        // `tail` biegnie od końca: znak `needed - 1` to początek powtórzeń, `needed - unit` zaczyna drugie.
+        let keep = tail[needed - unit].0 + tail[needed - unit].1.len_utf8();
+        let letters = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+        let twice = letters(&output[tail[needed - 1].0..keep]).repeat(2);
+        if !twice.is_empty() && letters(source).contains(&twice) {
+            return None;
+        }
+        return Some(keep);
+    }
+    None
 }
 
 /// Linia NDJSON z `/api/chat` Ollamy.
@@ -1107,6 +1155,38 @@ mod pipeline_tests {
         assert!(first.load(Ordering::SeqCst) && second.load(Ordering::SeqCst));
         state.cancel_current();
         assert!(third.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn looping_answer_is_cut_to_one_repeat() {
+        let start = "Autor mówi o pociągu. ";
+        let unit = "(zatrzymuje się, by podkreślić) ";
+        // Jak w strumieniu: wykrycie następuje w trakcie, a wynik ma jedno pełne powtórzenie.
+        let mut out = start.to_string();
+        let keep = (0..1000)
+            .find_map(|i| {
+                out.push(unit.chars().nth(i % unit.chars().count()).unwrap());
+                looped_tail(&out, "Pociąg stanął.")
+            })
+            .expect("zapętlenie wykryte");
+        assert!(out.chars().count() < start.chars().count() + 8 * unit.chars().count());
+        let kept = &out[..keep];
+        assert!(kept.starts_with(start), "{kept}");
+        assert!(kept.matches("zatrzymuje").count() <= 4, "{kept}");
+        assert_eq!(looped_tail(kept, "Pociąg stanął."), None);
+    }
+
+    #[test]
+    fn normal_answers_and_repeats_from_the_source_are_kept() {
+        let list: String = (1..60).map(|i| format!("- Punkt {i}: ustalono termin i osobę odpowiedzialną.\n")).collect();
+        assert_eq!(looped_tail(&list, ""), None);
+        assert_eq!(looped_tail("| --- | --- | --- |", ""), None);
+        assert_eq!(looped_tail("", ""), None);
+        // Refren w nagraniu: redakcja ma go przepisać, także z poprawioną interpunkcją.
+        let sung = "la la hej sokoły omijajcie góry lasy doły ".repeat(8);
+        let edited = "La la, hej sokoły, omijajcie góry, lasy, doły. ".repeat(8);
+        assert_eq!(looped_tail(&edited, &sung), None);
+        assert!(looped_tail(&edited, "inny tekst").is_some());
     }
 
     #[test]

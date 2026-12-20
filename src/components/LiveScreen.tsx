@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LiveCaption, LiveFallback, LiveTranslation } from "../lib/tauri";
+import { formatDecimal } from "../i18n";
 import { useLanguage } from "../LanguageContext";
 import { Notice, Segmented, Switch } from "./controls";
 import { Icon } from "./Icon";
@@ -106,7 +107,7 @@ export function LiveScreen(p: Props) {
 
   const last = p.captions[p.captions.length - 1];
   const lastTr = p.translations[p.translations.length - 1];
-  const sec = (ms: number) => (ms / 1000).toFixed(1);
+  const sec = (ms: number) => formatDecimal(ms / 1000, lang);
   const lagging = last !== undefined && last.processMs > last.audioMs;
   const spoken = (code: string) => {
     try {

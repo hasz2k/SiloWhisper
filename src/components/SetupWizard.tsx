@@ -236,7 +236,7 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
             </button>
             {totalDownloadMb > 0 && (
               <span className="hint">
-                {t("setupDownloadSize")}: {formatGb(totalDownloadMb / 1024)}
+                {t("setupDownloadSize")}: {formatGb(totalDownloadMb / 1024, lang)}
               </span>
             )}
           </div>
@@ -280,11 +280,11 @@ function ModelOption({
   disabled,
   onSelect,
 }: OptionProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const details: string[] = [];
   if (installed) details.push(t("setupInstalled"));
-  else if (downloadMb) details.push(`${t("setupDownloadSize")} ${formatGb(downloadMb / 1024)}`);
-  if (memoryGb) details.push(`${t("setupNeeds")} ${formatGb(memoryGb)}`);
+  else if (downloadMb) details.push(`${t("setupDownloadSize")} ${formatGb(downloadMb / 1024, lang)}`);
+  if (memoryGb) details.push(`${t("setupNeeds")} ${formatGb(memoryGb, lang)}`);
 
   return (
     <label className="option">

@@ -1,7 +1,7 @@
 //! Tłumaczenie napisów na żywo lokalnym modelem AI (ten sam wybór co asystent: Ollama albo GGUF przez llama-server).
 //! Osobny wątek: odbiera kawałki z wątku napisów, zaległe tłumaczy razem i wysyła zdarzenie `live-translation`.
 use crate::commands::model::AVAILABLE_LLM_MODELS;
-use crate::commands::summarize::{choose_backend, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX};
+use crate::commands::summarize::{best_gguf, choose_backend, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX};
 use anyhow::{anyhow, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -71,12 +71,6 @@ pub fn lang_name(code: &str) -> Option<&'static str> {
         "de" => Some("German"),
         _ => None,
     }
-}
-
-/// Wbudowany model, od którego zaczyna automat. Na polski Bielik 4.5B tłumaczy dużo lepiej niż Qwen 2.5 3B
-/// i nadąża na karcie (test na Windows 2026-12-19); na inne języki zostaje kolejność z listy.
-fn best_gguf(target: &str) -> Option<&'static str> {
-    (target == "pl").then_some("bielik-4.5b")
 }
 
 pub fn system_prompt(target: &str) -> String {
