@@ -49,7 +49,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          choco install vulkan-sdk -y --no-progress
+          # Wersja na stałe: glslc z SDK 1.4.370.0 nie kompiluje shaderów whisper.cpp (RoundingModeRTE).
+          choco install vulkan-sdk --version 1.4.363.1 -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $sdk = Get-ChildItem C:\VulkanSDK -Directory | Sort-Object Name | Select-Object -Last 1
           if (-not $sdk) { throw 'Vulkan SDK not found' }

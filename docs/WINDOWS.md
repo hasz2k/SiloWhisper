@@ -11,7 +11,7 @@ Stan (2026-12-05): aplikacja działa na Windows 10 Pro 22H2 z kartą RX 5500 XT.
 | Visual Studio Build Tools, „Desktop development with C++” | kompilator C++ | `winget install Microsoft.VisualStudio.2022.BuildTools`, potem zaznacz ten składnik w instalatorze |
 | CMake | whisper.cpp | `winget install Kitware.CMake` |
 | LLVM | libclang dla whisper-rs | `winget install LLVM.LLVM` |
-| Vulkan SDK | GPU | `winget install KhronosGroup.VulkanSDK` |
+| Vulkan SDK | GPU | `winget install KhronosGroup.VulkanSDK --version 1.4.363.1` (1.4.370.0 nie kompiluje shaderów whisper.cpp) |
 | WebView2 | okno aplikacji | zwykle już jest w Windows |
 
 Zainstaluj też sterownik karty ze strony producenta. Po instalacji otwórz nowy terminal.
