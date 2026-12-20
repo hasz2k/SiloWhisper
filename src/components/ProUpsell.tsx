@@ -8,10 +8,10 @@ export function ProUpsell({ onHaveKey }: { onHaveKey: () => void }) {
   const { t, lang } = useLanguage();
   return (
     <span className="pro-upsell">
-      <button className="btn btn--primary" onClick={() => openUrl(pricingUrl(lang))}>
+      <button className="btn btn--sm btn--accent" onClick={() => openUrl(pricingUrl(lang))}>
         {t("buyPro")}
       </button>{" "}
-      <button className="btn" onClick={onHaveKey}>
+      <button className="btn btn--sm" onClick={onHaveKey}>
         {t("haveKey")}
       </button>
     </span>

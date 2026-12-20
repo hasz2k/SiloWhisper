@@ -2,19 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useLanguage } from "../LanguageContext";
+import { Icon } from "./Icon";
 
 // Ta sama lista jest w src-tauri/src/commands/queue.rs (MEDIA_EXTENSIONS).
 const ACCEPTED = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".mkv"];
 
 type Props = {
-  /** Kolejka ma już pliki: pole jest wtedy mniejsze. */
-  hasItems: boolean;
   /** Ścieżki plików lub folderów; rozwija je App (expand_media_paths). */
   onPaths: (paths: string[]) => void;
   disabled?: boolean;
 };
 
-export function DropZone({ hasItems, onPaths, disabled }: Props) {
+export function DropZone({ onPaths, disabled }: Props) {
   const { t } = useLanguage();
   const [active, setActive] = useState(false);
 
@@ -61,8 +60,7 @@ export function DropZone({ hasItems, onPaths, disabled }: Props) {
   }, [disabled, onPaths]);
 
   const handlePickFolder = useCallback(
-    async (e: React.MouseEvent) => {
-      e.stopPropagation();
+    async () => {
       if (disabled) return;
       const dir = await open({ directory: true, multiple: false });
       if (typeof dir === "string") onPaths([dir]);
@@ -71,29 +69,17 @@ export function DropZone({ hasItems, onPaths, disabled }: Props) {
   );
 
   return (
-    <div
-    className={
-      "dropzone" +
-      (active ? " dropzone--active" : "") +
-      (hasItems ? " dropzone--compact" : "")
-    }
-    onClick={handlePick}
-    >
-    {!hasItems && <div className="dropzone__icon">🎙️</div>}
-    <div className="dropzone__text">
-    <strong>{t("dropzoneTitle")}</strong>
-    <br />
-    {t("dropzoneOr")}
-    {!hasItems && (
-      <>
-      <br />
-      <span style={{ fontSize: 11 }}>{ACCEPTED.join(", ")}</span>
-      </>
-    )}
-    </div>
-    <button className="btn dropzone__folder" disabled={disabled} onClick={handlePickFolder}>
-    {t("queueAddFolder")}
-    </button>
-    </div>
+    <section className={`card dropzone${active ? " dropzone--active" : ""}`} aria-label={t("dropzoneTitle")}>
+      <Icon name="upload" size={32} className="dropzone__icon" />
+      <div className="dropzone__title">{t("dropzoneTitle")}</div>
+      <div className="dropzone__formats">{ACCEPTED.map((e) => e.slice(1).toUpperCase()).join(", ")}</div>
+      <div className="dropzone__buttons">
+        <button type="button" className="btn" disabled={disabled} onClick={handlePick}>{t("dropzonePick")}</button>
+        <button type="button" className="btn btn--ghost" disabled={disabled} onClick={handlePickFolder}>
+          <Icon name="folder" />
+          {t("queueAddFolder")}
+        </button>
+      </div>
+    </section>
   );
 }

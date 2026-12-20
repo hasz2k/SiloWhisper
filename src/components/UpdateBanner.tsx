@@ -59,23 +59,23 @@ export function UpdateBanner({ busy }: Props) {
   }
 
   return (
-    <div className="beta-banner update-banner" role="status">
+    <div className="update-banner" role="status">
       <strong>{t("updateAvailable").replace("{version}", update.version)}</strong>
       {percent !== null ? (
         <span>{t("updateDownloading").replace("{p}", String(percent))}</span>
       ) : (
         <>
-          <button className="btn btn--primary" onClick={install} disabled={busy} title={busy ? t("updateBusy") : undefined}>
+          <button className="btn btn--sm btn--accent" onClick={install} disabled={busy} title={busy ? t("updateBusy") : undefined}>
             {t("updateInstall")}
           </button>
           <button
-            className="btn"
+            className="btn btn--sm"
             aria-expanded={showNotes}
             onClick={() => (update.body?.trim() ? setShowNotes((v) => !v) : openUrl(RELEASES_URL))}
           >
             {t("updateNotes")}
           </button>
-          <button className="btn" onClick={() => setHidden(true)}>
+          <button className="btn btn--sm" onClick={() => setHidden(true)}>
             {t("updateLater")}
           </button>
         </>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { LicenseInfo, licenseActivate, licenseRemove } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
+import { Modal, Notice } from "./controls";
 
 type Props = {
   license: LicenseInfo | null;
@@ -45,17 +46,7 @@ export function LicensePanel({ license, onChange, onClose, limits }: Props) {
   }
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="license-title">
-      <div className="modal">
-        <div className="modal__header">
-          <h2 id="license-title" className="modal__title">
-            {t("licenseTitle")}
-          </h2>
-          <button className="btn" onClick={onClose} disabled={busy}>
-            {t("modelsClose")}
-          </button>
-        </div>
-
+    <Modal title={t("licenseTitle")} onClose={onClose} busy={busy}>
         {license ? (
           <div className="license__status license__status--pro">
             <strong>{t("licensePro")}</strong>
@@ -73,7 +64,7 @@ export function LicensePanel({ license, onChange, onClose, limits }: Props) {
           </div>
         )}
 
-        {error && <div className="error">⚠ {error}</div>}
+        {error && <Notice kind="error">{error}</Notice>}
 
         {license ? (
           <button className="btn btn--danger" onClick={remove} disabled={busy}>
@@ -81,12 +72,12 @@ export function LicensePanel({ license, onChange, onClose, limits }: Props) {
           </button>
         ) : (
           <>
-            <label className="vocabulary__label" htmlFor="license-input">
+            <label className="field__label" htmlFor="license-input">
               {t("licensePasteLabel")}
             </label>
             <textarea
               id="license-input"
-              className="vocabulary__input"
+              className="input"
               rows={4}
               spellCheck={false}
               value={text}
@@ -99,7 +90,6 @@ export function LicensePanel({ license, onChange, onClose, limits }: Props) {
             </button>
           </>
         )}
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -11,6 +11,7 @@ import {
   OLLAMA_ID_PREFIX,
   type WhisperModelInfo,
 } from "../lib/tauri";
+import { Notice, Switch } from "./controls";
 import { ModelManager } from "./ModelManager";
 import { formatGb } from "./ModelFit";
 
@@ -36,10 +37,9 @@ type Props = {
   activeLlmId: string | undefined;
   onSelectLlm: (id: string) => void;
   onRefreshLlm: () => void;
-  onClose: () => void;
 };
 
-/** Okno ustawień: modele, karta graficzna albo procesor, słownik i język programu. */
+/** Ekran ustawień: modele, karta graficzna albo procesor, słownik i język programu. */
 export function SettingsPanel(p: Props) {
   const { t, lang, setLang } = useLanguage();
   const [manager, setManager] = useState<"whisper" | "llm" | null>(null);
@@ -75,182 +75,199 @@ export function SettingsPanel(p: Props) {
     (llmShown.startsWith(OLLAMA_ID_PREFIX) ? `${llmShown.slice(OLLAMA_ID_PREFIX.length)} · Ollama` : llmShown);
   const llmInUseName = p.llmBackend?.ollama_model ?? p.llmBackend?.sidecar_model_name;
 
-  function deviceOptions() {
-    return (
-      <>
-        <option value="">{t("deviceAuto")}</option>
-        {p.devices.map((d) => (
-          <option key={d.id} value={d.id}>
-            {d.name} ({formatGb(d.memory_gb)})
-          </option>
-        ))}
-        <option value="cpu">{t("deviceCpu")}</option>
-      </>
-    );
-  }
-
-  if (manager) {
-    return (
-      <ModelManager
-        kind={manager}
-        activeModelId={manager === "llm" ? llmShown : p.activeModelId}
-        onSelectModel={manager === "llm" ? p.onSelectLlm : p.onSelectModel}
-        onModelsChanged={(list) => {
-          if (manager === "whisper") p.onModelsChanged(list);
-          else p.onRefreshLlm();
-        }}
-        onClose={() => {
-          setManager(null);
-          refreshLlmModels();
-          p.onRefreshLlm();
-        }}
-      />
-    );
-  }
+  const deviceName = (d: ComputeDevice) => `${d.name} (${formatGb(d.memory_gb)})`;
+  const whisperDevices: { id: string; name: string; note?: string; slow?: boolean }[] = [
+    { id: "", name: t("deviceAuto"), note: p.devices[0] ? t("deviceAutoNote").replace("{device}", () => p.devices[0].name) : undefined },
+    ...p.devices.map((d) => ({ id: d.id, name: d.name, note: formatGb(d.memory_gb) })),
+    { id: "cpu", name: t("deviceCpu"), note: t("deviceCpuNote"), slow: true },
+  ];
 
   return (
-    <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <div className="modal settings">
-        <div className="modal__header">
-          <h2 id="settings-title" className="modal__title">{t("settingsTitle")}</h2>
-          <button className="btn" onClick={p.onClose}>{t("modelsClose")}</button>
+    <>
+      <header className="page__header">
+        <div>
+          <h1>{t("settingsTitle")}</h1>
+          <p>{t("settingsSubtitle")}</p>
         </div>
+      </header>
 
-        <section className="settings__section">
-          <h3 className="settings__heading">{t("settingsTranscription")}</h3>
+      <div className="settings">
+        <section className="card settings__card" aria-labelledby="set-speech">
+          <h2 id="set-speech">{t("navSpeech")}</h2>
           {p.engine && (
-            <div className="settings__row">
-              <label htmlFor="set-engine">{t("engineLabel")}</label>
-              <select id="set-engine" className="btn" value={p.engine} onChange={(e) => p.onEngine(e.target.value as Engine)}>
+            <label className="field">
+              <span className="field__label">{t("engineLabel")}</span>
+              <select className="select" value={p.engine} onChange={(e) => p.onEngine(e.target.value as Engine)}>
                 <option value="whisper">{t("engineWhisper")}</option>
                 <option value="apple">{t("engineApple")}</option>
               </select>
-            </div>
+            </label>
           )}
-          <div className="settings__row">
-            <label htmlFor="set-model">{t("settingsModel")}</label>
-            <select
-              id="set-model"
-              className="btn"
-              value={p.activeModelId}
-              onChange={(e) => p.onSelectModel(e.target.value)}
-              disabled={installed.length === 0}
-            >
-              {installed.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-            <button className="btn" onClick={() => setManager("whisper")}>{t("settingsManage")}</button>
+          <div className="field">
+            <label className="field__label" htmlFor="set-model">{t("settingsModel")}</label>
+            <div className="field__row">
+              <select
+                id="set-model"
+                className="select"
+                value={p.activeModelId}
+                onChange={(e) => p.onSelectModel(e.target.value)}
+                disabled={installed.length === 0}
+              >
+                {installed.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+              <button type="button" className="btn" onClick={() => setManager("whisper")}>{t("settingsManage")}</button>
+            </div>
           </div>
-          <div className="settings__row">
-            <label htmlFor="set-device">{t("settingsDevice")}</label>
-            <select id="set-device" className="btn" value={p.whisperDevice} onChange={(e) => p.onWhisperDevice(e.target.value)}>
-              {deviceOptions()}
-            </select>
+          <fieldset className="options">
+            <legend className="field__label">{t("settingsDevice")}</legend>
+            {whisperDevices.map((d) => (
+              <label key={d.id} className="option">
+                <input type="radio" name="whisper-device" checked={p.whisperDevice === d.id} onChange={() => p.onWhisperDevice(d.id)} />
+                <span className="option__text">
+                  <strong>{d.name}</strong>
+                  {d.note && <span className="hint">{d.note}</span>}
+                </span>
+                {d.slow && <span className="badge badge--warn">{t("deviceSlower")}</span>}
+              </label>
+            ))}
+          </fieldset>
+          <div className="hint">{t("settingsDeviceHint")}</div>
+          <div className="settings__split">
+            <Switch label={t("vadLabel")} checked={p.vadEnabled} onChange={p.onToggleVad} />
+            <div className="hint">{t("vadHint")}</div>
           </div>
-          <div className="vocabulary__hint">{t("settingsDeviceHint")}</div>
-          <label className="settings__check">
-            <input type="checkbox" checked={p.vadEnabled} onChange={p.onToggleVad} />
-            {t("vadLabel")}
-          </label>
-          <div className="vocabulary__hint">{t("vadHint")}</div>
-          <div className="vocabulary">
-            <label className="vocabulary__label" htmlFor="set-vocabulary">{t("vocabularyLabel")}</label>
+        </section>
+
+        <div className="settings__column">
+          <section className="card settings__card" aria-labelledby="set-ai">
+            <h2 id="set-ai">{t("settingsAssistant")}</h2>
+            <div className="field">
+              <label className="field__label" htmlFor="set-llm">{t("settingsModel")}</label>
+              <div className="field__row">
+                <select
+                  id="set-llm"
+                  className="select"
+                  value={llmShown}
+                  onChange={(e) => p.onSelectLlm(e.target.value)}
+                  disabled={installedLlm.length + ollamaModels.length === 0}
+                >
+                  {!llmKnown && (
+                    <option value={llmShown} disabled>
+                      {llmMissing
+                        ? t("settingsModelMissing").replace("{model}", () => llmShownName)
+                        : llmShown
+                          ? llmShownName
+                          : p.llmBackend === null
+                            ? "…"
+                            : t("headerNoAi")}
+                    </option>
+                  )}
+                  {installedLlm.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name}</option>
+                  ))}
+                  {ollamaModels.map((m) => (
+                    <option key={m.id} value={m.id}>{m.name} · Ollama</option>
+                  ))}
+                </select>
+                <button type="button" className="btn" onClick={() => setManager("llm")}>{t("settingsManage")}</button>
+              </div>
+            </div>
+            {llmMissing && p.llmBackend !== null && (
+              <Notice kind="warn">
+                {t(llmInUseName ? "settingsFallback" : "settingsNoFallback")
+                  .replace("{wanted}", () => llmShownName)
+                  .replace("{used}", () => llmInUseName ?? "")}
+              </Notice>
+            )}
+            {p.llmBackend !== null && !p.llmBackend.ollama_running && (
+              <Notice
+                action={
+                  <button
+                    type="button"
+                    className="btn btn--sm"
+                    onClick={() => {
+                      refreshLlmModels();
+                      p.onRefreshLlm();
+                    }}
+                  >
+                    {t("settingsOllamaRetry")}
+                  </button>
+                }
+              >
+                {t("settingsOllamaOff")}
+              </Notice>
+            )}
+            <label className="field">
+              <span className="field__label">{t("settingsDevice")}</span>
+              <select
+                className="select"
+                value={usesOllama ? "" : p.llmDevice}
+                onChange={(e) => p.onLlmDevice(e.target.value)}
+                disabled={usesOllama}
+              >
+                {usesOllama ? (
+                  <option value="">{t("deviceOllama")}</option>
+                ) : (
+                  <>
+                    <option value="">{t("deviceAuto")}</option>
+                    {p.devices.map((d) => (
+                      <option key={d.id} value={d.id}>{deviceName(d)}</option>
+                    ))}
+                    <option value="cpu">{t("deviceCpu")}</option>
+                  </>
+                )}
+              </select>
+            </label>
+            <div className="hint">{t(usesOllama ? "settingsOllamaHint" : "settingsAssistantHint")}</div>
+          </section>
+
+          <section className="card settings__card" aria-labelledby="set-words">
+            <h2 id="set-words">{t("vocabularyLabel")}</h2>
             <textarea
-              id="set-vocabulary"
-              className="vocabulary__input"
-              rows={3}
+              className="input"
+              aria-labelledby="set-words"
+              rows={4}
               maxLength={2000}
               value={p.vocabulary}
               placeholder={t("vocabularyPlaceholder")}
               onChange={(e) => p.onVocabulary(e.target.value)}
             />
-            <div className="vocabulary__hint">{t("vocabularyHint")}</div>
-            {p.engine === "apple" && (
-              <div className="vocabulary__hint vocabulary__hint--warn">⚠ {t("engineAppleNoVocabulary")}</div>
-            )}
-          </div>
-        </section>
+            <div className="hint">{t("vocabularyHint")}</div>
+            {p.engine === "apple" && <Notice kind="warn">{t("engineAppleNoVocabulary")}</Notice>}
+          </section>
 
-        <section className="settings__section">
-          <h3 className="settings__heading">{t("settingsAssistant")}</h3>
-          <div className="settings__row">
-            <label htmlFor="set-llm">{t("settingsModel")}</label>
-            <select
-              id="set-llm"
-              className="btn"
-              value={llmShown}
-              onChange={(e) => p.onSelectLlm(e.target.value)}
-              disabled={installedLlm.length + ollamaModels.length === 0}
-            >
-              {!llmKnown && (
-                <option value={llmShown} disabled>
-                  {llmMissing
-                    ? t("settingsModelMissing").replace("{model}", () => llmShownName)
-                    : llmShown
-                      ? llmShownName
-                      : p.llmBackend === null
-                        ? "…"
-                        : t("headerNoAi")}
-                </option>
-              )}
-              {installedLlm.map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-              {ollamaModels.map((m) => (
-                <option key={m.id} value={m.id}>{m.name} · Ollama</option>
-              ))}
-            </select>
-            <button className="btn" onClick={() => setManager("llm")}>{t("settingsManage")}</button>
-          </div>
-          {llmMissing && p.llmBackend !== null && (
-            <div className="vocabulary__hint vocabulary__hint--warn" role="status">
-              ⚠ {t(llmInUseName ? "settingsFallback" : "settingsNoFallback")
-                .replace("{wanted}", () => llmShownName)
-                .replace("{used}", () => llmInUseName ?? "")}
-            </div>
-          )}
-          <div className="settings__row">
-            <label htmlFor="set-llm-device">{t("settingsDevice")}</label>
-            <select
-              id="set-llm-device"
-              className="btn"
-              value={usesOllama ? "" : p.llmDevice}
-              onChange={(e) => p.onLlmDevice(e.target.value)}
-              disabled={usesOllama}
-            >
-              {usesOllama ? <option value="">{t("deviceOllama")}</option> : deviceOptions()}
-            </select>
-          </div>
-          <div className="vocabulary__hint">{t(usesOllama ? "settingsOllamaHint" : "settingsAssistantHint")}</div>
-          {p.llmBackend !== null && !p.llmBackend.ollama_running && (
-            <div className="settings__row">
-              <div className="vocabulary__hint">{t("settingsOllamaOff")}</div>
-              <button
-                className="btn"
-                onClick={() => {
-                  refreshLlmModels();
-                  p.onRefreshLlm();
-                }}
-              >
-                {t("settingsOllamaRetry")}
-              </button>
-            </div>
-          )}
-        </section>
-
-        <section className="settings__section">
-          <h3 className="settings__heading">{t("settingsProgram")}</h3>
-          <div className="settings__row">
-            <label htmlFor="set-lang">{t("settingsUiLanguage")}</label>
-            <select id="set-lang" className="btn" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
-              <option value="pl">🇵🇱 Polski</option>
-              <option value="en">🇬🇧 English</option>
-              <option value="de">🇩🇪 Deutsch</option>
-            </select>
-          </div>
-        </section>
+          <section className="card settings__card" aria-labelledby="set-program">
+            <h2 id="set-program">{t("settingsProgram")}</h2>
+            <label className="field">
+              <span className="field__label">{t("settingsUiLanguage")}</span>
+              <select className="select" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+                <option value="pl">Polski</option>
+                <option value="en">English</option>
+                <option value="de">Deutsch</option>
+              </select>
+            </label>
+          </section>
+        </div>
       </div>
-    </div>
+
+      {manager && (
+        <ModelManager
+          kind={manager}
+          activeModelId={manager === "llm" ? llmShown : p.activeModelId}
+          onSelectModel={manager === "llm" ? p.onSelectLlm : p.onSelectModel}
+          onModelsChanged={(list) => {
+            if (manager === "whisper") p.onModelsChanged(list);
+            else p.onRefreshLlm();
+          }}
+          onClose={() => {
+            setManager(null);
+            refreshLlmModels();
+            p.onRefreshLlm();
+          }}
+        />
+      )}
+    </>
   );
 }

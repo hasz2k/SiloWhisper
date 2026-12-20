@@ -14,6 +14,7 @@ import {
 } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 import { modelNotes } from "../i18n";
+import { Modal, Notice } from "./controls";
 import { FitBadge, formatGb, SystemInfoLine } from "./ModelFit";
 
 type Props = {
@@ -110,157 +111,89 @@ export function ModelManager({
 
     const installedCount = models.filter((m) => m.installed).length;
 
+    const active = <span className="badge badge--done">{t("modelsActive")}</span>;
+
     return (
-        <div
-        style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0, 0, 0, 0.6)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: 1000,
-            padding: 16,
-        }}
-        >
-        <div
-        style={{
-            background: "var(--bg-card, #18181b)",
-            border: "1px solid var(--border, #27272a)",
-            borderRadius: 12,
-            padding: 24,
-            width: "100%",
-            maxWidth: 620,
-            maxHeight: "90vh",
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 14,
-        }}
-        >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h2 style={{ margin: 0, fontSize: 18 }}>{t(kind === "llm" ? "llmModelsModalTitle" : "modelsModalTitle")}</h2>
-        <button className="btn" onClick={onClose} disabled={downloadingId !== null}>
-        {t("modelsClose")}
-        </button>
-        </div>
+        <Modal title={t(kind === "llm" ? "llmModelsModalTitle" : "modelsModalTitle")} onClose={onClose} busy={downloadingId !== null} wide>
+                <SystemInfoLine info={sys} />
 
-        <SystemInfoLine info={sys} />
+                {error && <Notice kind="error">{error}</Notice>}
 
-        {error && <div className="error">⚠ {error}</div>}
+                {models.map((m) => (
+                    <div key={m.id} className="model-row">
+                        <div className="model-row__text">
+                            <div>
+                                <strong>{m.name}</strong>{" "}
+                                <span className="hint">
+                                    ({m.installed && m.installed_size_mb ? `${m.installed_size_mb} MB` : `~${m.approx_size_mb} MB`})
+                                </span>
+                            </div>
+                            {modelNotes[lang][m.id] && <div className="hint">{modelNotes[lang][m.id]}</div>}
+                            <div className="hint model-row__fit">
+                                <span>{t("setupNeeds")} {formatGb(m.memory_gb)}</span>
+                                <FitBadge fit={m.fit} />
+                            </div>
+                        </div>
+                        <div className="model-row__actions">
+                            {downloadingId === m.id ? (
+                                <span className="badge badge--running">{progress}%</span>
+                            ) : m.installed ? (
+                                <>
+                                    {installedCount > minInstalled && (
+                                        <button
+                                            type="button"
+                                            className="btn btn--ghost"
+                                            disabled={downloadingId !== null}
+                                            onClick={() => handleDelete(m.id)}
+                                        >
+                                            {t("modelsDelete")}
+                                        </button>
+                                    )}
+                                    {m.id === activeModelId ? active : (
+                                        <button type="button" className="btn" onClick={() => onSelectModel(m.id)}>
+                                            {t("modelsUse")}
+                                        </button>
+                                    )}
+                                </>
+                            ) : (
+                                <button
+                                    type="button"
+                                    className="btn"
+                                    disabled={downloadingId !== null}
+                                    onClick={() => handleDownload(m.id)}
+                                >
+                                    {t("modelDownloadShort")}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                ))}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {models.map((m) => {
-            const isActive = m.installed && m.id === activeModelId;
-            const isDownloading = downloadingId === m.id;
-            return (
-                <div
-                key={m.id}
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    border: "1px solid var(--border, #27272a)",
-                    gap: 12,
-                }}
-                >
-                <div>
-                <div style={{ fontWeight: 600 }}>
-                {m.name}{" "}
-                <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
-                ({m.installed && m.installed_size_mb ? `${m.installed_size_mb} MB` : `~${m.approx_size_mb} MB`})
-                </span>
-                </div>
-                {modelNotes[lang][m.id] && (
-                    <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{modelNotes[lang][m.id]}</div>
-                )}
-                <div style={{ fontSize: 12, color: "var(--text-dim)", display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <span>{t("setupNeeds")} {formatGb(m.memory_gb)}</span>
-                <FitBadge fit={m.fit} />
-                </div>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                {isDownloading ? (
-                    <span style={{ fontSize: 12 }}>{progress}%</span>
-                ) : m.installed ? (
+                {kind === "llm" && ollamaModels.length > 0 && (
                     <>
-                    {isActive ? (
-                        <span style={{ fontSize: 12, color: "var(--success)", fontWeight: 600 }}>
-                        ✓ {t("modelsActive")}
-                        </span>
-                    ) : (
-                        <button className="btn" onClick={() => onSelectModel(m.id)}>
-                        {t("modelsUse")}
-                        </button>
-                    )}
-                    {installedCount > minInstalled && (
-                        <button
-                        className="btn btn--danger"
-                        disabled={downloadingId !== null}
-                        onClick={() => handleDelete(m.id)}
-                        >
-                        {t("modelsDelete")}
-                        </button>
-                    )}
+                        <div className="hint">{t("setupOllamaGroup")}</div>
+                        {ollamaModels.map((m) => (
+                            <div key={m.id} className="model-row">
+                                <div className="model-row__text">
+                                    <div>
+                                        <strong>{m.name}</strong> <span className="hint">({formatGb(m.size_gb)})</span>
+                                    </div>
+                                    <div className="hint model-row__fit">
+                                        <span>{t("setupNeeds")} {formatGb(m.memory_gb)}</span>
+                                        <FitBadge fit={m.fit} />
+                                    </div>
+                                </div>
+                                <div className="model-row__actions">
+                                    {m.id === activeModelId ? active : (
+                                        <button type="button" className="btn" onClick={() => onSelectModel(m.id)}>
+                                            {t("modelsUse")}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))}
                     </>
-                ) : (
-                    <button
-                    className="btn btn--primary"
-                    disabled={downloadingId !== null}
-                    onClick={() => handleDownload(m.id)}
-                    >
-                    {t("modelDownload")}
-                    </button>
                 )}
-                </div>
-                </div>
-            );
-        })}
-        </div>
-
-        {kind === "llm" && ollamaModels.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{t("setupOllamaGroup")}</div>
-            {ollamaModels.map((m) => (
-                <div
-                key={m.id}
-                style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    border: "1px solid var(--border, #27272a)",
-                    gap: 12,
-                }}
-                >
-                <div>
-                <div style={{ fontWeight: 600 }}>
-                {m.name}{" "}
-                <span style={{ fontSize: 12, color: "var(--text-dim)" }}>({formatGb(m.size_gb)})</span>
-                </div>
-                <div style={{ fontSize: 12, color: "var(--text-dim)", display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <span>{t("setupNeeds")} {formatGb(m.memory_gb)}</span>
-                <FitBadge fit={m.fit} />
-                </div>
-                </div>
-                {m.id === activeModelId ? (
-                    <span style={{ fontSize: 12, color: "var(--success)", fontWeight: 600 }}>
-                    ✓ {t("modelsActive")}
-                    </span>
-                ) : (
-                    <button className="btn" onClick={() => onSelectModel(m.id)}>
-                    {t("modelsUse")}
-                    </button>
-                )}
-                </div>
-            ))}
-            </div>
-        )}
-        </div>
-        </div>
+        </Modal>
     );
 }

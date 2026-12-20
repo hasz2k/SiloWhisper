@@ -13,6 +13,8 @@ import {
 } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 import { modelNotes } from "../i18n";
+import { Notice } from "./controls";
+import { Logo } from "./Icon";
 import { FitBadge, formatGb, recommendLlm, recommendWhisper, SystemInfoLine } from "./ModelFit";
 
 type Props = {
@@ -117,11 +119,12 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
   const notes = modelNotes[lang];
 
   return (
-    <div style={{ height: "100vh", overflowY: "auto", padding: "32px 16px" }}>
-      <div style={{ maxWidth: 720, margin: "0 auto", display: "flex", flexDirection: "column", gap: 18 }}>
+    <div className="setup">
+      <div className="setup__inner">
         <div>
-          <h1 style={{ margin: "0 0 8px" }}>{t("setupTitle")}</h1>
-          <p style={{ margin: "0 0 10px", color: "var(--text-dim)", lineHeight: 1.5 }}>{t("setupIntro")}</p>
+          <Logo size={48} />
+          <h1>{t("setupTitle")}</h1>
+          <p className="setup__intro">{t("setupIntro")}</p>
           <SystemInfoLine info={sys} />
         </div>
 
@@ -198,7 +201,7 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
           ))}
           {ollamaModels.length > 0 && (
             <>
-              <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 6 }}>{t("setupOllamaGroup")}</div>
+              <div className="hint">{t("setupOllamaGroup")}</div>
               {ollamaModels.map((m) => (
                 <ModelOption
                   key={m.id}
@@ -215,14 +218,14 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
           )}
         </Section>
 
-        {error && <div className="error">⚠ {error}</div>}
+        {error && <Notice kind="error">{error}</Notice>}
 
         {downloading ? (
           <div>
-            <div className="progress__bar">
+            <div className="progress">
               <div className="progress__fill" style={{ width: `${downloading.percent}%` }} />
             </div>
-            <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 8 }}>
+            <div className="hint">
               {t("setupDownloading")} {downloading.name}… {downloading.percent}%
             </div>
           </div>
@@ -232,7 +235,7 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
               {toDownload.length > 0 ? t("setupStart") : t("setupStartNoDownload")}
             </button>
             {totalDownloadMb > 0 && (
-              <span style={{ fontSize: 13, color: "var(--text-dim)" }}>
+              <span className="hint">
                 {t("setupDownloadSize")}: {formatGb(totalDownloadMb / 1024)}
               </span>
             )}
@@ -245,8 +248,8 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <h2 style={{ margin: 0, fontSize: 16 }}>{title}</h2>
+    <section className="options">
+      <h2>{title}</h2>
       {children}
     </section>
   );
@@ -279,44 +282,21 @@ function ModelOption({
 }: OptionProps) {
   const { t } = useLanguage();
   const details: string[] = [];
-  if (installed) details.push(`✓ ${t("setupInstalled")}`);
+  if (installed) details.push(t("setupInstalled"));
   else if (downloadMb) details.push(`${t("setupDownloadSize")} ${formatGb(downloadMb / 1024)}`);
   if (memoryGb) details.push(`${t("setupNeeds")} ${formatGb(memoryGb)}`);
 
   return (
-    <label
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 10,
-        padding: "10px 12px",
-        borderRadius: 8,
-        border: `1px solid ${checked ? "var(--accent)" : "var(--border)"}`,
-        background: checked ? "var(--bg-elev)" : "transparent",
-        cursor: disabled ? "default" : "pointer",
-      }}
-    >
-      <input type="radio" checked={checked} disabled={disabled} onChange={onSelect} style={{ marginTop: 3 }} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontWeight: 600 }}>
-            {name}
-            {recommended && (
-              <span style={{ marginLeft: 8, fontSize: 11, color: "var(--accent)", fontWeight: 600 }}>
-                ★ {t("setupRecommended")}
-              </span>
-            )}
-          </span>
-          {fit && <FitBadge fit={fit} />}
-        </div>
-        {note && <div style={{ fontSize: 13, color: "var(--text-dim)", marginTop: 2 }}>{note}</div>}
-        {details.length > 0 && (
-          <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 2 }}>{details.join(" · ")}</div>
-        )}
-        {checked && fit === "insufficient" && (
-          <div style={{ fontSize: 12, color: "var(--danger)", marginTop: 4 }}>{t("setupInsufficientWarn")}</div>
-        )}
-      </div>
+    <label className="option">
+      <input type="radio" checked={checked} disabled={disabled} onChange={onSelect} />
+      <span className="option__text">
+        <strong>{name}</strong>
+        {note && <span className="hint">{note}</span>}
+        {details.length > 0 && <span className="hint">{details.join(" · ")}</span>}
+        {checked && fit === "insufficient" && <span className="hint hint--error">{t("setupInsufficientWarn")}</span>}
+      </span>
+      {recommended && <span className="badge badge--running">{t("setupRecommended")}</span>}
+      {fit && <FitBadge fit={fit} />}
     </label>
   );
 }

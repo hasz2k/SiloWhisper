@@ -6,6 +6,25 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Linux: poprawki i nowy wygląd 0.5.1 (2026-12-20)
+
+Decyzja właściciela: wariant B z `docs/DESIGN.md` wchodzi do 0.5.1 na trzech systemach. Wersja w plikach: 0.5.1.
+
+**Cztery punkty z testu bety 0.5.1-180 (niżej)**
+1. ✅ Lista modeli AI pokazuje zapisany wybór (także niedostępny), a model zapasowy jest w ostrzeżeniu pod nią.
+2. ✅ Cyrylica w tłumaczeniu jest wyłapywana tak jak znaki chińskie. Przy Qwen 2.5 3B i tłumaczeniu na polski program poleca Bielika.
+3. ✅ Puste „urządzenie AI” w logu to wybór „Automatycznie”; log pisze teraz „automatycznie”.
+4. Nie błąd: nagrania czekają w kolejce na „Transkrybuj”, a log pokazuje pięć plików przepisanych po jednym kliknięciu.
+
+**Nowy wygląd**
+- Pasek boczny i cztery ekrany: Transkrypcja, Napisy na żywo, Historia, Ustawienia. Ikony SVG, czcionki w paczce (OFL).
+- Napisy włącza się na ich ekranie („Włącz napisy”); „Nagraj” na ekranie transkrypcji nagrywa bez napisów.
+- Różnice wobec makiet: przy kartach nie ma czasów ani plakietki „Zalecana” (program nie zna szybkości karty),
+  słownik został polem tekstowym, w kolejce jest procent bez „zostało ok. 2 min”.
+
+**Do sprawdzenia w prawdziwym oknie na każdym systemie:** czcionki i odstępy, listy wyboru, okna (Escape), upuszczanie plików,
+nagrywanie z trzech źródeł, napisy z tłumaczeniem i bez, rozmiar napisów, eksport, asystent AI, okno 1000×700.
+
 ## Windows: beta 0.5.1-180
 
 Test 2026-12-20, Windows 10 Pro N 22H2, Core i5-7500 (4 rdzenie), 16 GB RAM, Claude + użytkownik. Kod `03a4e5d` z bundle'a.

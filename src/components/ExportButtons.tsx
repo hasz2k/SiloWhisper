@@ -1,47 +1,68 @@
-type Props = {
-  disabled: boolean;
-  onExportTxt: () => void;
-  onExportSrt: () => void;
-  onExportVtt: () => void;
-  onExportPdf: () => void;
-  onExportDocx: () => void;
-  exportTxtLabel: string;
-  exportSrtLabel: string;
-  exportVttLabel: string;
-  exportPdfLabel: string;
-  exportDocxLabel: string;
-};
+import { useEffect, useRef, useState } from "react";
+import { useLanguage } from "../LanguageContext";
+import { Icon } from "./Icon";
 
-export function ExportButtons({
-  disabled,
-  onExportTxt,
-  onExportSrt,
-  onExportVtt,
-  onExportPdf,
-  onExportDocx,
-  exportTxtLabel,
-  exportSrtLabel,
-  exportVttLabel,
-  exportPdfLabel,
-  exportDocxLabel,
-}: Props) {
+export type ExportFormat = "txt" | "docx" | "pdf" | "srt" | "vtt";
+const FORMATS: ExportFormat[] = ["txt", "docx", "pdf", "srt", "vtt"];
+
+/** Przycisk „Eksport” z listą formatów. */
+export function ExportMenu({ onExport }: { onExport: (format: ExportFormat) => void }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    rootRef.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    const outside = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", outside);
+    return () => document.removeEventListener("mousedown", outside);
+  }, [open]);
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (!open) return;
+    if (e.key === "Escape") {
+      setOpen(false);
+      buttonRef.current?.focus();
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const items = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    }
+  }
+
   return (
-    <div className="actions">
-    <button className="btn" disabled={disabled} onClick={onExportTxt}>
-    {exportTxtLabel}
-    </button>
-    <button className="btn" disabled={disabled} onClick={onExportSrt}>
-    {exportSrtLabel}
-    </button>
-    <button className="btn" disabled={disabled} onClick={onExportVtt}>
-    {exportVttLabel}
-    </button>
-    <button className="btn" disabled={disabled} onClick={onExportDocx}>
-    {exportDocxLabel}
-    </button>
-    <button className="btn btn--primary" disabled={disabled} onClick={onExportPdf}>
-    {exportPdfLabel}
-    </button>
+    <div className="menu" ref={rootRef} onKeyDown={onKeyDown}>
+      <button type="button" ref={buttonRef} className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="download" size={16} />
+        {t("exportButton")}
+        <Icon name="chevron" size={14} />
+      </button>
+      {open && (
+        <div className="menu__list" role="menu" aria-label={t("exportButton")}>
+          {FORMATS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                buttonRef.current?.focus();
+                onExport(f);
+              }}
+            >
+              <strong>{f.toUpperCase()}</strong>
+              <span>{t(f === "srt" || f === "vtt" ? "exportSubtitles" : f === "txt" ? "exportPlain" : "exportDocument")}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

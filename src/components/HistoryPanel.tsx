@@ -1,25 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { HistorySummary, historyClear, historyDelete, historyList } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
+import { formatClock } from "../lib/time";
+import { Notice, Switch } from "./controls";
 
 type Props = {
   /** Ustawienie „zapisuj historię”. */
   enabled: boolean;
   onEnabledChange: (v: boolean) => void;
-  /** Rodzic wczytuje wpis i zamyka panel. */
+  /** Rodzic wczytuje wpis i przechodzi do transkrypcji. */
   onOpen: (id: number) => void;
-  onClose: () => void;
 };
 
-function formatDuration(ms: number): string {
-  const total = Math.round(ms / 1000);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, "0");
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
-}
-
-export function HistoryPanel({ enabled, onEnabledChange, onOpen, onClose }: Props) {
+export function HistoryPanel({ enabled, onEnabledChange, onOpen }: Props) {
   const { t, lang } = useLanguage();
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<HistorySummary[]>([]);
@@ -98,136 +91,73 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen, onClose }: Prop
   const locale = { pl: "pl-PL", en: "en-GB", de: "de-DE" }[lang];
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(0, 0, 0, 0.6)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-        padding: 16,
-      }}
-    >
-      <div
-        style={{
-          background: "var(--bg-card, #18181b)",
-          border: "1px solid var(--border, #27272a)",
-          borderRadius: 12,
-          padding: 24,
-          width: "100%",
-          maxWidth: 720,
-          maxHeight: "90vh",
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>{t("historyTitle")}</h2>
-          <button className="btn" onClick={onClose}>
-            {t("historyClose")}
-          </button>
+    <>
+      <header className="page__header">
+        <div>
+          <h1>{t("navHistory")}</h1>
+          <p>{t("historySubtitle")}</p>
         </div>
+      </header>
 
+      <section className="card toolbar">
         <input
           type="search"
-          className="vocabulary__input"
+          className="input toolbar__grow"
+          aria-label={t("historySearchPlaceholder")}
           placeholder={t("historySearchPlaceholder")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
         />
-
-        {error && <div className="error">⚠ {error}</div>}
-
-        {loaded && items.length === 0 && (
-          <div style={{ color: "var(--text-dim)" }}>
-            {query.trim() ? t("historyNoResults") : t("historyEmpty")}
-          </div>
+        <Switch label={t("historyEnabled")} checked={enabled} onChange={() => onEnabledChange(!enabled)} />
+        {confirmClear && (
+          <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirmClear(false)}>
+            {t("historyCancel")}
+          </button>
         )}
-
-        {items.map((it) => (
-          <div
-            key={it.id}
-            style={{
-              border: "1px solid var(--border)",
-              borderRadius: 8,
-              padding: 10,
-              display: "flex",
-              gap: 12,
-              alignItems: "flex-start",
-            }}
-          >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{it.file_name}</div>
-              <div style={{ fontSize: 12, color: "var(--text-dim)", margin: "2px 0 6px" }}>
-                {[
-                  new Date(it.created_at).toLocaleString(locale),
-                  formatDuration(it.duration_ms),
-                  it.language,
-                  it.model_id,
-                ].join(" · ")}
-              </div>
-              <div style={{ fontSize: 13 }}>{it.snippet}</div>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0 }}>
-              <button className="btn btn--primary" onClick={() => onOpen(it.id)}>
-                {t("historyOpen")}
-              </button>
-              <button
-                className={confirmDeleteId === it.id ? "btn btn--danger" : "btn"}
-                disabled={busy}
-                onClick={() => handleDelete(it.id)}
-              >
-                {confirmDeleteId === it.id ? t("historyConfirmDelete") : t("historyDelete")}
-              </button>
-              {confirmDeleteId === it.id && (
-                <button className="btn" disabled={busy} onClick={() => setConfirmDeleteId(null)}>
-                  {t("historyCancel")}
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-            flexWrap: "wrap",
-            borderTop: "1px solid var(--border)",
-            paddingTop: 12,
-          }}
+        <button
+          type="button"
+          className={confirmClear ? "btn btn--danger" : "btn btn--ghost"}
+          disabled={busy || (items.length === 0 && !query.trim())}
+          onClick={handleClear}
         >
-          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-            <input
-              type="checkbox"
-              checked={enabled}
-              onChange={(e) => onEnabledChange(e.target.checked)}
-            />
-            {t("historyEnabled")}
-          </label>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {confirmClear ? t("historyConfirmClear") : t("historyClearAll")}
+        </button>
+      </section>
+
+      {error && <Notice kind="error">{error}</Notice>}
+
+      {loaded && items.length === 0 && (
+        <div className="card empty">{query.trim() ? t("historyNoResults") : t("historyEmpty")}</div>
+      )}
+
+      {items.map((it) => (
+        <article key={it.id} className="card history-item">
+          <div className="history-item__text">
+            <h2>{it.file_name}</h2>
+            <div className="hint">
+              {[new Date(it.created_at).toLocaleString(locale), formatClock(it.duration_ms), it.language, it.model_id].join(" · ")}
+            </div>
+            <p>{it.snippet}</p>
+          </div>
+          <div className="history-item__actions">
+            <button type="button" className="btn" onClick={() => onOpen(it.id)}>{t("historyOpen")}</button>
             <button
-              className={confirmClear ? "btn btn--danger" : "btn"}
+              type="button"
+              className={confirmDeleteId === it.id ? "btn btn--danger" : "btn btn--ghost"}
               disabled={busy}
-              onClick={handleClear}
+              onClick={() => handleDelete(it.id)}
             >
-              {confirmClear ? t("historyConfirmClear") : t("historyClearAll")}
+              {confirmDeleteId === it.id ? t("historyConfirmDelete") : t("historyDelete")}
             </button>
-            {confirmClear && (
-              <button className="btn" disabled={busy} onClick={() => setConfirmClear(false)}>
+            {confirmDeleteId === it.id && (
+              <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirmDeleteId(null)}>
                 {t("historyCancel")}
               </button>
             )}
           </div>
-        </div>
-      </div>
-    </div>
+        </article>
+      ))}
+    </>
   );
 }

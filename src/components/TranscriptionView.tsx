@@ -1,92 +1,93 @@
-import { useState } from "react";
-import { TranscriptSegment } from "../lib/tauri";
+import { type ReactNode, useState } from "react";
+import { copyToClipboard, type TranscriptSegment } from "../lib/tauri";
+import { formatClock } from "../lib/time";
+import { useLanguage } from "../LanguageContext";
+import { Segmented } from "./controls";
+import { Icon } from "./Icon";
 
 type Props = {
+  /** Nazwa pliku, którego tekst widać. */
+  name: string;
   text: string;
-  segments?: TranscriptSegment[];
-  placeholder?: string;
-  timestampsLabel?: string;
+  segments: TranscriptSegment[];
   /** Nazwa mówcy po numerze (gdy było rozpoznawanie mówców). */
   speakerName?: (id: number) => string;
+  onError: (message: string) => void;
+  /** Eksport i asystent AI. */
+  actions: ReactNode;
+  /** Pola z nazwami mówców. */
+  children?: ReactNode;
 };
 
-function formatShortTime(ms: number): string {
-  const totalSecs = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSecs / 3600);
-  const minutes = Math.floor((totalSecs % 3600) / 60);
-  const seconds = totalSecs % 60;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return hours > 0
-  ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-  : `${pad(minutes)}:${pad(seconds)}`;
-}
+/** Kolory mówców; od siódmego mówcy zaczynają się od nowa. */
+const SPEAKER_COLORS = ["#7fb0ff", "#fbbf24", "#5eead4", "#f0abfc", "#fda4af", "#a3e635"];
+export const speakerColor = (id: number) => SPEAKER_COLORS[id % SPEAKER_COLORS.length];
 
-export function TranscriptionView({
-  text,
-  segments = [],
-  placeholder,
-  timestampsLabel = "Timestamps",
-  speakerName,
-}: Props) {
-  const [showTimestamps, setShowTimestamps] = useState(false);
+/** Gotowy tekst: zwykły albo podzielony na fragmenty z czasem. */
+export function TranscriptionView({ name, text, segments, speakerName, onError, actions, children }: Props) {
+  const { t } = useLanguage();
+  const [view, setView] = useState<"text" | "time">("text");
+  const [copied, setCopied] = useState(false);
+  const timed = view === "time" && segments.length > 0;
+  const speakerOf = (s: TranscriptSegment) => (speakerName && typeof s.speaker === "number" ? speakerName(s.speaker) : null);
 
-  if (!text) {
-    return (
-      <div className="transcription">
-      <div className="transcription__placeholder">
-      {placeholder ?? "Transkrypcja pojawi się tutaj…"}
-      </div>
-      </div>
-    );
+  async function copy() {
+    const value = timed
+      ? segments
+          .map((s) => {
+            const who = speakerOf(s);
+            return `[${formatClock(s.start_ms)} → ${formatClock(s.end_ms)}] ${who ? `${who}: ` : ""}${s.text.trim()}`;
+          })
+          .join("\n")
+      : text;
+    try {
+      await copyToClipboard(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch (e: any) {
+      onError(e?.message ?? String(e));
+    }
   }
 
-  const displayedText =
-  showTimestamps && segments.length > 0
-  ? segments
-  .map(
-    (s) =>
-    `[${formatShortTime(s.start_ms)} → ${formatShortTime(s.end_ms)}] ${
-      speakerName && typeof s.speaker === "number" ? `${speakerName(s.speaker)}: ` : ""
-    }${s.text}`
-  )
-  .join("\n")
-  : text;
-
   return (
-    <div className="transcription">
-    {segments.length > 0 && (
-      <div
-      style={{
-        display: "flex",
-        justifyContent: "flex-end",
-        marginBottom: 6,
-      }}
-      >
-      <label
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        fontSize: 12,
-        color: "var(--text-dim)",
-                             cursor: "pointer",
-      }}
-      >
-      <input
-      type="checkbox"
-      checked={showTimestamps}
-      onChange={(e) => setShowTimestamps(e.target.checked)}
-      />
-      {timestampsLabel}
-      </label>
+    <section className="card transcript" aria-label={t("transcriptTitle")}>
+      <div className="transcript__bar">
+        <h2 className="transcript__name" title={name}>{name}</h2>
+        {segments.length > 0 && (
+          <Segmented
+            label={t("transcriptView")}
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "text", label: t("transcriptText") },
+              { value: "time", label: t("transcriptTimed") },
+            ]}
+          />
+        )}
+        <span className="toolbar__space" />
+        <button type="button" className="btn btn--ghost" onClick={copy}>
+          <Icon name={copied ? "check" : "copy"} size={16} />
+          {t(copied ? "aiCopied" : "aiCopy")}
+        </button>
+        {actions}
       </div>
-    )}
-    <textarea
-    className="transcription__area"
-    value={displayedText}
-    readOnly
-    spellCheck={false}
-    />
-    </div>
+      {children}
+      <div className="transcript__body" tabIndex={0}>
+        {timed
+          ? segments.map((s, i) => {
+              const who = speakerOf(s);
+              return (
+                <p key={i} className="transcript__segment">
+                  <span className="transcript__time">{formatClock(s.start_ms)}</span>
+                  <span>
+                    {who && <strong style={{ color: speakerColor(s.speaker as number) }}>{who}: </strong>}
+                    {s.text.trim()}
+                  </span>
+                </p>
+              );
+            })
+          : text}
+      </div>
+    </section>
   );
 }

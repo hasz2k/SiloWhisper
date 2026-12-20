@@ -1,21 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
-import { BetaBanner } from "./components/BetaBanner";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { LicensePanel } from "./components/LicensePanel";
-import { ProUpsell, usesLabel } from "./components/ProUpsell";
+import { ProUpsell } from "./components/ProUpsell";
 import { DropZone } from "./components/DropZone";
-import { ProgressBar } from "./components/ProgressBar";
-import { TranscriptionView } from "./components/TranscriptionView";
-import { ExportButtons } from "./components/ExportButtons";
+import { speakerColor, TranscriptionView } from "./components/TranscriptionView";
+import { type ExportFormat, ExportMenu } from "./components/ExportButtons";
+import { Notice, Switch } from "./components/controls";
+import { Icon } from "./components/Icon";
+import { LiveScreen } from "./components/LiveScreen";
+import { type CaptureChoice, type CaptureMode, CaptureSource, RecordButton, RecordTimer } from "./components/RecordControls";
+import { Sidebar, type View } from "./components/Sidebar";
 import { SetupWizard } from "./components/SetupWizard";
 import { formatGb } from "./components/ModelFit";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
-import { TesterTools } from "./components/TesterTools";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
-import { LiveCaptions } from "./components/LiveCaptions";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -75,7 +76,6 @@ const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
-const LIVE_ENABLED_STORAGE_KEY = "ai-transkrypt.live-enabled";
 const LIVE_TRANSLATE_STORAGE_KEY = "ai-transkrypt.live-translate-to";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
 /** Silnik rozpoznawania mowy wybrany przez użytkownika ("whisper" albo "apple"). */
@@ -94,6 +94,12 @@ function readStored(key: string): string {
 
 export default function App() {
   const { t, lang } = useLanguage();
+
+  const [view, setView] = useState<View>("transcribe");
+  const pageRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    pageRef.current?.scrollTo(0, 0);
+  }, [view]);
 
   const [queue, setQueue] = useState<QueueItem[]>([]);
   /** Pozycja kolejki, której transkrypcja jest na ekranie. */
@@ -121,7 +127,6 @@ export default function App() {
       return true;
     }
   });
-  const [showHistory, setShowHistory] = useState(false);
   /** Wycinanie ciszy przed transkrypcją (Silero VAD), domyślnie włączone. */
   const [vadEnabled, setVadEnabled] = useState<boolean>(() => {
     try {
@@ -163,15 +168,10 @@ export default function App() {
   const [viewKey, setViewKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [canRecord, setCanRecord] = useState(true);
-  /** Napisy na żywo (wersja testowa): czy system je ma, czy włączone, tekst bieżącego nagrania. */
+  /** Początek nagrania (licznik czasu). */
+  const [recordStartedAt, setRecordStartedAt] = useState<number | null>(null);
+  /** Napisy na żywo (wersja testowa): czy system je ma, tekst bieżącego nagrania. */
   const [canLive, setCanLive] = useState(false);
-  const [liveEnabled, setLiveEnabled] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(LIVE_ENABLED_STORAGE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
   const [liveCaptions, setLiveCaptions] = useState<LiveCaption[]>([]);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveActive, setLiveActive] = useState(false);
@@ -191,11 +191,15 @@ export default function App() {
   const [liveSessionTranslateTo, setLiveSessionTranslateTo] = useState("");
 
   const [audioSources, setAudioSources] = useState<AudioSource[]>([]);
-  const [selectedSourceId, setSelectedSourceId] = useState<string>("default-system");
-  /** Nagrywanie mieszane (opcja „mix”): osobno wybrany dźwięk systemowy i mikrofon. */
+  /** Co nagrać: mikrofon, dźwięk systemu albo oba naraz, i z których urządzeń. */
+  const [captureMode, setCaptureMode] = useState<CaptureMode>("system");
   const [mixSupported, setMixSupported] = useState(false);
-  const [mixSystemId, setMixSystemId] = useState<string>("default-system");
-  const [mixMicId, setMixMicId] = useState<string>("default-mic");
+  const [systemSourceId, setSystemSourceId] = useState<string>("default-system");
+  const [micSourceId, setMicSourceId] = useState<string>("default-mic");
+  /** Plik ostatniego nagrania z napisami na żywo: dopóki czeka w kolejce, ekran napisów o tym mówi. */
+  const [livePath, setLivePath] = useState<string | null>(null);
+  /** Błąd nagrywania: widać go na ekranie transkrypcji i napisów, w odróżnieniu od błędów transkrypcji. */
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const [isStartingCapture, setIsStartingCapture] = useState(false);
 
   const [models, setModels] = useState<WhisperModelInfo[]>([]);
@@ -207,7 +211,6 @@ export default function App() {
     }
   });
   const [modelReady, setModelReady] = useState<boolean | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
   const [devices, setDevices] = useState<ComputeDevice[]>([]);
   const [whisperDevice, setWhisperDevice] = useState(() => readStored(WHISPER_DEVICE_STORAGE_KEY));
   const [llmDevice, setLlmDevice] = useState(() => readStored(LLM_DEVICE_STORAGE_KEY));
@@ -308,6 +311,8 @@ export default function App() {
   const currentTaskId = useRef<number>(0);
 
   const isBusy = status === "transcribing";
+  /** Trwa transkrypcja albo nagrywanie: ustawienia, historia i kolejka poczekają. */
+  const locked = isBusy || isRecording || isStartingCapture;
 
   function selectModel(id: string) {
     setActiveModelId(id);
@@ -373,7 +378,10 @@ export default function App() {
     .then(setMixSupported)
     .catch(() => {});
     listAudioSources()
-    .then(setAudioSources)
+    .then((list) => {
+      setAudioSources(list);
+      if (list.length > 0 && !list.some((s) => s.kind === "system")) setCaptureMode("mic");
+    })
     .catch(() => {});
   }, []);
 
@@ -442,16 +450,19 @@ export default function App() {
     return Array.from({ length: max + 1 }, (_, id) => speakerName(id));
   }
 
-  async function handleStartCapture() {
+  async function handleStartCapture(withLive: boolean) {
     setError(null);
+    setCaptureError(null);
     setIsStartingCapture(true);
     try {
-      if (selectedSourceId === "mix") {
-        await startSystemCapture(mixSystemId, mixMicId);
+      if (captureMode === "mix") {
+        await startSystemCapture(systemSourceId, micSourceId);
       } else {
-        await startSystemCapture(selectedSourceId);
+        await startSystemCapture(captureMode === "mic" ? micSourceId : systemSourceId);
       }
       setIsRecording(true);
+      setRecordStartedAt(Date.now());
+      setLivePath(null);
       setLiveCaptions([]);
       setLiveError(null);
       setLiveTranslations([]);
@@ -459,7 +470,7 @@ export default function App() {
       setLiveFallback(null);
       setLiveLoadingModel("");
       setLiveActive(false);
-      if (canLive && liveEnabled) {
+      if (canLive && withLive) {
         // Błąd napisów nie przerywa nagrywania: pokazujemy go w panelu.
         setLiveActive(true);
         setLiveSessionTranslateTo(liveTranslateTo);
@@ -474,7 +485,7 @@ export default function App() {
         );
       }
     } catch (e: any) {
-      setError(e?.message ?? String(e));
+      setCaptureError(e?.message ?? String(e));
     } finally {
       setIsStartingCapture(false);
     }
@@ -490,17 +501,20 @@ export default function App() {
   async function handleStopCapture() {
     // Najpierw napisy na żywo: zwalniają model przed pełną transkrypcją.
     await stopLive().catch(() => {});
+    const hadLive = liveActive && liveCaptions.length > 0;
     setLiveActive(false);
+    setRecordStartedAt(null);
     try {
       const wavPath = await stopSystemCapture(recordingStem());
       setIsRecording(false);
 
       if (wavPath) {
         addToQueue([wavPath]);
+        setLivePath(hadLive ? wavPath : null);
       }
     } catch (e: any) {
       setIsRecording(false);
-      setError(e?.message ?? String(e));
+      setCaptureError(e?.message ?? String(e));
     }
   }
 
@@ -528,6 +542,7 @@ export default function App() {
 
   /** Upuszczone lub wybrane pliki i foldery -> pliki audio/wideo w kolejce. */
   async function handlePaths(paths: string[]) {
+    setView("transcribe");
     try {
       const files = await expandMediaPaths(paths);
       if (files.length === 0) {
@@ -545,6 +560,7 @@ export default function App() {
   }
 
   function showQueueItem(id: number) {
+    if (locked) return; // zmiana stanu na „gotowe” odblokowałaby program w trakcie pracy
     const item = queue.find((i) => i.id === id);
     if (!item || item.status !== "done") return;
     setSelectedId(id);
@@ -608,20 +624,10 @@ export default function App() {
       setProgress(0);
       setError(null);
       setStatus("done");
-      setShowHistory(false);
+      setView("transcribe");
     } catch (e: any) {
       setError(e?.message ?? String(e));
-      setShowHistory(false);
-    }
-  }
-
-  function toggleLive() {
-    const value = !liveEnabled;
-    setLiveEnabled(value);
-    try {
-      localStorage.setItem(LIVE_ENABLED_STORAGE_KEY, value ? "1" : "0");
-    } catch {
-      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+      setView("transcribe");
     }
   }
 
@@ -838,53 +844,21 @@ export default function App() {
     }
   }
 
-  async function handleExportTxt() {
+  async function handleExport(format: ExportFormat) {
+    const name = `${exportBaseName()}.${format}`;
     try {
-      const baseName = exportBaseName();
-      await exportTxt(displayText, `${baseName}.txt`);
-    } catch (e: any) {
-      setError(e?.message ?? String(e));
-    }
-  }
-
-  async function handleExportSrt() {
-    try {
-      const baseName = exportBaseName();
-      await exportSrt(segments, `${baseName}.srt`, speakerNameList());
-    } catch (e: any) {
-      setError(e?.message ?? String(e));
-    }
-  }
-
-  async function handleExportVtt() {
-    try {
-      const baseName = exportBaseName();
-      await exportVtt(segments, `${baseName}.vtt`, speakerNameList());
-    } catch (e: any) {
-      setError(e?.message ?? String(e));
-    }
-  }
-
-  async function handleExportPdf() {
-    try {
-      const baseName = exportBaseName();
-      await exportPdf(displayText, `${baseName}.pdf`);
-    } catch (e: any) {
-      setError(e?.message ?? String(e));
-    }
-  }
-
-  async function handleExportDocx() {
-    try {
-      const baseName = exportBaseName();
-      await exportDocx(displayText, `${baseName}.docx`);
+      if (format === "txt") await exportTxt(displayText, name);
+      else if (format === "srt") await exportSrt(segments, name, speakerNameList());
+      else if (format === "vtt") await exportVtt(segments, name, speakerNameList());
+      else if (format === "pdf") await exportPdf(displayText, name);
+      else await exportDocx(displayText, name);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
   }
 
   if (modelReady === null || appleAvailable === null) {
-    return <div style={{ padding: 32 }}>{t("modelChecking")}</div>;
+    return <div className="loading">{t("modelChecking")}</div>;
   }
 
   // Bez modelu Whisper można pracować tylko z wybranym silnikiem macOS.
@@ -912,448 +886,315 @@ export default function App() {
   const activeWhisperName =
     installedModels.find((m) => m.id === activeModelId)?.name ?? installedModels[0]?.name ?? "—";
   const activeLlm = activeLlmLabel(llmBackend);
+  const speechDevice =
+    whisperDevice === "cpu"
+      ? t("deviceCpuShort")
+      : (devices.find((d) => d.id === whisperDevice) ?? devices[0])?.name;
+  const speechModel = appleInUse ? t("engineApple") : [activeWhisperName, speechDevice].filter(Boolean).join(" · ");
+  // Krótka nazwa do paska bocznego, np. „Bielik 4.5B v3.0”.
+  const aiModel = activeLlm
+    ? activeLlm.model.replace(/ Instruct| \([^)]*\)/g, "") + (activeLlm.backend === "Ollama" ? " · Ollama" : "")
+    : llmBackend === null ? "…" : null;
+
+  const capture: CaptureChoice = {
+    sources: audioSources,
+    mixSupported,
+    mode: captureMode,
+    onMode: setCaptureMode,
+    systemId: systemSourceId,
+    onSystemId: setSystemSourceId,
+    micId: micSourceId,
+    onMicId: setMicSourceId,
+    disabled: locked,
+  };
+  const pending = pendingItems().length;
+  const stageLabel = stage === "diarize" ? t("diarizeProgress") : t("progressLabel");
 
   return (
     <div className="app">
-    <header className="app__header">
-    <div>
-    <h1 className="app__title">{t("appTitle")}</h1>
-    <div className="app__subtitle">{t("appSubtitle")}</div>
-    <div className="model-bar">
-    <span className="model-chip" title={t("headerTranscription")}>
-    🎙 {t("headerTranscription")}: <strong>{appleInUse ? t("engineApple") : activeWhisperName}</strong>
-    </span>
-    <span
-    className={`model-chip${activeLlm ? "" : " model-chip--off"}`}
-    title={llmBackend?.ollama_model ?? llmBackend?.sidecar_model_name ?? ""}
-    >
-    ✨ {t("headerAnalysis")}:{" "}
-    {activeLlm ? (
-      <>
-      <strong>{activeLlm.model}</strong> · {activeLlm.backend}
-      </>
-    ) : llmBackend === null ? (
-      "…"
-    ) : (
-      t("headerNoAi")
-    )}
-    </span>
-    </div>
-    </div>
-    <div className="app__header-actions">
-    <button
-    className="btn"
-    disabled={isBusy || isRecording}
-    onClick={() => setShowHistory(true)}
-    >
-    {t("historyButton")}
-    </button>
-    <button
-    className="btn"
-    disabled={isBusy || isRecording}
-    onClick={() => setShowSettings(true)}
-    >
-    {t("settingsButton")}
-    </button>
-    <button
-    className="btn"
-    disabled={isBusy || isRecording}
-    onClick={() => setShowLicense(true)}
-    >
-    {license ? t("licenseButtonPro") : t("licenseButton")}
-    </button>
-    {proStatus?.limits && !proStatus.pro && (
-      <button
-      className="free-badge"
-      title={t("freeBadgeHint")}
-      onClick={() => setShowLicense(true)}
-      disabled={isBusy || isRecording}
-      >
-      ⭐ {t("freeBadgeTitle")}
-      <span className="free-badge__item">
-      {t("freeBadgeSpeakers")}: <strong>{usesLabel(t, proStatus.diarize_left)}</strong>
-      </span>
-      <span className="free-badge__item">
-      {t("freeBadgeAssistant")}: <strong>{usesLabel(t, proStatus.summarize_left)}</strong>
-      </span>
-      </button>
-    )}
-    <TesterTools />
-    </div>
-    </header>
-
-    <BetaBanner />
-    <UpdateBanner busy={isBusy || isRecording || isStartingCapture} />
-
-    <main className="app__main">
-    <DropZone
-    hasItems={queue.length > 0}
-    onPaths={handlePaths}
-    disabled={isBusy || isRecording}
-    />
-
-    <QueueList
-    items={queue}
-    selectedId={selectedId}
-    onSelect={showQueueItem}
-    onRemove={removeQueueItem}
-    disabled={isBusy || isRecording}
-    />
-
-    <div className="actions">
-    {audioSources.length > 0 && (
-      <select
-      className="btn"
-      value={selectedSourceId}
-      onChange={(e) => setSelectedSourceId(e.target.value)}
-      disabled={isBusy || isRecording}
-      >
-      {mixSupported && <option value="mix">{t("sourceMix")}</option>}
-      {audioSources.map((src) => {
-        const label =
-        src.id === "default-system"
-        ? t("sourceDefaultSystem")
-        : src.id === "default-mic"
-        ? t("sourceDefaultMic")
-        : `${src.kind === "system" ? "🔊" : "🎤"} ${src.name}`;
-        return (
-          <option key={src.id} value={src.id}>
-          {label}
-          </option>
-        );
-      })}
-      </select>
-    )}
-
-    {selectedSourceId === "mix" && (
-      <>
-      <select
-      className="btn"
-      aria-label={t("mixSystemLabel")}
-      title={t("mixSystemLabel")}
-      value={mixSystemId}
-      onChange={(e) => setMixSystemId(e.target.value)}
-      disabled={isBusy || isRecording || isStartingCapture}
-      >
-      {audioSources.filter((src) => src.kind === "system").map((src) => (
-        <option key={src.id} value={src.id}>
-        🔊 {src.id === "default-system" ? t("sourceDefaultSystem") : src.name}
-        </option>
-      ))}
-      </select>
-      <select
-      className="btn"
-      aria-label={t("mixMicLabel")}
-      title={t("mixMicLabel")}
-      value={mixMicId}
-      onChange={(e) => setMixMicId(e.target.value)}
-      disabled={isBusy || isRecording || isStartingCapture}
-      >
-      {audioSources.filter((src) => src.kind === "mic").map((src) => (
-        <option key={src.id} value={src.id}>
-        🎤 {src.id === "default-mic" ? t("sourceDefaultMic") : src.name}
-        </option>
-      ))}
-      </select>
-      </>
-    )}
-
-    {canRecord && (!isRecording ? (
-      <button
-      className="btn"
-      disabled={isBusy || isStartingCapture}
-      onClick={handleStartCapture}
-      >
-      {isStartingCapture
-        ? t("recordStarting")
-        : t("recordAudio")}
-      </button>
-    ) : (
-      <button
-      className="btn btn--danger"
-      onClick={handleStopCapture}
-      >
-      {t("recordStop")}
-      </button>
-    ))}
-
-    {canRecord && canLive && (
-      <button
-      className="btn"
-      aria-pressed={liveEnabled}
-      title={t("liveHint")}
-      onClick={toggleLive}
-      disabled={isRecording || isStartingCapture}
-      >
-      {liveEnabled ? t("liveOn") : t("liveOff")}
-      </button>
-    )}
-
-    {canRecord && canLive && liveEnabled && (
-      <select
-      className="btn"
-      aria-label={t("liveTranslateLabel")}
-      title={t("liveTranslateHint")}
-      value={liveTranslateTo}
-      onChange={(e) => changeLiveTranslate(e.target.value)}
-      disabled={isRecording || isStartingCapture}
-      >
-      <option value="">{t("liveTranslateOff")}</option>
-      <option value="pl">{t("liveTranslateTo")} polski</option>
-      <option value="en">{t("liveTranslateTo")} English</option>
-      <option value="de">{t("liveTranslateTo")} Deutsch</option>
-      </select>
-    )}
-
-    <select
-    className="btn"
-    value={language}
-    onChange={(e) => setLanguage(e.target.value)}
-    disabled={isBusy || isRecording}
-    >
-    <option value="pl">{t("langPolish")}</option>
-    <option value="en">{t("langEnglish")}</option>
-    <option value="de">{t("langGerman")}</option>
-    <option value="">{t("langAuto")}</option>
-    </select>
-
-    <button
-    className="btn"
-    aria-pressed={diarizeEnabled}
-    title={t("diarizeHint")}
-    onClick={toggleDiarize}
-    disabled={isBusy || isRecording || diarizeDownload !== null}
-    >
-    {diarizeEnabled ? t("diarizeOn") : t("diarizeOff")}
-    </button>
-
-
-    {diarizeEnabled && (
-      <label className="speakers-count" title={t("diarizeCountLabel")}>
-      {t("diarizeCountLabel")}
-      <input
-      type="number"
-      min={1}
-      max={20}
-      className="speakers-count__input"
-      value={numSpeakers}
-      placeholder={t("diarizeCountAuto")}
-      onChange={(e) => setNumSpeakers(e.target.value)}
-      disabled={isBusy || isRecording}
+      <Sidebar
+        view={view}
+        onView={setView}
+        locked={locked}
+        recording={isRecording}
+        canLive={canRecord && canLive}
+        speechModel={speechModel}
+        aiModel={aiModel}
+        license={license}
+        proStatus={proStatus}
+        onLicense={() => setShowLicense(true)}
       />
-      </label>
-    )}
 
-    {!isBusy ? (
-      <button
-      className="btn btn--primary"
-      disabled={pendingItems().length === 0 || isRecording}
-      onClick={handleTranscribe}
-      >
-      {t("transcribe")}
-      </button>
-    ) : (
-      <button
-      className="btn btn--danger"
-      onClick={handleCancel}
-      >
-      {t("cancel")}
-      </button>
-    )}
+      <main className="page" ref={pageRef}>
+        <UpdateBanner busy={locked} />
 
-    {(queue.length > 0 || historyName) && !isBusy && !isRecording && (
-      <button className="btn btn--danger" onClick={clearAll}>
-      {t("clear")}
-      </button>
-    )}
-    </div>
+        {/* Ukryty, a nie odmontowany: wynik asystenta AI i trwająca praca zostają przy zmianie ekranu. */}
+        <div className="page__view" hidden={view !== "transcribe"}>
+          <header className="page__header">
+            <div>
+              <h1>{t("navTranscribe")}</h1>
+              <p>{t("transcribeSubtitle")}</p>
+            </div>
+          </header>
 
-    {selectedSourceId === "mix" && !isBusy && (
-      <div className="progress__hint">🎧 {t("mixHint")}</div>
-    )}
+          <div className={canRecord ? "sources" : undefined}>
+            <DropZone onPaths={handlePaths} disabled={locked} />
+            {canRecord && (
+              <section className="card record" aria-label={t("recordTitle")}>
+                <div className="record__header">
+                  <h2>{t("recordTitle")}</h2>
+                  <RecordTimer startedAt={recordStartedAt} />
+                </div>
+                <CaptureSource {...capture} />
+                <RecordButton
+                  recording={isRecording}
+                  starting={isStartingCapture}
+                  disabled={isBusy}
+                  onStart={() => handleStartCapture(false)}
+                  onStop={handleStopCapture}
+                  startLabel={t("recordAudio")}
+                />
+              </section>
+            )}
+          </div>
 
-    {canLive && liveEnabled && liveTranslateTo === "pl" && activeLlmId === "qwen2.5-3b" && (
-      <div className="progress__hint">⚠ {t("weakPolishModel")}</div>
-    )}
+          {captureMode === "mix" && !isBusy && <Notice>{t("mixHint")}</Notice>}
 
-    {diarizeDownload !== null && (
-      <div className="progress__hint">
-      {t("diarizeDownloading").replace("{p}", String(diarizeDownload))}
-      </div>
-    )}
+          <section className="card toolbar" aria-label={t("transcribeOptions")}>
+            <label className="field field--inline">
+              <span className="field__label"><Icon name="globe" />{t("languageShort")}</span>
+              <select className="select" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={locked}>
+                <option value="pl">{t("langPolish")}</option>
+                <option value="en">{t("langEnglish")}</option>
+                <option value="de">{t("langGerman")}</option>
+                <option value="">{t("langAuto")}</option>
+              </select>
+            </label>
+            <Switch
+              label={t("speakersTitle")}
+              title={t("diarizeHint")}
+              checked={diarizeEnabled}
+              onChange={toggleDiarize}
+              disabled={locked || diarizeDownload !== null}
+            />
+            {diarizeEnabled && (
+              <label className="field field--inline">
+                <span className="field__label">{t("diarizeCountLabel")}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  className="input input--count"
+                  value={numSpeakers}
+                  placeholder={t("diarizeCountAuto")}
+                  onChange={(e) => setNumSpeakers(e.target.value)}
+                  disabled={locked}
+                />
+              </label>
+            )}
+            <Switch label={t("vadLabel")} title={t("vadHint")} checked={vadEnabled} onChange={toggleVad} disabled={locked} />
+            <div className="toolbar__end">
+              {(queue.length > 0 || historyName) && !locked && (
+                <button type="button" className="btn btn--ghost" onClick={clearAll}>{t("clear")}</button>
+              )}
+              {isBusy ? (
+                <button type="button" className="btn" onClick={handleCancel}>
+                  <Icon name="stop" size={16} />
+                  {t("cancel")}
+                </button>
+              ) : (
+                <button type="button" className="btn btn--primary" disabled={pending === 0 || locked} onClick={handleTranscribe}>
+                  <Icon name="play" />
+                  {t("transcribe")}
+                  {pending > 1 && ` (${pending})`}
+                </button>
+              )}
+            </div>
+          </section>
 
-    {lowMemory && !appleInUse && <div className="progress__hint">⚠ {lowMemoryText(lowMemory)}</div>}
-    {deviceLost && <div className="progress__hint">⚠ {t("deviceLost")}</div>}
+          {diarizeDownload !== null && <Notice>{t("diarizeDownloading").replace("{p}", String(diarizeDownload))}</Notice>}
+          {lowMemory && !appleInUse && <Notice kind="warn">{lowMemoryText(lowMemory)}</Notice>}
+          {deviceLost && <Notice kind="warn">{t("deviceLost")}</Notice>}
+          {appleChosen && !appleInUse && (
+            <Notice kind={modelReady ? "info" : "error"}>
+              {t(
+                modelReady
+                  ? language === "" ? "engineAppleAutoNote" : "engineAppleLangNote"
+                  : language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper"
+              )}
+            </Notice>
+          )}
+          {appleInUse && vocabulary.trim() && <Notice kind="warn">{t("engineAppleNoVocabulary")}</Notice>}
+          {isBusy && !firstTranscriptionDone && <Notice>{t("firstTranscriptionHint")}</Notice>}
+          {status === "cancelled" && (
+            <Notice>
+              {t(queue.length > 1 && queue.some((i) => i.status === "waiting" || i.status === "cancelled") ? "queueCancelled" : "cancelled")}
+            </Notice>
+          )}
+          {captureError && <Notice kind="error">{captureError}</Notice>}
+          {error && <Notice kind="error">{error}</Notice>}
 
-    {appleChosen && !appleInUse && (
-      <div className={modelReady ? "progress__hint" : "error"}>
-      {modelReady
-        ? t(language === "" ? "engineAppleAutoNote" : "engineAppleLangNote")
-        : `⚠ ${t(language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper")}`}
-      </div>
-    )}
-    {appleInUse && vocabulary.trim() && (
-      <div className="progress__hint">⚠ {t("engineAppleNoVocabulary")}</div>
-    )}
+          <QueueList
+            items={queue}
+            selectedId={selectedId}
+            onSelect={showQueueItem}
+            onRemove={removeQueueItem}
+            disabled={locked}
+            progress={progress}
+            stageLabel={
+              queuePos && queuePos.total > 1
+                ? `${stageLabel} · ${t("queueFileOf").replace("{n}", String(queuePos.n)).replace("{total}", String(queuePos.total))}`
+                : stageLabel
+            }
+            onCancel={handleCancel}
+          />
 
-    {(liveActive || liveCaptions.length > 0 || liveError || liveTranslationError) && (
-      <LiveCaptions
-      captions={liveCaptions}
-      error={liveError}
-      translateTo={liveSessionTranslateTo}
-      translations={liveTranslations}
-      translationError={liveTranslationError}
-      fallback={liveFallback}
-      loadingModel={liveLoadingModel}
-      />
-    )}
+          {displayText ? (
+            <TranscriptionView
+              name={selectedItem?.name ?? historyName ?? t("transcriptTitle")}
+              text={displayText}
+              segments={segments}
+              speakerName={speakers.length > 0 ? speakerName : undefined}
+              onError={setError}
+              actions={
+                <>
+                  <ExportMenu onExport={handleExport} />
+                  {status === "done" && (
+                    <button
+                      type="button"
+                      className="btn btn--accent"
+                      onClick={() => document.getElementById("assistant")?.scrollIntoView({ block: "start" })}
+                    >
+                      <Icon name="sparkles" size={16} />
+                      {t("aiTitle")}
+                    </button>
+                  )}
+                </>
+              }
+            >
+              {speakers.length > 0 && (
+                <div className="speakers">
+                  <span>{t("speakersTitle")}:</span>
+                  {speakers.map((id) => (
+                    <label key={id}>
+                      <span className="speakers__dot" style={{ background: speakerColor(id) }} />
+                      <input
+                        className="input"
+                        value={speakerNames[id] ?? ""}
+                        placeholder={defaultSpeakerName(id)}
+                        aria-label={defaultSpeakerName(id)}
+                        maxLength={40}
+                        onChange={(e) => setSpeakerNames((names) => ({ ...names, [id]: e.target.value }))}
+                      />
+                    </label>
+                  ))}
+                  <span>{t("speakerRenameHint")}</span>
+                  {speakersLimitMs !== null && (
+                    <span className="speakers__limit">
+                      {t("speakersLimited").replace("{min}", String(Math.round(speakersLimitMs / 60000)))}{" "}
+                      {!license && <ProUpsell onHaveKey={() => setShowLicense(true)} />}
+                    </span>
+                  )}
+                </div>
+              )}
+            </TranscriptionView>
+          ) : (
+            status === "done" && <div className="card empty">{t("transcriptEmpty")}</div>
+          )}
 
-    {isBusy && (
-      <ProgressBar
-      progress={progress}
-      label={
-        queuePos && queuePos.total > 1
-        ? `${stage === "diarize" ? t("diarizeProgress") : t("progressLabel")} · ${t("queueFileOf")
-          .replace("{n}", String(queuePos.n))
-          .replace("{total}", String(queuePos.total))}`
-        : stage === "diarize"
-          ? t("diarizeProgress")
-          : t("progressLabel")
-      }
-      />
-    )}
+          {text && status === "done" && (
+            <AiSummaryPanel
+              key={viewKey}
+              text={displayText}
+              language={language}
+              baseName={exportBaseName()}
+              disabled={locked}
+              backend={llmBackend}
+              activeLlmId={activeLlmId}
+              llmDevice={llmDevice}
+              onSelectLlm={selectLlm}
+              onRefreshBackend={() => refreshLlmBackend()}
+              proStatus={proStatus}
+              onProUsed={refreshProStatus}
+              onHaveKey={() => setShowLicense(true)}
+            />
+          )}
+        </div>
 
-    {status === "transcribing" && !firstTranscriptionDone && (
-      <div className="progress__hint">{t("firstTranscriptionHint")}</div>
-    )}
+        {view === "live" && (
+          <div className="page__view page__view--fill">
+            <LiveScreen
+              capture={capture}
+              canRecord={canRecord}
+              busy={isBusy}
+              recording={isRecording}
+              starting={isStartingCapture}
+              startedAt={recordStartedAt}
+              onStart={() => handleStartCapture(true)}
+              onStop={handleStopCapture}
+              active={liveActive}
+              translateTo={liveTranslateTo}
+              onTranslateTo={changeLiveTranslate}
+              sessionTranslateTo={liveSessionTranslateTo}
+              captions={liveCaptions}
+              translations={liveTranslations}
+              error={liveError}
+              captureError={captureError}
+              translationError={liveTranslationError}
+              fallback={liveFallback}
+              loadingModel={liveLoadingModel}
+              weakPolish={activeLlmId === "qwen2.5-3b"}
+              lowMemory={lowMemory ? lowMemoryText(lowMemory) : null}
+              waitingInQueue={queue.some((i) => i.path === livePath && i.status === "waiting")}
+              onOpenQueue={() => setView("transcribe")}
+            />
+          </div>
+        )}
 
-    {status === "cancelled" && (
-      <div
-      className="error"
-      style={{
-        color: "var(--text-dim)",
-                                background: "transparent",
-                                borderColor: "var(--border)",
-      }}
-      >
-      {queue.some((i) => i.status === "waiting" || i.status === "cancelled") && queue.length > 1
-        ? t("queueCancelled")
-        : t("cancelled")}
-      </div>
-    )}
+        {view === "history" && (
+          <div className="page__view">
+            <HistoryPanel enabled={historyEnabled} onEnabledChange={updateHistoryEnabled} onOpen={openHistoryEntry} />
+          </div>
+        )}
 
-    {error && <div className="error">⚠ {error}</div>}
+        {view === "settings" && (
+          <div className="page__view">
+            <SettingsPanel
+              engine={appleAvailable ? engine : null}
+              onEngine={chooseEngine}
+              models={models}
+              activeModelId={activeModelId}
+              onSelectModel={selectModel}
+              onModelsChanged={(updated) => {
+                setModels(updated);
+                setModelReady(updated.some((m) => m.installed));
+              }}
+              devices={devices}
+              whisperDevice={whisperDevice}
+              onWhisperDevice={chooseWhisperDevice}
+              llmDevice={llmDevice}
+              onLlmDevice={chooseLlmDevice}
+              vadEnabled={vadEnabled}
+              onToggleVad={toggleVad}
+              vocabulary={vocabulary}
+              onVocabulary={updateVocabulary}
+              llmBackend={llmBackend}
+              activeLlmId={activeLlmId}
+              onSelectLlm={selectLlm}
+              onRefreshLlm={() => refreshLlmBackend()}
+            />
+          </div>
+        )}
+      </main>
 
-    {speakers.length > 0 && (
-      <div className="speakers" title={t("speakerRenameHint")}>
-      <span className="speakers__title">{t("speakersTitle")}:</span>
-      {speakers.map((id) => (
-        <input
-        key={id}
-        className="speakers__name"
-        value={speakerNames[id] ?? ""}
-        placeholder={defaultSpeakerName(id)}
-        aria-label={defaultSpeakerName(id)}
-        maxLength={40}
-        onChange={(e) => setSpeakerNames((names) => ({ ...names, [id]: e.target.value }))}
+      {showLicense && (
+        <LicensePanel
+          license={license}
+          onChange={setLicense}
+          onClose={() => setShowLicense(false)}
+          limits={proStatus?.limits}
         />
-      ))}
-      </div>
-    )}
-
-    {speakers.length > 0 && speakersLimitMs !== null && (
-      <div className="progress__hint">
-      {t("speakersLimited").replace("{min}", String(Math.round(speakersLimitMs / 60000)))}{" "}
-      {!license && <ProUpsell onHaveKey={() => setShowLicense(true)} />}
-      </div>
-    )}
-
-    <TranscriptionView
-    text={displayText}
-    segments={segments}
-    speakerName={speakers.length > 0 ? speakerName : undefined}
-    placeholder={t("transcriptionPlaceholder")}
-    timestampsLabel={t("showTimestamps")}
-    />
-
-    <ExportButtons
-    disabled={!displayText}
-    onExportTxt={handleExportTxt}
-    onExportSrt={handleExportSrt}
-    onExportVtt={handleExportVtt}
-    onExportPdf={handleExportPdf}
-    onExportDocx={handleExportDocx}
-    exportTxtLabel={t("exportTxt")}
-    exportSrtLabel={t("exportSrt")}
-    exportVttLabel={t("exportVtt")}
-    exportPdfLabel={t("exportPdf")}
-    exportDocxLabel={t("exportDocx")}
-    />
-
-    {text && status === "done" && (
-      <AiSummaryPanel
-      key={viewKey}
-      text={displayText}
-      language={language}
-      baseName={exportBaseName()}
-      disabled={isBusy || isRecording}
-      backend={llmBackend}
-      activeLlmId={activeLlmId}
-      llmDevice={llmDevice}
-      onSelectLlm={selectLlm}
-      onRefreshBackend={() => refreshLlmBackend()}
-      proStatus={proStatus}
-      onProUsed={refreshProStatus}
-      onHaveKey={() => setShowLicense(true)}
-      />
-    )}
-    </main>
-
-    {showHistory && (
-      <HistoryPanel
-      enabled={historyEnabled}
-      onEnabledChange={updateHistoryEnabled}
-      onOpen={openHistoryEntry}
-      onClose={() => setShowHistory(false)}
-      />
-    )}
-
-    {showLicense && (
-      <LicensePanel
-      license={license}
-      onChange={setLicense}
-      onClose={() => setShowLicense(false)}
-      limits={proStatus?.limits}
-      />
-    )}
-
-    {showSettings && (
-      <SettingsPanel
-      engine={appleAvailable ? engine : null}
-      onEngine={chooseEngine}
-      models={models}
-      activeModelId={activeModelId}
-      onSelectModel={selectModel}
-      onModelsChanged={(updated) => {
-        setModels(updated);
-        setModelReady(updated.some((m) => m.installed));
-      }}
-      devices={devices}
-      whisperDevice={whisperDevice}
-      onWhisperDevice={chooseWhisperDevice}
-      llmDevice={llmDevice}
-      onLlmDevice={chooseLlmDevice}
-      vadEnabled={vadEnabled}
-      onToggleVad={toggleVad}
-      vocabulary={vocabulary}
-      onVocabulary={updateVocabulary}
-      llmBackend={llmBackend}
-      activeLlmId={activeLlmId}
-      onSelectLlm={selectLlm}
-      onRefreshLlm={() => refreshLlmBackend()}
-      onClose={() => setShowSettings(false)}
-      />
-    )}
+      )}
     </div>
   );
 }

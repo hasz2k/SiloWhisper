@@ -15,6 +15,8 @@ import {
   summarizeTranscript,
 } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
+import { Notice, Segmented } from "./controls";
+import { Icon } from "./Icon";
 import { ModelManager } from "./ModelManager";
 import { ProUpsell, proHint } from "./ProUpsell";
 
@@ -224,91 +226,57 @@ export function AiSummaryPanel({
         : t("aiBackendNone");
 
   return (
-    <section
-      style={{
-        border: "1px solid var(--border)",
-        borderRadius: "var(--radius)",
-        background: "var(--bg-elev)",
-        padding: 16,
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <h2 style={{ margin: 0, fontSize: 16 }}>✨ {t("aiTitle")}</h2>
-        <span
-          style={{
-            fontSize: 12,
-            color: hasBackend || backend === null ? "var(--text-dim)" : "var(--danger)",
-          }}
-        >
-          {backendInfo}
-        </span>
+    <section className="card assistant" id="assistant" aria-labelledby="assistant-title">
+      <div className="assistant__header">
+        <h2 id="assistant-title"><Icon name="sparkles" />{t("aiTitle")}</h2>
+        <span className={hasBackend || backend === null ? "hint" : "hint hint--error"}>{backendInfo}</span>
       </div>
 
-      <div className="actions">
-        <select
-          className="btn"
+      <div className="assistant__bar">
+        <Segmented
+          label={t("aiModeLabel")}
           value={mode}
-          onChange={(e) => setMode(e.target.value as SummaryMode)}
+          onChange={setMode}
           disabled={disabled || isRunning}
-        >
-          <option value="summary">{t("aiModeSummary")}</option>
-          <option value="action_items">{t("aiModeActionItems")}</option>
-          <option value="cleanup">{t("aiModeCleanup")}</option>
-        </select>
-
-        <button
-          className="btn"
-          disabled={isRunning}
-          onClick={() => setShowManager(true)}
-        >
-          {t("aiModelsButton")}
-        </button>
-
-        {!isRunning ? (
-          <button
-            className="btn btn--primary"
-            disabled={disabled || !text || !hasBackend}
-            onClick={handleRun}
-          >
-            {t("aiRun")}
-          </button>
-        ) : (
-          <button className="btn btn--danger" onClick={handleCancel}>
-            {t("aiCancel")}
-          </button>
-        )}
-
-        {!isRunning && proStatus?.limits && !proStatus.pro && (
-          <span style={{ fontSize: 12, color: "var(--text-dim)" }}>
-            {proHint(t, proStatus.summarize_left, "proPreviewSummary")}
-          </span>
-        )}
-
+          options={[
+            { value: "summary", label: t("aiModeSummary") },
+            { value: "action_items", label: t("aiModeActionItems") },
+            { value: "cleanup", label: t("aiModeCleanup") },
+          ]}
+        />
+        <span className="toolbar__space" />
         {output && !isRunning && (
           <>
-            <button className="btn" onClick={handleCopy}>
-              {copied ? `✓ ${t("aiCopied")}` : t("aiCopy")}
+            <button type="button" className="btn btn--ghost" onClick={handleCopy}>
+              <Icon name={copied ? "check" : "copy"} size={16} />
+              {t(copied ? "aiCopied" : "aiCopy")}
             </button>
-            <button className="btn" onClick={handleExport}>
+            <button type="button" className="btn btn--ghost" onClick={handleExport}>
+              <Icon name="download" size={16} />
               {t("aiExport")}
             </button>
           </>
         )}
+        <button type="button" className="btn btn--ghost" disabled={isRunning} onClick={() => setShowManager(true)}>
+          {t("aiModelsButton")}
+        </button>
+        {!isRunning ? (
+          <button type="button" className="btn btn--accent" disabled={disabled || !text || !hasBackend} onClick={handleRun}>
+            {t("aiRun")}
+          </button>
+        ) : (
+          <button type="button" className="btn" onClick={handleCancel}>
+            {t("aiCancel")}
+          </button>
+        )}
       </div>
 
+      {!isRunning && proStatus?.limits && !proStatus.pro && (
+        <div className="hint">{proHint(t, proStatus.summarize_left, "proPreviewSummary")}</div>
+      )}
+
       {isRunning && (
-        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+        <div className="hint">
           {active
             ? `${output || progress ? t("aiAnalyzing") : t("aiStartingModel")}: ${active.model} (${active.backend})…`
             : output
@@ -324,10 +292,10 @@ export function AiSummaryPanel({
       )}
 
       {status === "cancelled" && (
-        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>{t("aiCancelled")}</div>
+        <div className="hint">{t("aiCancelled")}</div>
       )}
 
-      {error && <div className="error">⚠ {error}</div>}
+      {error && <Notice kind="error">{error}</Notice>}
 
       {(output || isRunning) && (
         <div
@@ -347,13 +315,13 @@ export function AiSummaryPanel({
       )}
 
       {previewed && !isRunning && output && (
-        <div style={{ fontSize: 12, color: "var(--text-dim)" }}>
+        <div className="hint">
           {t("summaryPreviewed")} {onHaveKey && <ProUpsell onHaveKey={onHaveKey} />}
         </div>
       )}
 
       {backendLabel && !isRunning && output && (
-        <div style={{ fontSize: 11, color: "var(--text-dim)" }}>
+        <div className="hint">
           {t("aiUsedBackend")}: {backendLabel}
         </div>
       )}

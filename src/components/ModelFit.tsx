@@ -2,19 +2,7 @@ import { Fit, SystemInfo, WhisperModelInfo } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 import type { Lang } from "../i18n";
 
-const FIT_COLORS: Record<Fit, string> = {
-  ok: "var(--success)",
-  tight: "var(--warning)",
-  insufficient: "var(--danger)",
-  unknown: "var(--text-dim)",
-};
-
-const FIT_ICONS: Record<Fit, string> = {
-  ok: "✓",
-  tight: "⚠",
-  insufficient: "✗",
-  unknown: "?",
-};
+const FIT_CLASS: Record<Fit, string> = { ok: "done", tight: "warn", insufficient: "error", unknown: "waiting" };
 
 /** Znaczek „Pasuje / Na granicy / Za mało pamięci”. */
 export function FitBadge({ fit }: { fit: Fit }) {
@@ -25,18 +13,7 @@ export function FitBadge({ fit }: { fit: Fit }) {
     insufficient: t("fitInsufficient"),
     unknown: t("fitUnknown"),
   }[fit];
-  return (
-    <span
-      style={{
-        fontSize: 12,
-        fontWeight: 600,
-        color: FIT_COLORS[fit],
-        whiteSpace: "nowrap",
-      }}
-    >
-      {FIT_ICONS[fit]} {label}
-    </span>
-  );
+  return <span className={`badge badge--${FIT_CLASS[fit]}`}>{label}</span>;
 }
 
 export function formatGb(gb: number): string {
@@ -56,8 +33,8 @@ export function SystemInfoLine({ info }: { info: SystemInfo | null }) {
     if (info.gpu_vram_gb) desc += ` · ${t("setupVram")} ${Math.round(info.gpu_vram_gb)} GB`;
   }
   return (
-    <div style={{ fontSize: 13, color: "var(--text-dim)" }}>
-      {t("setupYourComputer")}: <strong style={{ color: "var(--text)" }}>{desc}</strong>
+    <div className="hint">
+      {t("setupYourComputer")}: <strong>{desc}</strong>
     </div>
   );
 }
