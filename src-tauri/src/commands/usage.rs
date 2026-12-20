@@ -6,9 +6,8 @@ use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
-/// Limity wersji darmowej działają dopiero od startu sprzedaży.
-/// Przy włączaniu przywróć opis limitu w `licenseFreeLimits` (src/i18n.ts).
-pub const FREE_LIMITS_ENABLED: bool = false;
+/// Limity wersji darmowej działają od 0.5.1, razem ze startem sprzedaży Pro.
+pub const FREE_LIMITS_ENABLED: bool = true;
 pub const FULL_USES: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -157,6 +156,13 @@ mod tests {
         let u = Usage::at(dir.path().join("usage.json"));
         u.consume(Feature::Diarize).unwrap();
         assert_eq!(remaining_in(Some(&u), Feature::Diarize), 2);
+    }
+
+    /// Bez limitów licencja Pro nic by nie dawała, a strona je opisuje.
+    #[test]
+    fn released_version_has_free_limits() {
+        assert!(FREE_LIMITS_ENABLED);
+        assert_eq!(FULL_USES, 3);
     }
 
     #[test]

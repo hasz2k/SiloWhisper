@@ -59,7 +59,7 @@ export function Sidebar(p: Props) {
         <Logo />
         <div>
           <div className="sidebar__name">{t("appTitle")}</div>
-          {version && <div className="sidebar__version">Beta {version}</div>}
+          {version && <div className="sidebar__version">{version}</div>}
         </div>
       </div>
 

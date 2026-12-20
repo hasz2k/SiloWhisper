@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { LicenseInfo, licenseActivate, licenseRemove } from "../lib/tauri";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { LicenseInfo, licenseActivate, licenseRemove, pricingUrl } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 import { Modal, Notice } from "./controls";
 
@@ -13,7 +14,7 @@ type Props = {
 
 /** Okno licencji Pro: status, wklejenie klucza, usunięcie. Sprawdzanie podpisu odbywa się offline w Ruście. */
 export function LicensePanel({ license, onChange, onClose, limits }: Props) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +62,11 @@ export function LicensePanel({ license, onChange, onClose, limits }: Props) {
           <div className="license__status">
             <strong>{t("licenseFree")}</strong>
             <div className="license__meta">{t(limits ? "licenseFreeLimitsOn" : "licenseFreeLimits")}</div>
+            {limits && (
+              <button className="btn btn--sm btn--accent" onClick={() => openUrl(pricingUrl(lang))}>
+                {t("buyPro")}
+              </button>
+            )}
           </div>
         )}
 
