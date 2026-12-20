@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>SiloWhisper: Napisy na żywo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8db8ff}a:hover{color:#b9d3ff}
+.t-blue{--bg:#0f1115;--side:#12151b;--card:#171a21;--raised:#1f2430;--border:#2a2f3a;--text:#e6e8ee;--dim:#a3acbb;--primary:#2f6ee0;--on-primary:#ffffff;--soft:rgba(79,140,255,.14);--ptext:#8db8ff;--rec:#cf3a3f;--on-rec:#ffffff;--ok:#3ecf8e;--warn:#f0b429;--ring:#7fb0ff}
+.t-teal{--bg:#0f172a;--side:#0c1322;--card:#111827;--raised:#1e293b;--border:#334155;--text:#f8fafc;--dim:#cbd5e1;--primary:#0d9488;--on-primary:#000000;--soft:rgba(20,184,166,.15);--ptext:#5eead4;--rec:#ea580c;--on-rec:#000000;--ok:#34d399;--warn:#fbbf24;--ring:#14b8a6}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+button:focus-visible,select:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.b-primary:hover{filter:brightness(1.1)}
+.b-ghost:hover{background:var(--raised)}
+.nav:hover{background:var(--raised)}
+@keyframes pulse{from{opacity:1}to{opacity:.35}}
+.rec-dot{animation:pulse 1s ease-in-out infinite alternate}
+@media (prefers-reduced-motion: reduce){button{transition:none}.rec-dot{animation:none}}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 900px; background: var(--bg); color: var(--text); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<aside style="flex: 1 1 248px; max-width: 100%; box-sizing: border-box; background: var(--side); border-right: 1px solid var(--border); padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 0 8px">
+<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="var(--raised)" stroke="var(--border)"></rect><path d="M11 28V14a7 7 0 0 1 14 0v14" fill="none" stroke="var(--ptext)" stroke-width="2.2" stroke-linecap="round"></path><path d="M9 28h18" stroke="var(--ptext)" stroke-width="2.2" stroke-linecap="round"></path><path d="M13 21c1.2-2 2.3-2 3.5 0s2.3 2 3.5 0 2.3-2 3-1" fill="none" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+<div style="display: flex; flex-direction: column">
+<span style="font-weight: 700; font-size: 17px; letter-spacing: -0.01em">SiloWhisper</span>
+<span style="font-size: 12px; color: var(--dim)">Beta 0.5.1</span>
+</div>
+</div>
+<nav aria-label="Sekcje" style="display: flex; flex-direction: column; gap: 4px">
+<button class="nav" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M8 13h8M8 17h5"></path></svg>
+Transkrypcja</button>
+<button class="nav" aria-current="page" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--soft); color: var(--ptext); font-weight: 600; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M7 15h4M15 15h2M7 11h2M13 11h4"></path></svg>
+<span style="flex: 1">Napisy na żywo</span>
+<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--rec)"></span></button>
+<button class="nav" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
+Historia</button>
+<button class="nav" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg>
+Ustawienia</button>
+</nav>
+<div style="flex: 1"></div>
+<section aria-label="Silnik" style="background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+<div style="display: flex; align-items: center; gap: 8px; color: var(--dim)"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok)"></span>Wszystko lokalnie, offline</div>
+<div style="display: flex; flex-direction: column"><span style="color: var(--dim)">Mowa na tekst</span><span style="font-weight: 600">Whisper small · RX 5500 XT</span></div>
+<div style="display: flex; flex-direction: column"><span style="color: var(--dim)">Tłumaczenie</span><span style="font-weight: 600">Bielik 4.5B · na karcie</span></div>
+</section>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<div>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em">Napisy na żywo</h1>
+<p style="margin: 6px 0 0; color: var(--dim)">Tekst pojawia się kilka sekund po mowie. Nagranie trafi potem do pełnej transkrypcji.</p>
+</div>
+<div style="display: flex; align-items: center; gap: 14px">
+<span style="display: flex; align-items: center; gap: 8px; font-family: 'JetBrains Mono', monospace; font-size: 15px"><span class="rec-dot" style="width: 10px; height: 10px; border-radius: 50%; background: var(--rec)"></span>02:14</span>
+<button class="b-primary" style="height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--rec); color: var(--on-rec); font-weight: 700; display: flex; align-items: center; gap: 8px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"></rect></svg>Zatrzymaj</button>
+</div>
+</header>
+
+<section aria-label="Ustawienia napisów" style="border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px">
+<div role="group" aria-label="Źródło dźwięku" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border)">
+<button aria-pressed="false" disabled style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); font-size: 13px; font-weight: 500; opacity: .6; cursor: default">Mikrofon</button>
+<button aria-pressed="true" disabled style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--raised); color: var(--text); font-size: 13px; font-weight: 600; cursor: default">Dźwięk systemu</button>
+<button aria-pressed="false" disabled style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); font-size: 13px; font-weight: 500; opacity: .6; cursor: default">Oba naraz</button>
+</div>
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--dim)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>
+Tłumacz na
+<select style="height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); padding: 0 10px; color: var(--text); font-size: 14px"><option>polski</option></select>
+</label>
+<span style="font-size: 13px; color: var(--dim)">Mówione: <strong style="color: var(--text)">angielski</strong> (wykryty)</span>
+<div style="flex: 1"></div>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim)"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok)"></span>Nadąża · opóźnienie ok. 2 s</span>
+</section>
+
+<div role="status" style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--soft); color: var(--text); font-size: 14px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ptext)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+<span style="flex: 1">Tłumaczy zapasowy model <strong>Bielik 4.5B</strong>, bo Ollama nie odpowiada (wybrany: qwen3.5:9b).</span>
+<button class="b-ghost" style="height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--ptext); font-weight: 600; font-size: 13px">Ustawienia</button>
+</div>
+
+<section aria-label="Napisy" aria-live="polite" style="flex: 1; min-height: 420px; border: 1px solid var(--border); border-radius: 16px; background: #07080b; padding: 32px 40px; display: flex; flex-direction: column; justify-content: flex-end; gap: 26px">
+<div style="display: flex; flex-direction: column; gap: 4px; opacity: .45">
+<span style="font-size: 14px; color: #a3acbb">My father, for all his failures, was at heart a deeply kind man.</span>
+<span style="font-size: 22px; color: #f4f6fa; font-weight: 500">Mój ojciec, mimo wszystkich swoich błędów, był na wskroś dobrym człowiekiem.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; opacity: .7">
+<span style="font-size: 14px; color: #a3acbb">Also, my dad loved us children, sane or not. Unconditionally.</span>
+<span style="font-size: 24px; color: #f4f6fa; font-weight: 500">Mój tata kochał nas, dzieci, zdrowe czy nie. Bezwarunkowo.</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 15px; color: #c3cad6">There's no gift more precious.</span>
+<span style="font-size: 32px; line-height: 1.3; color: #ffffff; font-weight: 600; letter-spacing: -0.01em">Nie ma cenniejszego daru.</span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 13px; color: #a3acbb">
+<span style="width: 6px; height: 6px; border-radius: 50%; background: #a3acbb"></span>
+<span style="width: 6px; height: 6px; border-radius: 50%; background: #a3acbb; opacity: .6"></span>
+<span style="width: 6px; height: 6px; border-radius: 50%; background: #a3acbb; opacity: .3"></span>
+słucham…
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; color: var(--dim)">
+<span>Rozmiar napisów</span>
+<div role="group" aria-label="Rozmiar napisów" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--border)">
+<button aria-pressed="false" style="height: 32px; width: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--dim); font-size: 13px">A</button>
+<button aria-pressed="true" style="height: 32px; width: 40px; border: 0; border-radius: 8px; background: var(--raised); color: var(--text); font-size: 16px; font-weight: 600">A</button>
+<button aria-pressed="false" style="height: 32px; width: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--dim); font-size: 19px">A</button>
+</div>
+<button role="switch" aria-checked="true" aria-label="Pokazuj oryginał" style="margin-left: 12px; width: 44px; height: 26px; border-radius: 999px; border: 0; background: var(--primary); padding: 3px; display: flex; justify-content: flex-end"><span style="width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span></button>
+<span>Pokazuj oryginał</span>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["niebieski","morski"],"default":"morski"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const theme = this.props.theme ?? 'morski';
+return { themeClass: theme === 'morski' ? 't-teal' : 't-blue' };
+}
+}
+</script>
+</body>
+</html>

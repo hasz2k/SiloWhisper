@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>SiloWhisper: Transkrypcja</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8db8ff}a:hover{color:#b9d3ff}
+.t-blue{--bg:#0f1115;--side:#12151b;--card:#171a21;--raised:#1f2430;--border:#2a2f3a;--text:#e6e8ee;--dim:#a3acbb;--primary:#2f6ee0;--on-primary:#ffffff;--soft:rgba(79,140,255,.14);--ptext:#8db8ff;--rec:#cf3a3f;--on-rec:#ffffff;--ok:#3ecf8e;--warn:#f0b429;--ring:#7fb0ff}
+.t-teal{--bg:#0f172a;--side:#0c1322;--card:#111827;--raised:#1e293b;--border:#334155;--text:#f8fafc;--dim:#cbd5e1;--primary:#0d9488;--on-primary:#000000;--soft:rgba(20,184,166,.15);--ptext:#5eead4;--rec:#ea580c;--on-rec:#000000;--ok:#34d399;--warn:#fbbf24;--ring:#14b8a6}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.b-primary:hover{filter:brightness(1.1)}
+.b-second:hover{border-color:var(--dim)}
+.b-ghost:hover{background:var(--raised)}
+.nav:hover{background:var(--raised)}
+@media (prefers-reduced-motion: reduce){button{transition:none}}
+</style>
+</helmet>
+<div class="{{themeClass}}" style="min-height: 1100px; background: var(--bg); color: var(--text); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: stretch">
+
+<aside style="flex: 1 1 248px; max-width: 100%; box-sizing: border-box; background: var(--side); border-right: 1px solid var(--border); padding: 24px 16px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: center; gap: 12px; padding: 0 8px">
+<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="9" fill="var(--raised)" stroke="var(--border)"></rect><path d="M11 28V14a7 7 0 0 1 14 0v14" fill="none" stroke="var(--ptext)" stroke-width="2.2" stroke-linecap="round"></path><path d="M9 28h18" stroke="var(--ptext)" stroke-width="2.2" stroke-linecap="round"></path><path d="M13 21c1.2-2 2.3-2 3.5 0s2.3 2 3.5 0 2.3-2 3-1" fill="none" stroke="var(--text)" stroke-width="1.8" stroke-linecap="round"></path></svg>
+<div style="display: flex; flex-direction: column">
+<span style="font-weight: 700; font-size: 17px; letter-spacing: -0.01em">SiloWhisper</span>
+<span style="font-size: 12px; color: var(--dim)">Beta 0.5.1</span>
+</div>
+</div>
+
+<nav aria-label="Sekcje" style="display: flex; flex-direction: column; gap: 4px">
+<button class="nav" aria-current="page" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--soft); color: var(--ptext); font-weight: 600; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M8 13h8M8 17h5"></path></svg>
+Transkrypcja</button>
+<button class="nav" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M7 15h4M15 15h2M7 11h2M13 11h4"></path></svg>
+<span style="flex: 1">Napisy na żywo</span>
+<span style="font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--dim)">test</span></button>
+<button class="nav" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
+Historia</button>
+<button class="nav" style="display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 500; text-align: left">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"></path></svg>
+Ustawienia</button>
+</nav>
+
+<div style="flex: 1"></div>
+
+<section aria-label="Silnik" style="background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+<div style="display: flex; align-items: center; gap: 8px; color: var(--dim)"><span style="width: 8px; height: 8px; border-radius: 50%; background: var(--ok)"></span>Wszystko lokalnie, offline</div>
+<div style="display: flex; flex-direction: column"><span style="color: var(--dim)">Mowa na tekst</span><span style="font-weight: 600">Whisper small · RX 5500 XT</span></div>
+<div style="display: flex; flex-direction: column"><span style="color: var(--dim)">Asystent AI</span><span style="font-weight: 600">Bielik 4.5B · na karcie</span></div>
+</section>
+
+<section aria-label="Licencja" style="background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+<div style="font-weight: 600">Wersja darmowa</div>
+<div style="display: flex; justify-content: space-between; color: var(--dim)"><span>Mówcy</span><span style="color: var(--text); font-weight: 600">2 z 3</span></div>
+<div style="display: flex; justify-content: space-between; color: var(--dim)"><span>Asystent AI</span><span style="color: var(--text); font-weight: 600">3 z 3</span></div>
+<button class="b-second" style="height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); font-weight: 600; font-size: 13px">Wpisz klucz Pro</button>
+</section>
+</aside>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; letter-spacing: -0.02em">Transkrypcja</h1>
+<p style="margin: 6px 0 0; color: var(--dim)">Pliki i nagrania zamieniane na tekst na tym komputerze.</p>
+</div>
+</header>
+
+<section aria-label="Źródło" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+<div style="border: 2px dashed var(--border); border-radius: 14px; background: var(--card); padding: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; min-height: 196px; box-sizing: border-box">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--ptext)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+<div style="font-weight: 600; font-size: 16px">Upuść pliki audio lub wideo</div>
+<div style="color: var(--dim); font-size: 13px">MP3, WAV, M4A, MP4, MKV i inne</div>
+<button class="b-second" style="height: 44px; padding: 0 20px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); font-weight: 600">Wybierz pliki</button>
+</div>
+
+<div style="border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 20px; display: flex; flex-direction: column; gap: 16px; box-sizing: border-box">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<span style="font-weight: 600; font-size: 16px">Nagraj</span>
+<span style="font-family: 'JetBrains Mono', monospace; color: var(--dim); font-size: 14px">00:00</span>
+</div>
+<div role="group" aria-label="Co nagrać" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border)">
+<button aria-pressed="false" style="height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); font-weight: 500; font-size: 14px">Mikrofon</button>
+<button aria-pressed="true" style="height: 40px; border: 0; border-radius: 9px; background: var(--raised); color: var(--text); font-weight: 600; font-size: 14px">Dźwięk systemu</button>
+<button aria-pressed="false" style="height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); font-weight: 500; font-size: 14px">Oba naraz</button>
+</div>
+<div style="display: flex; gap: 12px; align-items: center">
+<label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim)">Urządzenie
+<select style="height: 44px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); padding: 0 12px; font-size: 14px"><option>Głośniki (domyślne)</option></select>
+</label>
+<button class="b-primary" style="align-self: flex-end; height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--rec); color: var(--on-rec); font-weight: 700; display: flex; align-items: center; gap: 8px">
+<span style="width: 10px; height: 10px; border-radius: 50%; background: currentColor"></span>Nagraj</button>
+</div>
+</div>
+</section>
+
+<section aria-label="Opcje i start" style="border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px">
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--dim)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path></svg>
+Język
+<select style="height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); padding: 0 10px; color: var(--text); font-size: 14px"><option>Polski</option></select>
+</label>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 14px">
+<button role="switch" aria-checked="true" aria-label="Rozpoznawaj mówców" style="width: 44px; height: 26px; border-radius: 999px; border: 0; background: var(--primary); padding: 3px; display: flex; justify-content: flex-end"><span style="width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span></button>
+<span>Mówcy</span>
+<label style="display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px">liczba
+<input type="text" value="auto" style="width: 56px; height: 36px; border-radius: 8px; border: 1px solid var(--border); background: var(--raised); text-align: center; font-size: 13px">
+</label>
+</div>
+<div style="display: flex; align-items: center; gap: 10px; font-size: 14px">
+<button role="switch" aria-checked="true" aria-label="Wycinaj ciszę" style="width: 44px; height: 26px; border-radius: 999px; border: 0; background: var(--primary); padding: 3px; display: flex; justify-content: flex-end"><span style="width: 20px; height: 20px; border-radius: 50%; background: #ffffff"></span></button>
+<span>Wycinaj ciszę</span>
+</div>
+<div style="flex: 1"></div>
+<button class="b-ghost" style="height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: transparent; color: var(--dim); font-weight: 600">Wyczyść kolejkę</button>
+<button class="b-primary" style="height: 44px; padding: 0 22px; border: 0; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 700; display: flex; align-items: center; gap: 8px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>
+Transkrybuj 3 pliki</button>
+</section>
+
+<section aria-label="Kolejka" style="border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden">
+<div style="display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-bottom: 1px solid var(--border)">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>
+<span style="flex: 1; min-width: 0; font-weight: 600">wywiad-radio.mp3</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--dim)">42:10</span>
+<span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: rgba(62,207,142,.14); color: var(--ok)">Gotowe</span>
+<button class="b-ghost" aria-label="Usuń z kolejki" style="width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--dim); display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--soft)">
+<div style="display: flex; align-items: center; gap: 14px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ptext)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"></path></svg>
+<span style="flex: 1; min-width: 0; font-weight: 600">spotkanie-zespolu.m4a</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--dim)">1:05:33</span>
+<span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--soft); color: var(--ptext)">64% · zostało ok. 2 min</span>
+<button class="b-ghost" aria-label="Zatrzymaj" style="width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--dim); display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"></rect></svg></button>
+</div>
+<div style="height: 6px; border-radius: 999px; background: var(--raised); margin-left: 34px; margin-right: 58px; overflow: hidden"><div style="width: 64%; height: 100%; background: var(--primary); border-radius: 999px"></div></div>
+</div>
+<div style="display: flex; align-items: center; gap: 14px; padding: 12px 16px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--dim)" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 14"></polyline></svg>
+<span style="flex: 1; min-width: 0; font-weight: 600">notatka-glosowa.wav</span>
+<span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--dim)">3:12</span>
+<span style="font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--dim)">W kolejce</span>
+<button class="b-ghost" aria-label="Usuń z kolejki" style="width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--dim); display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg></button>
+</div>
+</section>
+
+<section aria-label="Tekst" style="border: 1px solid var(--border); border-radius: 14px; background: var(--card); display: flex; flex-direction: column">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border)">
+<span style="font-weight: 700; font-size: 16px">wywiad-radio.mp3</span>
+<div role="group" aria-label="Widok" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); border: 1px solid var(--border)">
+<button aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--dim); font-size: 13px; font-weight: 500">Tekst</button>
+<button aria-pressed="true" style="height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--raised); color: var(--text); font-size: 13px; font-weight: 600">Z czasem</button>
+</div>
+<div style="flex: 1"></div>
+<button class="b-ghost" style="height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--text); font-weight: 600; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>Kopiuj</button>
+<button class="b-second" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--raised); font-weight: 600; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>Eksport<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg></button>
+<button class="b-second" style="height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--primary); background: var(--soft); color: var(--ptext); font-weight: 600; display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"></path><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"></path></svg>Asystent AI</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--dim)">
+<span>Mówcy:</span>
+<label style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #7fb0ff"></span><input type="text" value="Anna" aria-label="Nazwa mówcy 1" style="width: 92px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--raised); padding: 0 8px; font-size: 13px"></label>
+<label style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #f0b429"></span><input type="text" value="Marek" aria-label="Nazwa mówcy 2" style="width: 92px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: var(--raised); padding: 0 8px; font-size: 13px"></label>
+<span style="margin-left: 4px">kliknij nazwę, aby ją zmienić</span>
+</div>
+<div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; font-size: 15px; line-height: 1.65">
+<p style="margin: 0; display: flex; gap: 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--dim); padding-top: 3px; flex: 0 0 52px">00:04</span><span><strong style="color: #7fb0ff">Anna:</strong> Dzień dobry, dziękuję, że znalazł pan czas na rozmowę przed premierą.</span></p>
+<p style="margin: 0; display: flex; gap: 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--dim); padding-top: 3px; flex: 0 0 52px">00:09</span><span><strong style="color: #f0b429">Marek:</strong> Dzień dobry. Cieszę się, że możemy o tym porozmawiać, bo to był długi rok pracy.</span></p>
+<p style="margin: 0; display: flex; gap: 16px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--dim); padding-top: 3px; flex: 0 0 52px">00:16</span><span><strong style="color: #7fb0ff">Anna:</strong> Zacznijmy od początku. Skąd wziął się pomysł na tę książkę?</span></p>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["niebieski","morski"],"default":"morski"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+const theme = this.props.theme ?? 'morski';
+return { themeClass: theme === 'morski' ? 't-teal' : 't-blue' };
+}
+}
+</script>
+</body>
+</html>
