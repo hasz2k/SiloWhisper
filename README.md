@@ -6,13 +6,13 @@
 
 *(formerly AI-transkrypt)*
 
-[![Version](https://img.shields.io/badge/version-0.5.0-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
+[![Version](https://img.shields.io/badge/version-0.5.1-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
 
 [English](#-english) · [Polski](#-polski) · [Deutsch](#-deutsch)
 
-<!-- Add a screenshot or GIF here, e.g.: ![SiloWhisper](docs/screenshot.png) -->
+![SiloWhisper: live captions with translation](docs/img/live-captions.webp)
 
 </div>
 
@@ -23,6 +23,8 @@
 ### Table of contents
 
 - [Why SiloWhisper?](#why-silowhisper)
+- [What's new in 0.5.1](#whats-new-in-051)
+- [Free version and Pro](#free-version-and-pro)
 - [Features](#-features)
 - [How does it compare?](#how-does-it-compare)
 - [FAQ](#faq)
@@ -36,20 +38,41 @@
 
 ### Why SiloWhisper?
 
-SiloWhisper is a free, open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items: **no cloud**, no accounts, no uploads. A private, offline alternative to Otter.ai, MacWhisper and Granola.
+SiloWhisper is an open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items. There is no cloud, no account and no upload. It is a private, offline alternative to Otter.ai, MacWhisper and Granola.
 
-Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for native hardware acceleration — no CUDA, Python, PyTorch, subscriptions or API keys required. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
+Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for hardware acceleration. You do not need CUDA, Python, PyTorch, a subscription or API keys. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
+
+### What's new in 0.5.1
+
+- **Live captions.** Text appears a few seconds after someone speaks, from the microphone, the computer's sound or both. When you stop, the recording goes to the queue for a full transcription. This is still a test feature: captions do not pick up singing well, and on a slow processor without a graphics card they may lag behind.
+- **Translation of live captions** into Polish, English or German, done by the AI model on your computer.
+- **A new look.** Transcription, live captions, history and settings each have their own screen.
+- **Choice of graphics card.** If the computer has more than one, you pick the one Whisper uses, or the processor. The app warns you when a model does not fit in the card's memory.
+- **Faster on the processor under Windows.** In our test on a Core i5-7500, one piece of live captions took 11 seconds instead of 98.
+- **Limits in the free version.** Speaker recognition and the AI assistant now have a limit, described in the next section.
+
+### Free version and Pro
+
+| | Free | Pro |
+|---|---|---|
+| Transcription, recording, live captions | no limit | no limit |
+| Queue, history, vocabulary, export | no limit | no limit |
+| Speaker recognition | 3 full uses, then the first 3 minutes of each recording | no limit |
+| AI assistant | 3 full uses, then the beginning of the text (about 3 minutes of speech) | no limit |
+
+Recordings under 3 minutes, short texts, errors and cancelled tasks do not use up the trial. Pro is a one-time payment for all your computers. The key arrives by email and the app checks it offline. Current price: **[silowhisper.com/pricing](https://silowhisper.com/pricing/)**.
 
 ### ✨ Features
 
 | | |
 |---|---|
 | 🔒 **100% local** | Audio files and transcripts never leave your machine. |
-| ⚡ **Native GPU acceleration** | Fast inference via **Vulkan** on Linux (AMD/Intel, with CPU fallback; NVIDIA should work via Vulkan but is **not tested yet**), **Metal** on macOS (Apple Silicon) and **Vulkan** on Windows. |
-| 🎧 **System audio & microphone capture** | Record desktop audio (online meetings, browser, lectures) with one click. **Linux:** choose between system audio and microphone via PipeWire `pw-record` / `pactl`. **macOS:** native `ScreenCaptureKit` for system audio (macOS 13.0+, no virtual audio drivers needed) and CoreAudio for the microphone. **Windows:** WASAPI (system audio from any output device, or a microphone). |
+| ⚡ **Native GPU acceleration** | Fast inference via **Vulkan** on Linux (AMD/Intel, with CPU fallback; NVIDIA has been tested only on a GeForce GT 1030), **Metal** on macOS (Apple Silicon) and **Vulkan** on Windows. |
+| 🎧 **System audio & microphone capture** | Record desktop audio (online meetings, browser, lectures) with one click. **Linux:** system audio, microphone or both via PipeWire `pw-record` / `pactl`. **macOS:** native `ScreenCaptureKit` for system audio (macOS 13.0+, no virtual audio drivers needed) and CoreAudio for the microphone. **Windows:** WASAPI (system audio from any output device, or a microphone). |
 | 🧠 **Built-in model manager** | Download, switch and delete Whisper GGML models (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) and AI models right inside the app. On first launch, a setup screen shows how much memory your computer has and which models fit. |
-| 🍎 **Built-in macOS engine (optional)** | On **macOS 26 or newer** you can choose Apple's built-in speech recognition instead of Whisper, on first launch or later in the toolbar. No model download and much faster. **English and German only (no Polish)**, and **the vocabulary does not work** with it, so names and terms may come out wrong. Whisper stays the default and transcribes every other language. |
+| 🍎 **Built-in macOS engine (optional)** | On **macOS 26 or newer** you can choose Apple's built-in speech recognition instead of Whisper, on first launch or later in Settings. No model download and much faster. **English and German only (no Polish)**, and **the vocabulary does not work** with it, so names and terms may come out wrong. Whisper stays the default and transcribes every other language. |
 | 🤖 **Offline AI assistant** | **Summary**, **Decisions & action items** and **Text cleanup** for any transcript, streamed live. Runs on a bundled **llama.cpp** (`llama-server`) with GGUF models (**Qwen 2.5** 3B / 7B, Polish **Bielik** 4.5B / 11B), or on your local **Ollama** if it is running. Export the result to **Markdown/TXT** or **PDF**. |
+| 💬 **Live captions (test)** | Captions from the microphone or the computer's sound, with optional translation into Polish, English or German by a local AI model. |
 | 🎞️ **Wide format support** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, decoded and resampled to 16 kHz mono in pure Rust. |
 | ⏱️ **Timestamps & multi-format export** | Timestamped transcript view and export to **TXT**, **SRT**, **VTT**, **DOCX** or **PDF** (full Unicode / Polish diacritics support). |
 | 🗣️ **Speaker recognition** | Labels who is speaking, fully offline. Two small models are downloaded the first time you turn it on. When you record microphone and system audio together, your voice and the other side are labeled separately. |
@@ -82,13 +105,13 @@ The interface is in English, Polish and German. Speech recognition is set to Pol
 Linux (x86_64) and macOS 13+ on Apple Silicon are supported. Windows 10 and 11 (x64) are supported; so far it has been tested on Windows 10, and Windows 11 tests are pending.
 
 **Is it free?**
-Yes. The app is free and open source under AGPL-3.0.
+Transcription, recording, live captions and export are free, without a limit. Speaker recognition and the AI assistant can be tried for free; using them without a limit requires [Pro](#free-version-and-pro), a one-time payment. The code is open under AGPL-3.0.
 
 ### 📦 Installation
 
 > Available for **Linux**, **macOS (Apple Silicon)** and, from **v0.4.0**, **Windows (x64)**.
 
-Download the latest release (**v0.5.0**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Download the latest release (**v0.5.1**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -100,34 +123,34 @@ Tested on CachyOS / Arch, Debian and Fedora.
 - **PipeWire** with `pw-record` (package `pipewire` on Arch, `pipewire-utils` or equivalent elsewhere), required for audio capture
 - **`pactl`** (package `libpulse` on Arch, `pulseaudio-utils` on Debian/Ubuntu/Fedora), used to list and select audio sources
 - **`webkit2gtk-4.1`**
-- **Vulkan drivers**, e.g. `vulkan-radeon` / `vulkan-intel` (Arch) or `mesa-vulkan-drivers` (Debian/Fedora) for AMD/Intel — without them the app falls back to CPU
+- **Vulkan drivers**, e.g. `vulkan-radeon` / `vulkan-intel` (Arch) or `mesa-vulkan-drivers` (Debian/Fedora) for AMD/Intel. Without them the app falls back to CPU
 
-> ⚠️ **NVIDIA GPUs have not been tested yet.** If you run SiloWhisper on an NVIDIA card, please share your results (working or not). A 15-minute test is described in **[TESTING.md](TESTING.md#english)**.
+> ⚠️ **NVIDIA: tested only on a GeForce GT 1030**, where transcription works. If you have another NVIDIA card, please share your results (working or not). A 15-minute test is described in **[TESTING.md](TESTING.md#english)**.
 
 **Tarball (x86_64, any distro):**
 
 ```bash
-tar -xzf silowhisper-0.5.0-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.1-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.0_amd64.AppImage
-./SiloWhisper_0.5.0_amd64.AppImage
+chmod +x SiloWhisper_0.5.1_amd64.AppImage
+./SiloWhisper_0.5.1_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.0_amd64.deb
+sudo apt install ./SiloWhisper_0.5.1_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.1-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -135,7 +158,7 @@ sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
 **Requirements:**
 - **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. The built-in AI assistant needs macOS 13.3 or later.
 
-Download `SiloWhisper_0.5.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
+Download `SiloWhisper_0.5.1_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -151,7 +174,7 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 ha
 
 **What the package needs:**
 - **Windows 10 or Windows 11, 64-bit (x64).** Windows on ARM is not supported.
-- **A graphics card with a Vulkan driver. This is required.** The app loads `vulkan-1.dll`, which comes with the normal graphics driver from AMD, NVIDIA or Intel. Without it the app does not start. If the app does not open, update your graphics driver first. NVIDIA cards have not been tested yet.
+- **A graphics card with a Vulkan driver. This is required.** The app loads `vulkan-1.dll`, which comes with the normal graphics driver from AMD, NVIDIA or Intel. Without it the app does not start. If the app does not open, update your graphics driver first. The only NVIDIA card tested so far is a GeForce GT 1030.
 - **Microsoft Edge WebView2 Runtime.** Windows 11 and an up-to-date Windows 10 already have it. If it is missing, the installer downloads it, so the first installation needs an internet connection.
 - **About 170 MB of disk space** for the app, plus the Whisper models you download (for example `small` is 465 MB).
 
@@ -162,7 +185,7 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 ha
 
 **Installation:**
 
-1. Download `SiloWhisper_0.5.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Download `SiloWhisper_0.5.1_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
 3. Start **SiloWhisper** from the Start menu.
 
@@ -182,6 +205,7 @@ Whisper and AI models are downloaded through the built-in model manager into you
 2. Choose the recognition language: **Polish**, **English**, **German** or **Auto**.
 3. Either **open a file** (audio or video) or **record audio** with one click. Pick the source first: **system audio**, **microphone** or both at once.
 4. Start the transcription. You can cancel it at any time.
+   For captions during a meeting or a video, open **Live captions**, choose the sound source and, if you want, the translation language.
 5. Review the timestamped result and export it to **`.txt`**, **`.srt`**, **`.vtt`**, **`.docx`** or **`.pdf`**.
 6. Optionally, open the **AI assistant** to get a summary, a list of decisions and action items, or a cleaned-up text, and export it to `.md` / `.txt` or `.pdf`.
 
@@ -250,7 +274,7 @@ The packages are written to `src-tauri/target/release/bundle/`. On Windows, with
 
 ### 🗺️ Roadmap
 
-SiloWhisper follows an **Open Core** model: the core desktop app stays free and open source under AGPL-3.0.
+SiloWhisper follows an **Open Core** model: the core desktop app stays free and open source under AGPL-3.0, and Pro removes the limits on speaker recognition and the AI assistant.
 
 - [x] **Phase 1 — v0.1.x-beta: Core MVP & stabilization**
   - [x] Local transcription of audio/video files (whisper.cpp + Vulkan / Metal)
@@ -286,6 +310,12 @@ SiloWhisper follows an **Open Core** model: the core desktop app stays free and 
   - [x] German user interface and recognition language
   - [x] Optional built-in Apple speech engine on macOS 26+ (English and German)
   - [x] Support for SiloWhisper Pro license keys
+- [x] **Phase 7 — v0.5.1: Live captions & Pro**
+  - [x] Live captions from the microphone and system audio (test feature)
+  - [x] Caption translation with a local AI model
+  - [x] New interface with four screens
+  - [x] Graphics card selection
+  - [x] SiloWhisper Pro
 
 ### 🐛 Reporting bugs
 
@@ -304,6 +334,8 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 ### Spis treści
 
 - [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
+- [Nowości w 0.5.1](#nowości-w-051)
+- [Wersja darmowa i Pro](#wersja-darmowa-i-pro)
 - [Funkcje](#-funkcje)
 - [Instalacja](#-instalacja)
 - [Jak używać](#%EF%B8%8F-jak-używać)
@@ -317,16 +349,37 @@ The open-source edition is licensed under the **GNU Affero General Public Licens
 
 Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
 
+### Nowości w 0.5.1
+
+- **Napisy na żywo.** Tekst pojawia się kilka sekund po wypowiedzi, z mikrofonu, z dźwięku komputera albo z obu naraz. Po zatrzymaniu nagranie trafia do kolejki, skąd zrobisz pełną transkrypcję. To jeszcze funkcja testowa: napisy słabo radzą sobie ze śpiewem, a na wolnym procesorze bez karty graficznej mogą się opóźniać.
+- **Tłumaczenie napisów na żywo** na polski, angielski lub niemiecki. Robi to model AI na Twoim komputerze.
+- **Nowy wygląd.** Transkrypcja, napisy na żywo, historia i ustawienia mają osobne ekrany.
+- **Wybór karty graficznej.** Jeśli komputer ma kilka kart, wskazujesz tę, której ma używać Whisper, albo sam procesor. Program ostrzega, gdy model nie mieści się w pamięci karty.
+- **Szybsza praca na procesorze w Windows.** W naszym teście na Core i5-7500 jeden fragment napisów zajął 11 sekund zamiast 98.
+- **Limity w wersji darmowej.** Rozpoznawanie mówców i asystent AI mają teraz limit, opisany niżej.
+
+### Wersja darmowa i Pro
+
+| | Darmowa | Pro |
+|---|---|---|
+| Transkrypcja, nagrywanie, napisy na żywo | bez limitu | bez limitu |
+| Kolejka, historia, słownik, eksport | bez limitu | bez limitu |
+| Rozpoznawanie mówców | 3 pełne użycia, potem pierwsze 3 minuty każdego nagrania | bez limitu |
+| Asystent AI | 3 pełne użycia, potem początek tekstu (około 3 minut mowy) | bez limitu |
+
+Nagrania krótsze niż 3 minuty, krótkie teksty, błędy i przerwane zadania nie zużywają prób. Za Pro płacisz raz, a licencja obejmuje wszystkie Twoje komputery. Klucz przychodzi mailem, a program sprawdza go bez internetu. Aktualna cena: **[silowhisper.com/pl/pricing](https://silowhisper.com/pl/pricing/)**.
+
 ### ✨ Funkcje
 
 | | |
 |---|---|
 | 🔒 **100% lokalnie** | Nagrania i wygenerowany tekst nigdy nie opuszczają Twojego komputera. |
-| ⚡ **Natywna akceleracja GPU** | Szybka transkrypcja przez **Vulkan** na Linuxie (AMD i Intel, z awaryjnym trybem CPU; NVIDIA powinna działać przez Vulkan, ale **nie była jeszcze testowana**), **Metal** na macOS (Apple Silicon) oraz **Vulkan** na Windows. |
-| 🎧 **Nagrywanie dźwięku systemowego i mikrofonu** | Nagrywanie prosto z wyjścia audio (spotkania online, przeglądarka, wykłady) jednym kliknięciem. **Linux:** wybór między dźwiękiem systemowym a mikrofonem przez PipeWire `pw-record` / `pactl`. **macOS:** natywne `ScreenCaptureKit` dla dźwięku systemowego (macOS 13.0+, bez wirtualnych sterowników audio) i CoreAudio dla mikrofonu. **Windows:** WASAPI (dźwięk systemowy z dowolnego wyjścia albo mikrofon). |
+| ⚡ **Natywna akceleracja GPU** | Szybka transkrypcja przez **Vulkan** na Linuxie (AMD i Intel, z awaryjnym trybem CPU; z kart NVIDIA sprawdziliśmy tylko GeForce GT 1030), **Metal** na macOS (Apple Silicon) oraz **Vulkan** na Windows. |
+| 🎧 **Nagrywanie dźwięku systemowego i mikrofonu** | Nagrywanie prosto z wyjścia audio (spotkania online, przeglądarka, wykłady) jednym kliknięciem. **Linux:** dźwięk systemowy, mikrofon albo oba naraz przez PipeWire `pw-record` / `pactl`. **macOS:** natywne `ScreenCaptureKit` dla dźwięku systemowego (macOS 13.0+, bez wirtualnych sterowników audio) i CoreAudio dla mikrofonu. **Windows:** WASAPI (dźwięk systemowy z dowolnego wyjścia albo mikrofon). |
 | 🧠 **Wbudowany menedżer modeli** | Pobieranie, przełączanie i usuwanie modeli Whisper GGML (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) i modeli AI bezpośrednio w aplikacji. Przy pierwszym uruchomieniu ekran wyboru pokazuje, ile pamięci ma komputer i które modele się zmieszczą. |
-| 🍎 **Wbudowany silnik macOS (opcja)** | Na **macOS 26 i nowszym** możesz wybrać wbudowane rozpoznawanie mowy Apple zamiast Whispera, przy pierwszym uruchomieniu albo później w pasku narzędzi. Bez pobierania modelu i dużo szybciej. **Tylko angielski i niemiecki (bez polskiego)**, a **słownik z nim nie działa**, więc nazwiska i terminy mogą wyjść z błędami. Whisper zostaje domyślny i przepisuje wszystkie pozostałe języki. |
+| 🍎 **Wbudowany silnik macOS (opcja)** | Na **macOS 26 i nowszym** możesz wybrać wbudowane rozpoznawanie mowy Apple zamiast Whispera, przy pierwszym uruchomieniu albo później w Ustawieniach. Bez pobierania modelu i dużo szybciej. **Tylko angielski i niemiecki (bez polskiego)**, a **słownik z nim nie działa**, więc nazwiska i terminy mogą wyjść z błędami. Whisper zostaje domyślny i przepisuje wszystkie pozostałe języki. |
 | 🤖 **Asystent AI offline** | **Streszczenie**, **Decyzje i zadania** oraz **Redakcja tekstu** dla każdej transkrypcji, z odpowiedzią na żywo. Działa na wbudowanym **llama.cpp** (`llama-server`) z modelami GGUF (**Qwen 2.5** 3B / 7B, polski **Bielik** 4.5B / 11B) albo na Twojej lokalnej **Ollamie**, jeśli jest uruchomiona. Wynik eksportujesz do **Markdown/TXT** lub **PDF**. |
+| 💬 **Napisy na żywo (test)** | Napisy z mikrofonu albo z dźwięku komputera, z opcjonalnym tłumaczeniem na polski, angielski lub niemiecki przez lokalny model AI. |
 | 🎞️ **Wiele formatów** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, dekodowanie i resampling do 16 kHz mono w czystym Ruście. |
 | ⏱️ **Znaczniki czasu i eksport wieloformatowy** | Podgląd transkrypcji ze znacznikami czasu i eksport do **TXT**, **SRT**, **VTT**, **DOCX** lub **PDF** (z pełną obsługą polskich znaków). |
 | 🗣️ **Rozpoznawanie mówców** | Podpisuje, kto mówi, w pełni offline. Dwa małe modele pobierają się przy pierwszym włączeniu. Gdy nagrywasz mikrofon i dźwięk systemowy naraz, Twój głos i druga strona są podpisane osobno. |
@@ -340,7 +393,7 @@ Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhi
 
 > Dostępne dla systemów **Linux**, **macOS (Apple Silicon)** oraz, od wersji **v0.4.0**, **Windows (x64)**.
 
-Pobierz najnowsze wydanie (**v0.5.0**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Pobierz najnowsze wydanie (**v0.5.1**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -352,34 +405,34 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 - **PipeWire** z narzędziem `pw-record` (pakiet `pipewire` na Archu, `pipewire-utils` lub odpowiednik w innych dystrybucjach), potrzebne do nagrywania dźwięku
 - **`pactl`** (pakiet `libpulse` na Archu, `pulseaudio-utils` na Debianie/Ubuntu/Fedorze), służy do wykrywania i wyboru źródeł dźwięku
 - **`webkit2gtk-4.1`**
-- **Sterowniki Vulkan**, np. `vulkan-radeon` / `vulkan-intel` (Arch) lub `mesa-vulkan-drivers` (Debian/Fedora) dla AMD/Intel — bez nich aplikacja przełącza się na CPU
+- **Sterowniki Vulkan**, np. `vulkan-radeon` / `vulkan-intel` (Arch) lub `mesa-vulkan-drivers` (Debian/Fedora) dla AMD/Intel. Bez nich aplikacja przełącza się na CPU
 
-> ⚠️ **Karty NVIDIA nie były jeszcze testowane.** Jeśli uruchamiasz SiloWhisper na karcie NVIDIA, podziel się wynikiem (działa czy nie). 15-minutowy test opisuje **[TESTING.md](TESTING.md#polski)**.
+> ⚠️ **NVIDIA: sprawdziliśmy tylko GeForce GT 1030** i transkrypcja na niej działa. Jeśli masz inną kartę NVIDIA, podziel się wynikiem (działa czy nie). 15-minutowy test opisuje **[TESTING.md](TESTING.md#polski)**.
 
 **Archiwum (x86_64, dowolna dystrybucja):**
 
 ```bash
-tar -xzf silowhisper-0.5.0-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.1-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.0_amd64.AppImage
-./SiloWhisper_0.5.0_amd64.AppImage
+chmod +x SiloWhisper_0.5.1_amd64.AppImage
+./SiloWhisper_0.5.1_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.0_amd64.deb
+sudo apt install ./SiloWhisper_0.5.1_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.1-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -387,7 +440,7 @@ sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
 **Wymagania:**
 - **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. Wbudowany asystent AI wymaga macOS 13.3 lub nowszego.
 
-Pobierz plik `SiloWhisper_0.5.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
+Pobierz plik `SiloWhisper_0.5.1_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -403,7 +456,7 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 1
 
 **Czego wymaga paczka:**
 - **Windows 10 lub Windows 11, 64-bitowy (x64).** Windows na procesorach ARM nie jest obsługiwany.
-- **Karta graficzna ze sterownikiem Vulkan. To wymóg obowiązkowy.** Aplikacja wczytuje plik `vulkan-1.dll`, który instaluje się razem ze zwykłym sterownikiem karty od AMD, NVIDII lub Intela. Bez niego aplikacja się nie uruchomi. Jeśli aplikacja się nie otwiera, najpierw zaktualizuj sterownik karty graficznej. Karty NVIDIA nie były jeszcze testowane.
+- **Karta graficzna ze sterownikiem Vulkan. To wymóg obowiązkowy.** Aplikacja wczytuje plik `vulkan-1.dll`, który instaluje się razem ze zwykłym sterownikiem karty od AMD, NVIDII lub Intela. Bez niego aplikacja się nie uruchomi. Jeśli aplikacja się nie otwiera, najpierw zaktualizuj sterownik karty graficznej. Z kart NVIDIA sprawdziliśmy dotąd tylko GeForce GT 1030.
 - **Microsoft Edge WebView2 Runtime.** Windows 11 i zaktualizowany Windows 10 mają go już w systemie. Jeśli go brakuje, instalator sam go pobierze, więc przy pierwszej instalacji potrzebny jest internet.
 - **Około 170 MB miejsca na dysku** na aplikację oraz miejsce na pobrane modele Whisper (np. `small` zajmuje 465 MB).
 
@@ -414,7 +467,7 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 1
 
 **Instalacja:**
 
-1. Pobierz plik `SiloWhisper_0.5.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Pobierz plik `SiloWhisper_0.5.1_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
 3. Uruchom **SiloWhisper** z menu Start.
 
@@ -434,6 +487,7 @@ Modele Whisper i modele AI pobierasz przez wbudowany menedżer modeli do katalog
 2. Wybierz język rozpoznawania: **polski**, **angielski**, **niemiecki** lub **automatyczny**.
 3. **Otwórz plik** (audio lub wideo) albo **nagraj dźwięk** jednym kliknięciem. Najpierw wybierz źródło: **dźwięk systemowy**, **mikrofon** albo oba naraz.
 4. Uruchom transkrypcję. W każdej chwili możesz ją anulować.
+   Jeśli chcesz mieć napisy w trakcie spotkania albo filmu, otwórz **Napisy na żywo**, wybierz źródło dźwięku i ewentualnie język tłumaczenia.
 5. Przejrzyj wynik ze znacznikami czasu i wyeksportuj go do **`.txt`**, **`.srt`**, **`.vtt`**, **`.docx`** lub **`.pdf`**.
 6. Opcjonalnie otwórz **asystenta AI**, żeby dostać streszczenie, listę decyzji i zadań albo zredagowany tekst, i wyeksportuj wynik do `.md` / `.txt` lub `.pdf`.
 
@@ -502,7 +556,7 @@ Gotowe paczki trafiają do `src-tauri/target/release/bundle/`. Na Windows, przy 
 
 ### 🗺️ Plan rozwoju
 
-Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozostaje darmowa i otwarta na licencji AGPL-3.0.
+Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozostaje darmowa i otwarta na licencji AGPL-3.0, a Pro zdejmuje limity z rozpoznawania mówców i asystenta AI.
 
 - [x] **Faza 1 — v0.1.x-beta: fundamenty i stabilizacja**
   - [x] Lokalna transkrypcja plików audio/wideo (whisper.cpp + Vulkan / Metal)
@@ -538,6 +592,12 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
   - [x] Interfejs i język rozpoznawania po niemiecku
   - [x] Opcjonalny wbudowany silnik mowy Apple na macOS 26+ (angielski i niemiecki)
   - [x] Obsługa kluczy licencji SiloWhisper Pro
+- [x] **Faza 7 — v0.5.1: napisy na żywo i Pro**
+  - [x] Napisy na żywo z mikrofonu i dźwięku systemowego (funkcja testowa)
+  - [x] Tłumaczenie napisów lokalnym modelem AI
+  - [x] Nowy interfejs z czterema ekranami
+  - [x] Wybór karty graficznej
+  - [x] SiloWhisper Pro
 
 ### 🐛 Zgłaszanie błędów
 
@@ -556,6 +616,8 @@ Kod źródłowy wersji Open Source udostępniany jest na licencji **GNU Affero G
 ### Inhaltsverzeichnis
 
 - [Warum SiloWhisper?](#warum-silowhisper)
+- [Neu in 0.5.1](#neu-in-051)
+- [Kostenlose Version und Pro](#kostenlose-version-und-pro)
 - [Funktionen](#-funktionen)
 - [Vergleich](#vergleich)
 - [Häufige Fragen](#häufige-fragen)
@@ -569,20 +631,41 @@ Kod źródłowy wersji Open Source udostępniany jest na licencji **GNU Affero G
 
 ### Warum SiloWhisper?
 
-SiloWhisper ist eine kostenlose Open-Source-Desktop-App für **Offline-Transkription** und **Besprechungsnotizen**. Sie wandelt Aufnahmen, Videodateien, Systemton und Mikrofon mit **Whisper** in Text um, und ein **lokales Sprachmodell** schreibt Zusammenfassungen und Aufgabenlisten: **ohne Cloud**, ohne Konto, ohne Upload. Eine private Offline-Alternative zu Otter.ai, MacWhisper und Granola.
+SiloWhisper ist eine Open-Source-Desktop-App für **Offline-Transkription** und **Besprechungsnotizen**. Sie wandelt Aufnahmen, Videodateien, Systemton und Mikrofon mit **Whisper** in Text um, und ein **lokales Sprachmodell** schreibt Zusammenfassungen und Aufgabenlisten: **ohne Cloud**, ohne Konto, ohne Upload. Eine private Offline-Alternative zu Otter.ai, MacWhisper und Granola.
 
 Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. SiloWhisper führt **whisper.cpp** (über `whisper-rs`) direkt auf deinem Rechner aus, sodass Interviews, Besprechungen und Vorlesungen auf deinem Computer bleiben. Die Hardwarebeschleunigung läuft nativ über **Vulkan** (mit CPU als Ausweichlösung) unter Linux und Windows und über **Metal** unter macOS. CUDA, Python, PyTorch, Abos oder API-Schlüssel sind nicht nötig. Ein optionaler **KI-Assistent** macht aus Transkripten Zusammenfassungen, Aufgabenlisten oder einen bereinigten Text, ebenfalls ohne dass etwas deinen Computer verlässt.
+
+### Neu in 0.5.1
+
+- **Live-Untertitel.** Der Text erscheint einige Sekunden nach dem Gesprochenen, vom Mikrofon, vom Ton des Computers oder von beidem. Nach dem Stoppen landet die Aufnahme in der Warteschlange für die vollständige Transkription. Das ist noch eine Testfunktion: Gesang erkennen die Untertitel schlecht, und auf einem langsamen Prozessor ohne Grafikkarte können sie sich verzögern.
+- **Übersetzung der Live-Untertitel** ins Polnische, Englische oder Deutsche durch das KI-Modell auf deinem Computer.
+- **Neue Oberfläche.** Transkription, Live-Untertitel, Verlauf und Einstellungen haben jeweils einen eigenen Bildschirm.
+- **Wahl der Grafikkarte.** Hat der Computer mehrere, legst du fest, welche Whisper nutzt, oder du nimmst den Prozessor. Die App warnt, wenn ein Modell nicht in den Speicher der Karte passt.
+- **Schneller auf dem Prozessor unter Windows.** In unserem Test mit einem Core i5-7500 dauerte ein Abschnitt der Untertitel 11 statt 98 Sekunden.
+- **Grenzen in der kostenlosen Version.** Sprechererkennung und KI-Assistent sind jetzt begrenzt, siehe unten.
+
+### Kostenlose Version und Pro
+
+| | Kostenlos | Pro |
+|---|---|---|
+| Transkription, Aufnahme, Live-Untertitel | unbegrenzt | unbegrenzt |
+| Warteschlange, Verlauf, Wörterbuch, Export | unbegrenzt | unbegrenzt |
+| Sprechererkennung | 3-mal vollständig, danach die ersten 3 Minuten jeder Aufnahme | unbegrenzt |
+| KI-Assistent | 3-mal vollständig, danach der Anfang des Textes (etwa 3 Minuten Sprache) | unbegrenzt |
+
+Aufnahmen unter 3 Minuten, kurze Texte, Fehler und abgebrochene Aufgaben zählen nicht. Pro bezahlst du einmal, die Lizenz gilt für alle deine Computer. Der Schlüssel kommt per E-Mail, und die App prüft ihn offline. Aktueller Preis: **[silowhisper.com/pricing](https://silowhisper.com/pricing/)** (Englisch).
 
 ### ✨ Funktionen
 
 | | |
 |---|---|
 | 🔒 **100 % lokal** | Audiodateien und Transkripte verlassen deinen Rechner nie. |
-| ⚡ **Native GPU-Beschleunigung** | Schnelle Transkription über **Vulkan** unter Linux (AMD/Intel, mit CPU als Ausweichlösung; NVIDIA sollte über Vulkan funktionieren, ist aber **noch nicht getestet**), **Metal** unter macOS (Apple Silicon) und **Vulkan** unter Windows. |
-| 🎧 **Aufnahme von Systemton und Mikrofon** | Nimmt den Ton des Computers (Online-Besprechungen, Browser, Vorlesungen) mit einem Klick auf. **Linux:** Auswahl zwischen Systemton und Mikrofon über PipeWire `pw-record` / `pactl`. **macOS:** natives `ScreenCaptureKit` für den Systemton (macOS 13.0+, keine virtuellen Audiotreiber nötig) und CoreAudio für das Mikrofon. **Windows:** WASAPI (Systemton von jedem Ausgabegerät oder ein Mikrofon). |
+| ⚡ **Native GPU-Beschleunigung** | Schnelle Transkription über **Vulkan** unter Linux (AMD/Intel, mit CPU als Ausweichlösung; von NVIDIA wurde nur eine GeForce GT 1030 getestet), **Metal** unter macOS (Apple Silicon) und **Vulkan** unter Windows. |
+| 🎧 **Aufnahme von Systemton und Mikrofon** | Nimmt den Ton des Computers (Online-Besprechungen, Browser, Vorlesungen) mit einem Klick auf. **Linux:** Systemton, Mikrofon oder beides über PipeWire `pw-record` / `pactl`. **macOS:** natives `ScreenCaptureKit` für den Systemton (macOS 13.0+, keine virtuellen Audiotreiber nötig) und CoreAudio für das Mikrofon. **Windows:** WASAPI (Systemton von jedem Ausgabegerät oder ein Mikrofon). |
 | 🧠 **Integrierte Modellverwaltung** | Whisper-GGML-Modelle (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) und KI-Modelle direkt in der App herunterladen, wechseln und löschen. Beim ersten Start zeigt ein Einrichtungsbildschirm, wie viel Speicher dein Computer hat und welche Modelle passen. |
-| 🍎 **Integrierte macOS-Spracherkennung (optional)** | Ab **macOS 26** kannst du statt Whisper die eingebaute Spracherkennung von Apple wählen, beim ersten Start oder später in der Werkzeugleiste. Kein Modell-Download und deutlich schneller. **Nur Englisch und Deutsch (kein Polnisch)**, und **das Wörterbuch funktioniert damit nicht**, Namen und Fachbegriffe können also falsch geschrieben werden. Whisper bleibt Standard und transkribiert alle anderen Sprachen. |
+| 🍎 **Integrierte macOS-Spracherkennung (optional)** | Ab **macOS 26** kannst du statt Whisper die eingebaute Spracherkennung von Apple wählen, beim ersten Start oder später in den Einstellungen. Kein Modell-Download und deutlich schneller. **Nur Englisch und Deutsch (kein Polnisch)**, und **das Wörterbuch funktioniert damit nicht**, Namen und Fachbegriffe können also falsch geschrieben werden. Whisper bleibt Standard und transkribiert alle anderen Sprachen. |
 | 🤖 **Offline-KI-Assistent** | **Zusammenfassung**, **Entscheidungen und Aufgaben** sowie **Textbereinigung** für jedes Transkript, mit Live-Ausgabe. Läuft mit dem mitgelieferten **llama.cpp** (`llama-server`) und GGUF-Modellen (**Qwen 2.5** 3B / 7B, das polnische **Bielik** 4.5B / 11B) oder über dein lokales **Ollama**, falls es läuft. Das Ergebnis lässt sich als **Markdown/TXT** oder **PDF** exportieren. |
+| 💬 **Live-Untertitel (Test)** | Untertitel vom Mikrofon oder vom Ton des Computers, auf Wunsch mit Übersetzung ins Polnische, Englische oder Deutsche durch ein lokales KI-Modell. |
 | 🎞️ **Viele Formate** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, in reinem Rust dekodiert und auf 16 kHz mono umgerechnet. |
 | ⏱️ **Zeitstempel und Export in mehrere Formate** | Transkriptansicht mit Zeitstempeln und Export als **TXT**, **SRT**, **VTT**, **DOCX** oder **PDF** (volle Unicode-Unterstützung). |
 | 🗣️ **Sprechererkennung** | Kennzeichnet vollständig offline, wer spricht. Zwei kleine Modelle werden beim ersten Einschalten heruntergeladen. Wenn du Mikrofon und Systemton zusammen aufnimmst, werden deine Stimme und die Gegenseite getrennt gekennzeichnet. |
@@ -615,13 +698,13 @@ Die Oberfläche gibt es auf Deutsch, Englisch und Polnisch. Die Spracherkennung 
 Linux (x86_64) und macOS ab Version 13 auf Apple Silicon werden unterstützt. Windows 10 und 11 (x64) werden unterstützt; getestet wurde bisher unter Windows 10, Tests unter Windows 11 stehen noch aus.
 
 **Ist es kostenlos?**
-Ja. Die App ist kostenlos und unter AGPL-3.0 quelloffen.
+Transkription, Aufnahme, Live-Untertitel und Export sind kostenlos und unbegrenzt. Sprechererkennung und KI-Assistent kannst du kostenlos ausprobieren; für die unbegrenzte Nutzung brauchst du [Pro](#kostenlose-version-und-pro), eine einmalige Zahlung. Der Code steht unter AGPL-3.0.
 
 ### 📦 Installation
 
 > Verfügbar für **Linux**, **macOS (Apple Silicon)** und seit **v0.4.0** für **Windows (x64)**.
 
-Lade die neueste Version (**v0.5.0**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+Lade die neueste Version (**v0.5.1**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 
 #### 🐧 Linux
 
@@ -635,32 +718,32 @@ Getestet unter CachyOS / Arch, Debian und Fedora.
 - **`webkit2gtk-4.1`**
 - **Vulkan-Treiber**, z. B. `vulkan-radeon` / `vulkan-intel` (Arch) oder `mesa-vulkan-drivers` (Debian/Fedora) für AMD/Intel; ohne sie nutzt die App die CPU
 
-> ⚠️ **NVIDIA-Grafikkarten wurden noch nicht getestet.** Wenn du SiloWhisper mit einer NVIDIA-Karte verwendest, teile dein Ergebnis (ob es läuft oder nicht) bitte mit. Einen 15-minütigen Test beschreibt **[TESTING.md](TESTING.md#deutsch)**.
+> ⚠️ **NVIDIA: bisher nur mit einer GeForce GT 1030 getestet**, dort funktioniert die Transkription. Wenn du eine andere NVIDIA-Karte hast, teile dein Ergebnis (ob es läuft oder nicht) bitte mit. Einen 15-minütigen Test beschreibt **[TESTING.md](TESTING.md#deutsch)**.
 
 **Archiv (x86_64, jede Distribution):**
 
 ```bash
-tar -xzf silowhisper-0.5.0-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.1-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.0_amd64.AppImage
-./SiloWhisper_0.5.0_amd64.AppImage
+chmod +x SiloWhisper_0.5.1_amd64.AppImage
+./SiloWhisper_0.5.1_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.0_amd64.deb
+sudo apt install ./SiloWhisper_0.5.1_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.1-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -668,7 +751,7 @@ sudo dnf install ./SiloWhisper-0.5.0-1.x86_64.rpm
 **Voraussetzungen:**
 - **macOS 13.0 (Ventura)** oder neuer auf **Apple Silicon (`arm64`: M1 / M2 / M3 / M4)**. Der integrierte KI-Assistent benötigt macOS 13.3 oder neuer.
 
-Lade `SiloWhisper_0.5.0_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
+Lade `SiloWhisper_0.5.1_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -684,7 +767,7 @@ Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT. Window
 
 **Was das Paket benötigt:**
 - **Windows 10 oder Windows 11, 64 Bit (x64).** Windows on ARM wird nicht unterstützt.
-- **Eine Grafikkarte mit Vulkan-Treiber. Das ist Pflicht.** Die App lädt `vulkan-1.dll`, die mit dem normalen Grafiktreiber von AMD, NVIDIA oder Intel kommt. Ohne sie startet die App nicht. Falls sich die App nicht öffnet, aktualisiere zuerst den Grafiktreiber. NVIDIA-Karten wurden noch nicht getestet.
+- **Eine Grafikkarte mit Vulkan-Treiber. Das ist Pflicht.** Die App lädt `vulkan-1.dll`, die mit dem normalen Grafiktreiber von AMD, NVIDIA oder Intel kommt. Ohne sie startet die App nicht. Falls sich die App nicht öffnet, aktualisiere zuerst den Grafiktreiber. Von NVIDIA wurde bisher nur eine GeForce GT 1030 getestet.
 - **Microsoft Edge WebView2 Runtime.** Windows 11 und ein aktuelles Windows 10 haben sie bereits. Fehlt sie, lädt das Installationsprogramm sie herunter; dann ist bei der ersten Installation eine Internetverbindung nötig.
 - **Etwa 170 MB Speicherplatz** für die App, dazu die Whisper-Modelle, die du herunterlädst (`small` hat zum Beispiel 465 MB).
 
@@ -695,7 +778,7 @@ Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT. Window
 
 **Installation:**
 
-1. Lade `SiloWhisper_0.5.0_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+1. Lade `SiloWhisper_0.5.1_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 2. Starte die Datei. Windows zeigt **„Der Computer wurde durch Windows geschützt“** (SmartScreen), weil das Installationsprogramm nicht mit einem Zertifikat signiert ist. Klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 3. Starte **SiloWhisper** über das Startmenü.
 
@@ -715,6 +798,7 @@ Whisper- und KI-Modelle werden über die integrierte Modellverwaltung in dein Be
 2. Wähle die Erkennungssprache: **Deutsch**, **Englisch**, **Polnisch** oder **automatisch**.
 3. **Öffne eine Datei** (Audio oder Video) oder **nimm Ton auf**, mit einem Klick. Wähle zuerst die Quelle: **Systemton**, **Mikrofon** oder beides zusammen.
 4. Starte die Transkription. Du kannst sie jederzeit abbrechen.
+   Für Untertitel während einer Besprechung oder eines Videos öffne **Live-Untertitel**, wähle die Tonquelle und bei Bedarf die Sprache der Übersetzung.
 5. Prüfe das Ergebnis mit Zeitstempeln und exportiere es als **`.txt`**, **`.srt`**, **`.vtt`**, **`.docx`** oder **`.pdf`**.
 6. Öffne bei Bedarf den **KI-Assistenten** für eine Zusammenfassung, eine Liste der Entscheidungen und Aufgaben oder einen bereinigten Text und exportiere das Ergebnis als `.md` / `.txt` oder `.pdf`.
 
@@ -783,7 +867,7 @@ Die Pakete landen in `src-tauri/target/release/bundle/`. Unter Windows liegt das
 
 ### 🗺️ Entwicklungsplan
 
-SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt kostenlos und unter AGPL-3.0 quelloffen.
+SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt kostenlos und unter AGPL-3.0 quelloffen; Pro hebt die Grenzen bei Sprechererkennung und KI-Assistent auf.
 
 - [x] **Phase 1 (v0.1.x-beta): Grundfunktionen und Stabilisierung**
   - [x] Lokale Transkription von Audio- und Videodateien (whisper.cpp + Vulkan / Metal)
@@ -819,6 +903,12 @@ SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt
   - [x] Deutsche Oberfläche und Deutsch als Erkennungssprache
   - [x] Optionale integrierte Apple-Spracherkennung ab macOS 26 (Englisch und Deutsch)
   - [x] Unterstützung für SiloWhisper-Pro-Lizenzschlüssel
+- [x] **Phase 7 (v0.5.1): Live-Untertitel und Pro**
+  - [x] Live-Untertitel von Mikrofon und Systemton (Testfunktion)
+  - [x] Übersetzung der Untertitel mit einem lokalen KI-Modell
+  - [x] Neue Oberfläche mit vier Bildschirmen
+  - [x] Wahl der Grafikkarte
+  - [x] SiloWhisper Pro
 
 ### 🐛 Fehler melden
 

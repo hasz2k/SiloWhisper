@@ -6,7 +6,7 @@
 
 ## English
 
-SiloWhisper uses **Vulkan** for GPU acceleration on Linux and Windows. It has been tested on AMD and Intel graphics, but **never on an NVIDIA card**. If you have one, a 15-minute test helps a lot, whether the app works or not.
+SiloWhisper uses **Vulkan** for GPU acceleration on Linux and Windows. It has been tested on AMD and Intel graphics, but the only NVIDIA card so far is a **GeForce GT 1030**, where it works. If you have another one, a 15-minute test helps a lot, whether the app works or not.
 
 **Especially useful:**
 - **Laptops with two graphics chips** (Intel or AMD + NVIDIA). We want to know which one the app uses.
@@ -35,7 +35,7 @@ Thank you! Every result goes into the README so others know what to expect.
 
 ## Polski
 
-SiloWhisper używa **Vulkana** do przyspieszania na karcie graficznej pod Linuksem i Windows. Program był testowany na kartach AMD i Intel, ale **nigdy na karcie NVIDIA**. Jeśli masz taką kartę, 15-minutowy test bardzo nam pomoże, niezależnie od tego, czy program działa.
+SiloWhisper używa **Vulkana** do przyspieszania na karcie graficznej pod Linuksem i Windows. Program był testowany na kartach AMD i Intel, a z kart NVIDIA tylko na **GeForce GT 1030**, gdzie działa. Jeśli masz inną kartę NVIDIA, 15-minutowy test bardzo nam pomoże, niezależnie od tego, czy program działa.
 
 **Szczególnie przydatne:**
 - **Laptopy z dwiema kartami** (Intel albo AMD + NVIDIA). Chcemy wiedzieć, której używa program.
@@ -64,7 +64,7 @@ Dziękujemy! Każdy wynik trafi do README, żeby inni wiedzieli, czego się spod
 
 ## Deutsch
 
-SiloWhisper nutzt unter Linux und Windows **Vulkan** für die Beschleunigung auf der Grafikkarte. Getestet wurde mit AMD- und Intel-Grafik, aber **noch nie mit einer NVIDIA-Karte**. Wenn du eine hast, hilft uns ein 15-minütiger Test sehr, egal ob die App funktioniert oder nicht.
+SiloWhisper nutzt unter Linux und Windows **Vulkan** für die Beschleunigung auf der Grafikkarte. Getestet wurde mit AMD- und Intel-Grafik, von NVIDIA aber nur mit einer **GeForce GT 1030**, dort funktioniert es. Wenn du eine andere hast, hilft uns ein 15-minütiger Test sehr, egal ob die App funktioniert oder nicht.
 
 **Besonders hilfreich:**
 - **Laptops mit zwei Grafikchips** (Intel oder AMD + NVIDIA). Wir möchten wissen, welchen die App nutzt.
