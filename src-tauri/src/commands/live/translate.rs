@@ -146,7 +146,25 @@ pub fn clean_output(raw: &str) -> String {
     } else {
         s
     };
-    s.trim().to_string()
+    strip_echoed_note(s).trim().to_string()
+}
+
+/// Usuwa dopisek w nawiasie na końcu, który powtarza polecenie, np. „(no quotes, no explanations)”.
+/// Nawias w środku zdania i nawiasy bez słów z polecenia (np. „(applause)”) zostają.
+fn strip_echoed_note(s: &str) -> &str {
+    let t = s.trim_end();
+    let open = match t.chars().last() {
+        Some(')') => t.rfind('('),
+        Some(']') => t.rfind('['),
+        _ => None,
+    };
+    let Some(open) = open else { return s };
+    let note = t[open..].to_lowercase();
+    if ["quote", "note", "explanation", "translat"].iter().any(|w| note.contains(w)) {
+        t[..open].trim_end()
+    } else {
+        s
+    }
 }
 
 /// Cyrylica albo znaki chińskie, japońskie i koreańskie (także ich interpunkcja). W tłumaczeniu na pl, en i de to błąd:
@@ -561,6 +579,24 @@ mod tests {
         assert_eq!(clean_output("<think>hmm</think>\nHallo."), "Hallo.");
         assert_eq!(clean_output("<current>Hallo.</current>"), "Hallo.");
         assert_eq!(clean_output("Ala ma \"kota\""), "Ala ma \"kota\"");
+    }
+
+    #[test]
+    fn drops_echoed_instructions() {
+        // Bielik 4.5B dokleił fragment polecenia (log alfy 0.5.2, 2026-12-21).
+        assert_eq!(
+            clean_output("One of the biggest changes is that\n\n(no quotes, no explanations)"),
+            "One of the biggest changes is that"
+        );
+        assert_eq!(clean_output("Hallo zusammen. (Note: translated from Polish)"), "Hallo zusammen.");
+        assert_eq!(clean_output("Good morning.\n[No explanations]"), "Good morning.");
+        // Nawiasy z treści wypowiedzi zostają.
+        assert_eq!(clean_output("We met (briefly) yesterday."), "We met (briefly) yesterday.");
+        assert_eq!(clean_output("Thank you. (applause)"), "Thank you. (applause)");
+        assert_eq!(clean_output("Read the note (in red) and sign."), "Read the note (in red) and sign.");
+        assert_eq!(clean_output("Done (see notes). Bye [no notes]"), "Done (see notes). Bye");
+        // Sam dopisek bez tłumaczenia: nic nie zostaje.
+        assert_eq!(clean_output("(no quotes, no explanations)"), "");
     }
 
     /// Prawdziwy model: Ollama (LIVE_TEST_OLLAMA=nazwa) albo serwer OpenAI (LIVE_TEST_OPENAI=http://127.0.0.1:port).
