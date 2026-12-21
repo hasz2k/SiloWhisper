@@ -116,7 +116,7 @@ Lektor nie wychodzi bez:
 - wyraźnej informacji w oknie przy odtwarzaniu i zapisie: „Głos wygenerowany przez AI”, po polsku, angielsku i niemiecku, dostępnej też dla czytników ekranu (art. 50 ust. 5);
 - informacji w pomocy i warunkach, że użytkownik publikujący taki głos może sam mieć obowiązek ujawnienia tego (art. 50 ust. 4), oraz listy zakazów z licencji OpenRAIL-M.
 
-Do sprawdzenia też w obecnym programie: streszczenia i tłumaczenia z asystenta AI to tekst generowany, a eksport go dziś nie oznacza.
+Odpowiedzi asystenta AI są oznaczane w oknie, przy zapisie i kopiowaniu (od wersji po 0.5.1, `src/lib/aiLabel.ts`). Tłumaczeń napisów nie da się zapisać; jeśli to dojdzie, oznaczać je tak samo. Samej transkrypcji nie oznaczamy: nie zmienia sensu wypowiedzi (wyjątek w art. 50 ust. 2).
 
 ## Zasady wydania
 - Wydanie dopiero, gdy wszystkie kroki działają na trzech systemach albo użytkownik zdecyduje inaczej.

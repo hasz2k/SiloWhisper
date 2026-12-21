@@ -14,6 +14,7 @@ import {
   SummaryMode,
   summarizeTranscript,
 } from "../lib/tauri";
+import { aiNotice, withAiLabel } from "../lib/aiLabel";
 import { useLanguage } from "../LanguageContext";
 import { Notice, Segmented } from "./controls";
 import { Icon } from "./Icon";
@@ -200,9 +201,11 @@ export function AiSummaryPanel({
     }
   }
 
+  const aiTexts = { aiGenerated: t("aiGenerated") };
+
   async function handleCopy() {
     try {
-      await copyToClipboard(output);
+      await copyToClipboard(withAiLabel(output, aiTexts, backendLabel));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (e: any) {
@@ -212,7 +215,7 @@ export function AiSummaryPanel({
 
   async function handleExport() {
     try {
-      await exportTxt(output, `${baseName}-${mode}.txt`);
+      await exportTxt(withAiLabel(output, aiTexts, backendLabel), `${baseName}-${mode}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -320,11 +323,7 @@ export function AiSummaryPanel({
         </div>
       )}
 
-      {backendLabel && !isRunning && output && (
-        <div className="hint">
-          {t("aiUsedBackend")}: {backendLabel}
-        </div>
-      )}
+      {!isRunning && output && <div className="hint">{aiNotice(aiTexts, backendLabel)}</div>}
 
       {showManager && (
         <ModelManager
