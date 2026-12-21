@@ -6,6 +6,8 @@
 
 *(formerly AI-transkrypt)*
 
+**[silowhisper.com](https://silowhisper.com)** · [Download](https://silowhisper.com/#install) · [Pricing](https://silowhisper.com/pricing/) · [Strona po polsku](https://silowhisper.com/pl/)
+
 [![Version](https://img.shields.io/badge/version-0.5.1-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
