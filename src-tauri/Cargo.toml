@@ -1,6 +1,6 @@
 [package]
 name = "ai-transkrypt"
-version = "0.5.1"
+version = "0.5.2"
 description = "A Tauri App"
 authors = ["Mateusz Iżycki <Hasz2k>"]
 edition = "2024"
