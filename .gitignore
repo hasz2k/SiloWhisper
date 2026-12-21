@@ -113,3 +113,6 @@ src-tauri/resources/vcruntime/
 !src-tauri/resources/vad/*.bin
 src-tauri/binaries/ai-transkrypt-diarize-*
 sidecars/apple-speech/.build/
+
+# Python
+__pycache__/

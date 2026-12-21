@@ -17,6 +17,7 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
+import { MeetingStatsPanel } from "./components/MeetingStatsPanel";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -1100,6 +1101,9 @@ export default function App() {
                     </span>
                   )}
                 </div>
+              )}
+              {status === "done" && (
+                <MeetingStatsPanel segments={segments} speakerName={speakers.length > 0 ? speakerName : undefined} />
               )}
             </TranscriptionView>
           ) : (
