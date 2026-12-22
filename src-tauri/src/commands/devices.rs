@@ -65,9 +65,7 @@ pub async fn list_compute_devices() -> Result<Vec<Device>, String> {
 pub fn whisper_params(choice: Option<&str>) -> WhisperContextParameters<'static> {
     let mut params = WhisperContextParameters::default();
     let gpus = gpus();
-    // Na karcie prawie 2× szybciej, dokładność bez zmian (WER na 3 nagraniach, 2026-12-18); whisper-rs domyślnie
-    // wyłącza. Procesor liczy z tym o 30% wolniej (i5-7500, small: 6,35 zamiast 4,84 s, 2026-12-19).
-    params.flash_attn(choice != Some(CPU) && !gpus.is_empty());
+    params.flash_attn(flash_attn_for(choice, &gpus));
     match choice.filter(|c| !c.is_empty()) {
         None => {}
         Some(CPU) => {
@@ -81,6 +79,22 @@ pub fn whisper_params(choice: Option<&str>) -> WhisperContextParameters<'static>
         },
     }
     params
+}
+
+/// Karta, której użyje Whisper: wybrana, a gdy jej nie ma (automatycznie albo wyjęta), pierwsza z listy.
+fn chosen_gpu<'a>(choice: Option<&str>, gpus: &'a [Device]) -> Option<&'a Device> {
+    if choice == Some(CPU) {
+        return None;
+    }
+    gpus.iter().find(|d| Some(d.id.as_str()) == choice).or(gpus.first())
+}
+
+/// Flash attention: na karcie prawie 2× szybciej, dokładność bez zmian (WER na 3 nagraniach, 2026-12-18);
+/// whisper-rs domyślnie wyłącza. Procesor liczy z tym o 30% wolniej (i5-7500, small: 6,35 zamiast 4,84 s, 2026-12-19).
+/// Na kartach Intela wyłączone: Intel HD 630 zawiesza się (i915 „preemption time out”, GPU HANG), a wyjątek
+/// Vulkana zamyka cały program; bez flash attention ten sam plik przechodzi (2026-12-22).
+fn flash_attn_for(choice: Option<&str>, gpus: &[Device]) -> bool {
+    chosen_gpu(choice, gpus).is_some_and(|d| !d.name.to_lowercase().contains("intel"))
 }
 
 /// Pamięć Whispera poza samym modelem: bufory obliczeń i stan (zmierzone dla medium: 1994 MiB przy modelu 1533 MiB).
@@ -99,10 +113,7 @@ pub struct LowMemory {
 
 /// `None`: pamięci wystarczy albo liczy procesor. Nieznana karta: jak w `whisper_params`, pierwsza z listy.
 fn low_memory(model_gb: f32, choice: Option<&str>, gpus: &[Device]) -> Option<LowMemory> {
-    if choice == Some(CPU) {
-        return None;
-    }
-    let device = gpus.iter().find(|d| Some(d.id.as_str()) == choice).or(gpus.first())?;
+    let device = chosen_gpu(choice, gpus)?;
     let needed_gb = (model_gb + WHISPER_EXTRA_GB) * MEMORY_MARGIN;
     // Sterownik, który nie podaje pamięci (0), niczego nie blokuje.
     (device.memory_gb > 0.0 && needed_gb > device.memory_gb)
@@ -194,6 +205,22 @@ mod tests {
     }
 
     #[test]
+    fn no_flash_attention_on_intel() {
+        let gpu = |name: &str| Device { id: format!("{name}#0"), name: name.into(), memory_gb: 4.0 };
+        let intel = gpu("Intel(R) HD Graphics 630 (KBL GT2)");
+        let amd = gpu("AMD Radeon RX 5500 XT (RADV NAVI14)");
+        // Intel HD 630 z flash attention: GPU HANG (i915 „preemption time out”) i zamknięcie programu (2026-12-22).
+        assert!(!flash_attn_for(None, &[intel.clone(), amd.clone()]));
+        assert!(!flash_attn_for(Some(&intel.id), &[amd.clone(), intel.clone()]));
+        assert!(flash_attn_for(None, &[amd.clone(), intel.clone()]));
+        assert!(flash_attn_for(Some(&amd.id), &[intel.clone(), amd.clone()]));
+        // Nieznana karta: pierwsza z listy, jak w `whisper_params`.
+        assert!(!flash_attn_for(Some("brak#0"), &[intel.clone(), amd.clone()]));
+        assert!(!flash_attn_for(Some(CPU), &[amd.clone()]));
+        assert!(!flash_attn_for(None, &[]));
+    }
+
+    #[test]
     fn same_cards_get_different_ids() {
         assert_eq!(ids(&["A", "B", "A"]), ["A#0", "B#0", "A#1"]);
         assert!(ids(&[]).is_empty());
@@ -226,7 +253,7 @@ mod tests {
         let cpu = whisper_params(Some(CPU));
         assert!(!cpu.use_gpu && !cpu.flash_attn);
         // Automatycznie bez karty też liczy procesor.
-        assert_eq!(whisper_params(None).flash_attn, !gpus().is_empty());
+        assert_eq!(whisper_params(None).flash_attn, flash_attn_for(None, &gpus()));
         let auto = WhisperContextParameters::default();
         for choice in [None, Some(""), Some("nie ma takiej karty#0")] {
             let p = whisper_params(choice);
