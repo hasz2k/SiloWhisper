@@ -509,6 +509,7 @@ button.queue__name:hover:not(:disabled) { color: var(--ptext); }
 .menu__list button { display: flex; gap: 12px; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; font-size: 14px; text-align: left; }
 .menu__list button:hover, .menu__list button:focus-visible { background: var(--soft); }
 .menu__list strong { width: 46px; }
+.menu__list .menu__check { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; }
 .menu__list span { color: var(--dim); }
 
 .assistant { display: flex; flex-direction: column; gap: 14px; padding: 16px; scroll-margin-top: 12px; }

@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "test:i18n": "node scripts/check-i18n.ts",
     "test:ai-label": "node scripts/check-ai-label.ts",
-    "test:meeting-stats": "node scripts/check-meeting-stats.ts"
+    "test:meeting-stats": "node scripts/check-meeting-stats.ts && node scripts/check-stats-text.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.0",

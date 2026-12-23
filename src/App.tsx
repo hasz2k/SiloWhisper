@@ -18,6 +18,9 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
 import { MeetingStatsPanel } from "./components/MeetingStatsPanel";
+import { meetingStats } from "./lib/meetingStats";
+import { withStatsText } from "./lib/statsText";
+import { translations } from "./i18n";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -76,6 +79,7 @@ const SETUP_DONE_STORAGE_KEY = "ai-transkrypt.setup-done";
 const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
+const EXPORT_STATS_STORAGE_KEY = "ai-transkrypt.export-stats";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
 const LIVE_TRANSLATE_STORAGE_KEY = "ai-transkrypt.live-translate-to";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
@@ -124,6 +128,14 @@ export default function App() {
   const [historyEnabled, setHistoryEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem(HISTORY_ENABLED_STORAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  /** Statystyki spotkania na końcu eksportu PDF i DOCX, domyślnie włączone. */
+  const [exportStats, setExportStats] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(EXPORT_STATS_STORAGE_KEY) !== "0";
     } catch {
       return true;
     }
@@ -616,6 +628,15 @@ export default function App() {
     }
   }
 
+  function updateExportStats(value: boolean) {
+    setExportStats(value);
+    try {
+      localStorage.setItem(EXPORT_STATS_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
   async function openHistoryEntry(id: number) {
     try {
       const entry = await historyGet(id);
@@ -849,14 +870,20 @@ export default function App() {
     }
   }
 
+  /** Tekst do PDF i DOCX: transkrypcja i, gdy włączone, statystyki (tylko po zakończeniu, jak panel). */
+  function documentText(): string {
+    if (!exportStats || status !== "done") return displayText;
+    return withStatsText(displayText, meetingStats(segments), translations[lang], speakerName);
+  }
+
   async function handleExport(format: ExportFormat) {
     const name = `${exportBaseName()}.${format}`;
     try {
       if (format === "txt") await exportTxt(displayText, name);
       else if (format === "srt") await exportSrt(segments, name, speakerNameList());
       else if (format === "vtt") await exportVtt(segments, name, speakerNameList());
-      else if (format === "pdf") await exportPdf(displayText, name);
-      else await exportDocx(displayText, name);
+      else if (format === "pdf") await exportPdf(documentText(), name);
+      else await exportDocx(documentText(), name);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -1063,7 +1090,7 @@ export default function App() {
               onError={setError}
               actions={
                 <>
-                  <ExportMenu onExport={handleExport} />
+                  <ExportMenu onExport={handleExport} withStats={exportStats} onWithStatsChange={updateExportStats} />
                   {status === "done" && (
                     <button
                       type="button"
