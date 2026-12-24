@@ -305,10 +305,6 @@ export function AiSummaryPanel({
 
       {error && <Notice kind="error">{error}</Notice>}
 
-      {shortened !== null && !isRunning && output && (
-        <Notice kind="warn">{t("cleanupShortened").replace("{n}", String(shortened))}</Notice>
-      )}
-
       {(output || isRunning) && (
         <div
           ref={outputRef}
@@ -324,6 +320,10 @@ export function AiSummaryPanel({
             <div className="ai-output__placeholder">{t("aiOutputPlaceholder")}</div>
           )}
         </div>
+      )}
+
+      {shortened !== null && !isRunning && output && (
+        <Notice kind="warn">{t("cleanupShortened").replace("{n}", String(shortened))}</Notice>
       )}
 
       {previewed && !isRunning && output && (

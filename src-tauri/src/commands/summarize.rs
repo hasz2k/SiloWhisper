@@ -10,6 +10,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::process::{Command, CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use crate::commands::live::log_event;
 use crate::commands::{devices, license};
 use crate::commands::usage::{grant, remaining_in, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
 
@@ -555,9 +556,23 @@ pub async fn summarize_transcript(
         _ => (text, false),
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
-    let (summary, shortened_percent) = summarize_inner(&run, text, mode, language, preferred_llm_id, device)
-        .await
-        .map_err(|e| e.to_string())?;
+    let (started, source) = (std::time::Instant::now(), text.clone());
+    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device).await;
+    // Bez treści nagrania i odpowiedzi: same liczby, także w zwykłym wydaniu.
+    let outcome = match &result {
+        Ok((label, out, short)) => format!(
+            "{label}, wynik {} znaków ({}%), skrócenie: {}",
+            out.chars().count(),
+            kept_percent(&source, out),
+            short.map_or("nie".to_string(), |p| format!("tak, zostało {p}%"))
+        ),
+        Err(_) => "błąd albo anulowano".to_string(),
+    };
+    log_event(
+        &run.app,
+        &format!("asystent: {mode}, tekst {} znaków, {} s, {outcome}", source.chars().count(), started.elapsed().as_secs()),
+    );
+    let (_, summary, shortened_percent) = result.map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
     if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
         if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Summarize)) {
@@ -813,6 +828,7 @@ fn combine_intro(is_pl: bool, total: usize) -> String {
     }
 }
 
+/// Zwraca (model, wynik, ile procent zostało przy skróceniu).
 async fn summarize_inner(
     run: &Run,
     text: String,
@@ -820,7 +836,7 @@ async fn summarize_inner(
     language: String,
     preferred_llm_id: Option<String>,
     device: Option<String>,
-) -> Result<(String, Option<usize>)> {
+) -> Result<(String, String, Option<usize>)> {
     let mut sidecar_child: Option<CommandChild> = None;
 
     let tags = ollama_tags().await;
@@ -855,7 +871,7 @@ async fn summarize_inner(
             "Model {backend_label} zwrócił pustą odpowiedź. Spróbuj ponownie lub wybierz inny model."
         ));
     }
-    Ok((output, shortened))
+    Ok((backend_label, output, shortened))
 }
 
 /// Krótki tekst: jedno żądanie. Długi: części → (notatki → łączenie) lub
