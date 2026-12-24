@@ -19,6 +19,11 @@ use tauri_plugin_shell::ShellExt;
 /// Osobny proces, bo gotowe biblioteki sherpa-onnx gryzą się z whisper.cpp w jednym pliku.
 pub const SIDECAR_NAME: &str = "ai-transkrypt-diarize";
 
+/// Jak różne głosy łączyć w jedną osobę, gdy użytkownik nie podał liczby mówców (więcej = mniej osób).
+/// Pomiar 2026-12-24, próg 0,5 → 0,8: rozmowa z reklamą i muzyką 11 → 5 mówców, cztery różne głosy 8 → 5,
+/// jedna osoba nadal 1. Przy 0,9 w pierwszym nagraniu łączyły się dwa główne głosy.
+const CLUSTER_THRESHOLD: f32 = 0.8;
+
 /// Fragment nagrania przypisany jednemu mówcy (czasy w ms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpeakerTurn {
@@ -137,9 +142,9 @@ pub async fn run(
         "--input".to_string(),
         input.path().to_string_lossy().into_owned(),
     ];
-    if let Some(n) = num_speakers.filter(|n| *n > 0) {
-        args.push("--speakers".into());
-        args.push(n.to_string());
+    match num_speakers.filter(|n| *n > 0) {
+        Some(n) => args.extend(["--speakers".into(), n.to_string()]),
+        None => args.extend(["--threshold".into(), CLUSTER_THRESHOLD.to_string()]),
     }
     let (mut rx, child) = app
         .shell()
