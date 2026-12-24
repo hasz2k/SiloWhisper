@@ -141,6 +141,53 @@ fn tail_chars(text: &str) -> &str {
     rest.find(' ').map_or(rest, |i| &rest[i + 1..])
 }
 
+/// Czy cały tekst to dopiski w nawiasach albo gwiazdkach, np. „[MUZYKA]” lub „[Dzień dobry] (śmiech)”.
+fn only_bracketed(text: &str) -> bool {
+    let mut closing: Option<char> = None;
+    let mut any = false;
+    for c in text.chars() {
+        match closing {
+            Some(end) if c == end => closing = None,
+            Some(_) => {}
+            None => {
+                closing = match c {
+                    '[' => Some(']'),
+                    '(' => Some(')'),
+                    '*' => Some('*'),
+                    '♪' => Some('♪'),
+                    _ if c.is_whitespace() || matches!(c, '.' | ',' | '-' | '…') => continue,
+                    _ => return false,
+                };
+                any = true;
+            }
+        }
+    }
+    any && closing.is_none()
+}
+
+/// Pomiar 2026-12-24 (medium): dopiski zmyślone w muzyce i szumie mają pewność 0,57–0,80 i „brak mowy”
+/// 0,57–0,96; zwykła mowa odpowiednio od 0,83 i do 0,49.
+const UNSURE_BELOW: f32 = 0.7;
+const NO_SPEECH_FROM: f32 = 0.5;
+
+/// Napis do ukrycia: same dopiski w nawiasach ORAZ Whisper nie jest ich pewien. Zwykły tekst zostaje zawsze.
+fn is_unsure_note(text: &str, sure: Option<f32>, no_speech: f32) -> bool {
+    only_bracketed(text) && (sure.is_none_or(|p| p < UNSURE_BELOW) || no_speech >= NO_SPEECH_FROM)
+}
+
+/// Średnia pewność Whispera (0–1) dla słów kawałka, bez znaczników specjalnych; `None` bez słów.
+fn confidence(state: &whisper_rs::WhisperState, eot: i32) -> Option<f32> {
+    let mut p = Vec::new();
+    for seg in state.as_iter() {
+        for token in (0..seg.n_tokens()).filter_map(|i| seg.get_token(i)) {
+            if token.token_id() < eot {
+                p.push(token.token_probability());
+            }
+        }
+    }
+    (!p.is_empty()).then(|| p.iter().sum::<f32>() / p.len() as f32)
+}
+
 /// Główna pętla. `drain_on_stop`: po ustawieniu stopu przepisz jeszcze resztę bufora (testy);
 /// w programie false, żeby Stop nie czekał na Whispera. `still_recording`: false kończy pętlę
 /// (nagranie zatrzymane inną drogą albo zaczęło się nowe), żeby wątek nie trzymał modelu.
@@ -247,13 +294,20 @@ fn run_loop(
                         .filter(|t| !t.is_empty())
                         .collect::<Vec<_>>()
                         .join(" ");
+                    let sure = confidence(&state, whisper.token_eot());
+                    let no_speech = state.as_iter().map(|seg| seg.no_speech_probability()).fold(0.0, f32::max);
                     log_line(&format!(
-                        "kawałek {} ms, Whisper {} ms, język „{}”, tekst: {}",
+                        "kawałek {} ms, Whisper {} ms, język „{}”, pewność {:.2}, brak mowy {no_speech:.2}, tekst: {}",
                         n * 1000 / RATE,
                         started.elapsed().as_millis(),
                         if forced.is_empty() { "auto" } else { &forced },
+                        sure.unwrap_or(0.0),
                         for_log(&raw)
                     ));
+                    if is_unsure_note(&raw, sure, no_speech) {
+                        log_line("pominięty niepewny dopisek w nawiasach");
+                        continue;
+                    }
                     let mut text = strip_repeat(&previous, &raw);
                     if !text.is_empty() && skipped > 0 {
                         text = format!("… {text}");
@@ -270,7 +324,10 @@ fn run_loop(
                         continue;
                     }
                     if !text.is_empty() {
-                        previous = format!("{previous} {text}");
+                        // Dopisek w podpowiedzi sprawiał, że Whisper powtarzał go w następnych kawałkach.
+                        if !only_bracketed(&raw) {
+                            previous = format!("{previous} {text}");
+                        }
                         next_id += 1;
                         emit(Caption {
                             id: next_id,
@@ -445,6 +502,22 @@ mod tests {
     }
 
     #[test]
+    fn hides_only_unsure_bracketed_notes() {
+        for t in ["[Dzień dobry]", " (upbeat music) ", "[MUZYKA] (śmiech)", "*śpiew*", "♪ la la ♪", "[Muzyka]."] {
+            assert!(only_bracketed(t), "{t}");
+        }
+        for t in ["", "...", "Dzień dobry", "[śmiech] No dobrze", "Tak (chyba)", "[urwane", "- Tak"] {
+            assert!(!only_bracketed(t), "{t}");
+        }
+        assert!(is_unsure_note("[Dzień dobry]", Some(0.57), 0.0));
+        assert!(is_unsure_note("(upbeat music)", Some(0.8), 0.9));
+        assert!(is_unsure_note("[MUZYKA]", None, 0.0));
+        // Pewny dopisek i niepewna zwykła mowa zostają.
+        assert!(!is_unsure_note("[śmiech]", Some(0.9), 0.1));
+        assert!(!is_unsure_note("Dzień dobry", Some(0.2), 0.9));
+    }
+
+    #[test]
     fn tail_chars_cuts_at_word() {
         let text = "słowo ".repeat(100);
         let tail = tail_chars(&text);
@@ -490,12 +563,15 @@ mod tests {
     fn run_on_file_produces_text() {
         let model = std::env::var("AI_TRANSKRYPT_TEST_MODEL").expect("AI_TRANSKRYPT_TEST_MODEL");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        let wav = root.join("08-KKBaczynski-Dziecko-czyta-Adrian-Wisniewski-16k.wav");
+        let wav = std::env::var("LIVE_TEST_WAV")
+            .map_or_else(|_| root.join("08-KKBaczynski-Dziecko-czyta-Adrian-Wisniewski-16k.wav"), PathBuf::from);
+        let lang = std::env::var("AI_TRANSKRYPT_TEST_LANG").unwrap_or_else(|_| "pl".into());
         let vad_model = Path::new(env!("CARGO_MANIFEST_DIR")).join(vad::MODEL_FILE);
         let ctx = WhisperContext::new_with_params(&model, devices::whisper_params(std::env::var("LIVE_TEST_DEVICE").ok().as_deref())).unwrap();
         let stop = AtomicBool::new(true);
+        LOG_TEXT.store(true, Ordering::Relaxed);
         let mut captions = Vec::new();
-        run_loop(vec![WavTail::new(wav)], &ctx, &vad_model, "pl", None, &stop, true, &|| true, |c| {
+        run_loop(vec![WavTail::new(wav)], &ctx, &vad_model, &lang, None, &stop, true, &|| true, |c| {
             println!("[{} ms / {} ms] {}", c.audio_ms, c.process_ms, c.text);
             captions.push(c);
         })
