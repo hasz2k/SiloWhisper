@@ -438,6 +438,8 @@ export async function summarizeTranscript(
 export interface SummaryResult {
   text: string;
   preview: boolean;
+  /** Tylko „Redakcja”: model skrócił tekst i tyle procent z niego zostało. */
+  shortened_percent: number | null;
 }
 
 export async function cancelSummary(): Promise<void> {

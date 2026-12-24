@@ -80,6 +80,8 @@ export function AiSummaryPanel({
   const [output, setOutput] = useState("");
   // Wersja darmowa: wynik dotyczy tylko początku tekstu (pokazuje ProUpsell, zadanie 5).
   const [previewed, setPreviewed] = useState(false);
+  // „Redakcja”: ile procent tekstu zostało, gdy model go skrócił.
+  const [shortened, setShortened] = useState<number | null>(null);
   const [backendLabel, setBackendLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -139,6 +141,7 @@ export function AiSummaryPanel({
     if (runningRef.current) return;
     setOutput("");
     setPreviewed(false);
+    setShortened(null);
     setBackendLabel(null);
     setStatus("idle");
     setError(null);
@@ -150,6 +153,7 @@ export function AiSummaryPanel({
     setStatus("running");
     setOutput("");
     setPreviewed(false);
+    setShortened(null);
     setBackendLabel(null);
     setError(null);
     setCopied(false);
@@ -165,6 +169,7 @@ export function AiSummaryPanel({
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
       setOutput(result.text);
       setPreviewed(result.preview);
+      setShortened(result.shortened_percent);
       setStatus("done");
       onProUsed?.();
     } catch (e: any) {
@@ -299,6 +304,10 @@ export function AiSummaryPanel({
       )}
 
       {error && <Notice kind="error">{error}</Notice>}
+
+      {shortened !== null && !isRunning && output && (
+        <Notice kind="warn">{t("cleanupShortened").replace("{n}", String(shortened))}</Notice>
+      )}
 
       {(output || isRunning) && (
         <div

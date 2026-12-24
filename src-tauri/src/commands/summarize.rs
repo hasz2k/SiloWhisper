@@ -527,6 +527,8 @@ pub fn preview_text(text: &str, max_chars: usize) -> Option<String> {
 pub struct SummaryResult {
     pub text: String,
     pub preview: bool,
+    /// Tylko „Redakcja”: model skrócił tekst i tyle procent z niego zostało.
+    pub shortened_percent: Option<usize>,
 }
 
 #[tauri::command]
@@ -553,7 +555,7 @@ pub async fn summarize_transcript(
         _ => (text, false),
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
-    let summary = summarize_inner(&run, text, mode, language, preferred_llm_id, device)
+    let (summary, shortened_percent) = summarize_inner(&run, text, mode, language, preferred_llm_id, device)
         .await
         .map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
@@ -562,7 +564,7 @@ pub async fn summarize_transcript(
             eprintln!("[usage] nie zapisano licznika: {e}");
         }
     }
-    Ok(SummaryResult { text: summary, preview })
+    Ok(SummaryResult { text: summary, preview, shortened_percent })
 }
 
 /// llama-server z bibliotekami z paczki, jeszcze bez argumentów.
@@ -685,6 +687,29 @@ fn ctx_for(prompt_tokens: usize, output_tokens: usize) -> usize {
     needed.div_ceil(1024).saturating_mul(1024).clamp(4096, MAX_CTX_TOKENS)
 }
 
+/// „Redakcja” ma zachować całą treść. Poniżej tego udziału znaków uznajemy, że model streścił część.
+const CLEANUP_MIN_KEPT_PERCENT: usize = 75;
+
+/// Ile procent znaków (bez odstępów, które redakcja zmienia) zostało z oryginału.
+fn kept_percent(source: &str, output: &str) -> usize {
+    let count = |s: &str| s.chars().filter(|c| !c.is_whitespace()).count();
+    match count(source) {
+        0 => 100,
+        n => count(output) * 100 / n,
+    }
+}
+
+/// Udział zachowanego tekstu w całości, gdy choć jedna część (oryginał, wynik) została wyraźnie skrócona.
+/// Części osobno, bo w średniej długiego nagrania jedna streszczona część by zniknęła.
+fn shortened_percent(parts: &[(&str, &str)]) -> Option<usize> {
+    if parts.iter().all(|(src, out)| kept_percent(src, out) >= CLEANUP_MIN_KEPT_PERCENT) {
+        return None;
+    }
+    let (src, out): (Vec<&str>, Vec<&str>) = parts.iter().copied().unzip();
+    // Rozwlekłe pozostałe części mogłyby dać 100% lub więcej mimo utraconej treści.
+    Some(kept_percent(&src.concat(), &out.concat()).min(99))
+}
+
 /// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań.
 fn split_into_chunks(text: &str, max_chars: usize) -> Vec<String> {
     let mut chunks = Vec::new();
@@ -795,7 +820,7 @@ async fn summarize_inner(
     language: String,
     preferred_llm_id: Option<String>,
     device: Option<String>,
-) -> Result<String> {
+) -> Result<(String, Option<usize>)> {
     let mut sidecar_child: Option<CommandChild> = None;
 
     let tags = ollama_tags().await;
@@ -824,13 +849,13 @@ async fn summarize_inner(
     }
 
     run.emit_chunk("", true, &backend_label);
-    let output = result?;
+    let (output, shortened) = result?;
     if output.trim().is_empty() {
         return Err(anyhow!(
             "Model {backend_label} zwrócił pustą odpowiedź. Spróbuj ponownie lub wybierz inny model."
         ));
     }
-    Ok(output)
+    Ok((output, shortened))
 }
 
 /// Krótki tekst: jedno żądanie. Długi: części → (notatki → łączenie) lub
@@ -842,7 +867,7 @@ async fn run_pipeline(
     mode: &str,
     language: &str,
     text: &str,
-) -> Result<String> {
+) -> Result<(String, Option<usize>)> {
     let is_pl = language == "pl";
     let system = system_prompt_for_mode(mode, language);
 
@@ -851,12 +876,15 @@ async fn run_pipeline(
 
     if total <= 1 {
         let reserve = output_reserve(mode, text);
-        return chat(run, backend, backend_label, system, text, reserve, true).await;
+        let out = chat(run, backend, backend_label, system, text, reserve, true).await?;
+        let shortened = if mode == "cleanup" { shortened_percent(&[(text, &out)]) } else { None };
+        return Ok((out, shortened));
     }
 
     if mode == "cleanup" {
-        // Redakcja nie skraca tekstu — każda część trafia do wyniku.
+        // Redakcja ma nie skracać tekstu: każda część trafia do wyniku, a skrócenie zgłaszamy.
         let mut out = String::new();
+        let mut parts = Vec::with_capacity(total);
         for (i, chunk) in chunks.iter().enumerate() {
             run.emit_progress("chunk", i + 1, total);
             if i > 0 {
@@ -866,8 +894,12 @@ async fn run_pipeline(
             let reserve = output_reserve(mode, chunk);
             let part = chat(run, backend, backend_label, system, chunk, reserve, true).await?;
             out.push_str(part.trim());
+            parts.push(part);
         }
-        return Ok(out);
+        let pairs: Vec<(&str, &str)> =
+            chunks.iter().map(String::as_str).zip(parts.iter().map(String::as_str)).collect();
+        let shortened = shortened_percent(&pairs);
+        return Ok((out, shortened));
     }
 
     let mut notes = Vec::with_capacity(total);
@@ -916,7 +948,8 @@ async fn run_pipeline(
 
     run.emit_progress("combine", total, total);
     let combined = format!("{}{}", combine_intro(is_pl, notes.len()), notes.join(NOTES_SEPARATOR));
-    chat(run, backend, backend_label, system, &combined, OUTPUT_RESERVE_TOKENS, true).await
+    let out = chat(run, backend, backend_label, system, &combined, OUTPUT_RESERVE_TOKENS, true).await?;
+    Ok((out, None))
 }
 
 /// Jedno żądanie czatu ze strumieniowaniem. `emit` = wysyłaj fragmenty do UI.
@@ -1249,6 +1282,22 @@ mod pipeline_tests {
         let ctx = ctx_for(system + input, reserve);
         assert!(ctx >= system + input + reserve);
         assert!(ctx <= SIDECAR_CTX_TOKENS && ctx <= MAX_CTX_TOKENS);
+    }
+
+    #[test]
+    fn cleanup_warns_only_when_text_was_shortened() {
+        let src = "to jest zdanie testowe ".repeat(100);
+        // Interpunkcja, akapity i usunięte pojedyncze słowa nie są skróceniem.
+        assert_eq!(shortened_percent(&[(&src, &src.replace("testowe ", "testowe.\n\n"))]), None);
+        assert_eq!(shortened_percent(&[(&src, &src.replace("to ", ""))]), None);
+        assert_eq!(shortened_percent(&[(&src, "to jest zdanie")]), Some(0));
+        assert_eq!(shortened_percent(&[("", "")]), None);
+        // Jedna streszczona część z pięciu: średnia 85%, ale ostrzeżenie musi być.
+        let short: String = src.chars().take(src.chars().count() / 4).collect();
+        let p = [(&*src, &*src), (&*src, &*src), (&*src, &*short), (&*src, &*src), (&*src, &*src)];
+        assert!(shortened_percent(&p).is_some_and(|n| (80..=90).contains(&n)));
+        let long = src.repeat(3);
+        assert_eq!(shortened_percent(&[(&src, &short), (&src, &long)]), Some(99));
     }
 
     #[test]
