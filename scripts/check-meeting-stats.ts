@@ -25,7 +25,7 @@ assert.equal(sp.length, 2);
 assert.deepEqual(
   sp.map((s) => [s.speaker, s.talkMs, s.turns, s.longestTurnMs, s.words]),
   [
-    [0, 7500, 2, 6000, 7],
+    [0, 7500, 2, 5500, 7],
     [1, 3000, 1, 3000, 3],
   ],
 );
@@ -80,5 +80,17 @@ assert.deepEqual([empty.durationMs, empty.speechMs, empty.speakers, empty.keywor
 // Czasowniki mówienia i resztki skrótów („didn't” → „didn”) nie są słowami kluczowymi.
 assert.deepEqual(keywords([seg(0, 1000, "He said budget. She said talking about budget, didn't, didn't talking")]), [{ word: "budget", count: 2 }]);
 assert.deepEqual(keywords([seg(0, 1000, "Mówił, mówił, faktura, faktura; sagte, sagte")]), [{ word: "faktura", count: 2 }]);
+
+assert.deepEqual(keywords([seg(0, 1000, "First, first, making, making; sposób, sposób")]), []);
+
+// Dopiski Whispera nie są wypowiedzią (bez mówcy, słów i czasu mowy), ale nie są też ciszą.
+const noted = meetingStats([
+  seg(0, 1000, "Dzień dobry", 0),
+  seg(1000, 6000, "[SPEAKING POLISH]", 1),
+  seg(6000, 7000, "[MUZYKA] (śmiech).", 0),
+  seg(7000, 8000, "(śmiech) do widzenia", 0),
+]);
+assert.deepEqual(noted.speakers.map((s) => [s.speaker, s.talkMs, s.turns]), [[0, 2000, 1]]);
+assert.deepEqual([noted.durationMs, noted.speechMs, noted.pauses.count, noted.keywords], [8000, 2000, 0, []]);
 
 console.log("Metryki spotkania OK");

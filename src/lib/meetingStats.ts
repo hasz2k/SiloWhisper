@@ -16,7 +16,7 @@ export type SpeakerStats = {
   share: number;
   /** Liczba wypowiedzi: kolejne segmenty tego samego mówcy to jedna wypowiedź. */
   turns: number;
-  /** Najdłuższa wypowiedź (ms): od początku pierwszego do końca ostatniego segmentu wypowiedzi. */
+  /** Najdłuższa wypowiedź (ms): suma jej segmentów, bez przerw między nimi, więc nigdy nie przekracza `talkMs`. */
   longestTurnMs: number;
   /** Liczba słów (tekst segmentów podzielony na białych znakach). */
   words: number;
@@ -48,31 +48,42 @@ const STOPWORDS = new Set(
     "wszystkich coś ktoś nic nikt mnie mną tobą sobie siebie jego jej ich nami wami nasz nasza nasze wasz wasza " +
     "przez przed przy pod nad między dla bez około tylko właśnie znaczy wiesz wiecie prawda dobrze okej proszę " +
     "dziękuję chyba może musimy trzeba będę byłem była było ponieważ dlatego jednak natomiast potem później " +
-    "mówi mówię mówić mówił mówiła mówimy mówią powiedział powiedziała powiedzieć powiem rzecz rzeczy " +
+    "mówi mówię mówić mówił mówiła mówimy mówią powiedział powiedziała powiedzieć powiem rzecz rzeczy sposób " +
     // EN
     "that this these those there their them they then than what when where which while with would could should " +
     "about after again also because been before being both does doing from have having here into just like more " +
     "most much only other over same some such very will your yours okay yeah really think know going want " +
     "were said says saying tell told talk talks talking talked thing things something anything everything gonna " +
     "maybe actually well even still didn doesn wasn weren isn aren couldn wouldn shouldn haven hasn " +
+    "first second last make makes making made " +
     // DE
     "aber alle also auch bitte dann dass denn dich diese dieser dieses doch eine einem einen einer eines habe " +
     "haben hier immer jetzt kann können mich mein meine mehr nach nicht noch nur oder schon sehr sein seine sich " +
     "sind über und unter viel wann warum was weil wenn werden wird wir wie wieder wo zum zur ganz gibt also " +
-    "sagt sagte sagen gesagt reden redet waren hatte hatten etwas alles"
+    "sagt sagte sagen gesagt reden redet waren hatte hatten etwas alles " +
+    "erste ersten machen macht gemacht"
   ).split(" "),
 );
+
+/** Dopiski Whispera zamiast mowy: „[MUZYKA]”, „(śmiech)”, „*śpiew*”, „♪ la la ♪” (jak `only_bracketed` w napisach na żywo). */
+const NOTES = /\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪[^♪]*♪/gu;
+
+/** Czy segment to same dopiski, bez żadnego wypowiedzianego słowa. */
+function onlyNotes(text: string): boolean {
+  const rest = text.replace(NOTES, "");
+  return rest !== text && !/[\p{L}\p{N}]/u.test(rest);
+}
 
 /** Statystyki mówców z segmentów z numerem mówcy, rosnąco po numerze; pusta lista bez diaryzacji. */
 export function speakerTalk(segments: TranscriptSegment[]): SpeakerStats[] {
   const stats = new Map<number, Omit<SpeakerStats, "share">>();
   // Bieżąca wypowiedź: kolejne segmenty tego samego mówcy; segment bez mówcy ją kończy.
-  let run: { speaker: number; startMs: number; endMs: number } | null = null;
+  let run: { speaker: number; talkMs: number } | null = null;
   const closeRun = () => {
     if (!run) return;
     const st = stats.get(run.speaker)!;
     st.turns += 1;
-    st.longestTurnMs = Math.max(st.longestTurnMs, run.endMs - run.startMs);
+    st.longestTurnMs = Math.max(st.longestTurnMs, run.talkMs);
     run = null;
   };
 
@@ -86,13 +97,14 @@ export function speakerTalk(segments: TranscriptSegment[]): SpeakerStats[] {
       st = { speaker: s.speaker, talkMs: 0, turns: 0, longestTurnMs: 0, words: 0 };
       stats.set(s.speaker, st);
     }
-    st.talkMs += Math.max(0, s.end_ms - s.start_ms);
+    const ms = Math.max(0, s.end_ms - s.start_ms);
+    st.talkMs += ms;
     st.words += s.text.trim().split(/\s+/).filter(Boolean).length;
     if (run && run.speaker === s.speaker) {
-      run.endMs = Math.max(run.endMs, s.end_ms);
+      run.talkMs += ms;
     } else {
       closeRun();
-      run = { speaker: s.speaker, startMs: s.start_ms, endMs: s.end_ms };
+      run = { speaker: s.speaker, talkMs: ms };
     }
   }
   closeRun();
@@ -207,14 +219,15 @@ export function keywords(segments: TranscriptSegment[], limit: number = 10): Key
   return sorted.map(([word, count]) => ({ word, count }));
 }
 
-/** Wszystkie metryki naraz. */
+/** Wszystkie metryki naraz. Dopiski Whispera nie są mową, ale nie liczą się też jako cisza. */
 export function meetingStats(segments: TranscriptSegment[]): MeetingStats {
+  const spoken = segments.filter((s) => !onlyNotes(s.text));
   return {
     durationMs: segments.reduce((max, s) => Math.max(max, s.end_ms), 0),
-    speechMs: union(intervals(segments)).reduce((sum, [start, end]) => sum + (end - start), 0),
-    speakers: speakerTalk(segments),
+    speechMs: union(intervals(spoken)).reduce((sum, [start, end]) => sum + (end - start), 0),
+    speakers: speakerTalk(spoken),
     pauses: pauses(segments),
-    overlapMs: overlapMs(segments),
-    keywords: keywords(segments),
+    overlapMs: overlapMs(spoken),
+    keywords: keywords(spoken),
   };
 }
