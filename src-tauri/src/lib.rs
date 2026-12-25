@@ -1,5 +1,7 @@
 mod audio;
 mod commands;
+#[cfg(target_os = "linux")]
+mod linux_icon;
 
 use commands::capture::CaptureState;
 use commands::summarize::SummarizeState;
@@ -12,6 +14,9 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(target_os = "linux")]
+    linux_icon::setup(&context.package_info().name, &context.config().identifier);
     tauri::Builder::default()
         .manage(AppState {
             cancel_flag: Arc::new(AtomicBool::new(false)),
@@ -68,6 +73,6 @@ pub fn run() {
             commands::devices::list_compute_devices,
             commands::devices::check_device_memory,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

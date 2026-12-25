@@ -37,6 +37,7 @@ dependencies = [
  "cpal",
  "ed25519-dalek",
  "futures-util",
+ "glib",
  "hound",
  "libc",
  "printpdf",
