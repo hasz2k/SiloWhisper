@@ -77,4 +77,8 @@ assert.equal(all.pauses.count, 1);
 const empty = meetingStats([]);
 assert.deepEqual([empty.durationMs, empty.speechMs, empty.speakers, empty.keywords], [0, 0, [], []]);
 
+// Czasowniki mówienia i resztki skrótów („didn't” → „didn”) nie są słowami kluczowymi.
+assert.deepEqual(keywords([seg(0, 1000, "He said budget. She said talking about budget, didn't, didn't talking")]), [{ word: "budget", count: 2 }]);
+assert.deepEqual(keywords([seg(0, 1000, "Mówił, mówił, faktura, faktura; sagte, sagte")]), [{ word: "faktura", count: 2 }]);
+
 console.log("Metryki spotkania OK");

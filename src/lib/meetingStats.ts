@@ -48,14 +48,18 @@ const STOPWORDS = new Set(
     "wszystkich coś ktoś nic nikt mnie mną tobą sobie siebie jego jej ich nami wami nasz nasza nasze wasz wasza " +
     "przez przed przy pod nad między dla bez około tylko właśnie znaczy wiesz wiecie prawda dobrze okej proszę " +
     "dziękuję chyba może musimy trzeba będę byłem była było ponieważ dlatego jednak natomiast potem później " +
+    "mówi mówię mówić mówił mówiła mówimy mówią powiedział powiedziała powiedzieć powiem rzecz rzeczy " +
     // EN
     "that this these those there their them they then than what when where which while with would could should " +
     "about after again also because been before being both does doing from have having here into just like more " +
     "most much only other over same some such very will your yours okay yeah really think know going want " +
+    "were said says saying tell told talk talks talking talked thing things something anything everything gonna " +
+    "maybe actually well even still didn doesn wasn weren isn aren couldn wouldn shouldn haven hasn " +
     // DE
     "aber alle also auch bitte dann dass denn dich diese dieser dieses doch eine einem einen einer eines habe " +
     "haben hier immer jetzt kann können mich mein meine mehr nach nicht noch nur oder schon sehr sein seine sich " +
-    "sind über und unter viel wann warum was weil wenn werden wird wir wie wieder wo zum zur ganz gibt also"
+    "sind über und unter viel wann warum was weil wenn werden wird wir wie wieder wo zum zur ganz gibt also " +
+    "sagt sagte sagen gesagt reden redet waren hatte hatten etwas alles"
   ).split(" "),
 );
 
