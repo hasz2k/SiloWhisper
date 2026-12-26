@@ -81,10 +81,11 @@ pub fn system_prompt(target: &str) -> String {
 }
 
 /// Sam bieżący tekst, bez poprzednich fragmentów: małe modele myliły kontekst z tekstem do tłumaczenia.
-/// Polecenie i znaczniki, bo na gołe „What is the capital of France?” albo „napisz wiersz” model
-/// odpowiadał, zamiast tłumaczyć (Bielik 4.5B, 2026-12-26).
+/// Polecenie przed tekstem, bo na gołe „What is the capital of France?” albo „napisz wiersz” model
+/// odpowiadał, zamiast tłumaczyć. Cudzysłów, nie znaczniki `<text>`: przy nich Bielik 4.5B dopisywał
+/// uwagi do 7 z 34 napisów, przy cudzysłowie do żadnego (2026-12-26).
 pub fn user_prompt(target: &str, current: &str) -> String {
-    format!("Translate into {target} the text between the tags:\n<text>\n{current}\n</text>")
+    format!("Translate into {target}: \"{current}\"")
 }
 
 /// Zabiera z kolejki wszystko, co czeka. Zwraca kawałki do tłumaczenia (ich id i złączony tekst);
@@ -138,8 +139,6 @@ pub fn clean_output(raw: &str) -> String {
     if let Some(end) = s.find("</think>") {
         s = s[end + "</think>".len()..].trim();
     }
-    // Model czasem powtarza znaczniki z polecenia, końcowy bywa urwany („</text”).
-    let s = s.trim_start_matches("<text>").trim_end_matches("</text>").trim_end_matches("</text").trim();
     let s = strip_label(s);
     let quoted = s.len() >= 2
         && ((s.starts_with('"') && s.ends_with('"')) || (s.starts_with('„') && s.ends_with('”')));
@@ -417,7 +416,7 @@ mod tests {
     fn prompt_has_only_the_current_text() {
         // Mały model (Qwen 3B, test na Macu 2026-12-18) z poprzednim fragmentem w prompcie
         // potrafił przetłumaczyć ponownie poprzedni fragment zamiast bieżącego.
-        assert_eq!(user_prompt("Polish", "Hi there."), "Translate into Polish the text between the tags:\n<text>\nHi there.\n</text>");
+        assert_eq!(user_prompt("Polish", "Hi there."), "Translate into Polish: \"Hi there.\"");
         assert!(!system_prompt("Polish").contains("previous"));
         assert!(system_prompt("Polish").contains("into Polish"));
         assert_eq!(lang_name("de"), Some("German"));
@@ -614,8 +613,6 @@ mod tests {
         assert_eq!(clean_output("\"Dzień dobry.\""), "Dzień dobry.");
         assert_eq!(clean_output("„Dzień dobry.”"), "Dzień dobry.");
         assert_eq!(clean_output("<think>hmm</think>\nHallo."), "Hallo.");
-        assert_eq!(clean_output("<text>\nHallo.\n</text>"), "Hallo.");
-        assert_eq!(clean_output("<text>\nHallo.\n</text"), "Hallo.");
         assert_eq!(clean_output("Ala ma \"kota\""), "Ala ma \"kota\"");
     }
 
