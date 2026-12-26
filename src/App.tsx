@@ -21,6 +21,7 @@ import { MeetingStatsPanel } from "./components/MeetingStatsPanel";
 import { meetingStats } from "./lib/meetingStats";
 import { withStatsText } from "./lib/statsText";
 import { translations } from "./i18n";
+import { otherLanguageOptions } from "./lib/languages";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -118,6 +119,8 @@ export default function App() {
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>(() => (lang === "en" ? "" : lang));
+  /** Język pokazanego tekstu (wybrany albo wykryty); puste = nieznany, np. starszy wpis z „auto”. */
+  const [textLanguage, setTextLanguage] = useState("");
   const [vocabulary, setVocabulary] = useState<string>(() => {
     try {
       return localStorage.getItem(VOCABULARY_STORAGE_KEY) || "";
@@ -336,9 +339,12 @@ export default function App() {
     }
   }
 
+  /** Asystent pisze w języku pokazanego tekstu, a nie w tym, który jest teraz na liście. */
+  const assistantLanguage = textLanguage || language || lang;
+
   async function refreshLlmBackend(llmId = activeLlmId) {
     try {
-      setLlmBackend(await checkLlmBackend(language || lang, llmId));
+      setLlmBackend(await checkLlmBackend(assistantLanguage, llmId));
     } catch {
       setLlmBackend({
         ollama_running: false,
@@ -353,7 +359,7 @@ export default function App() {
   // Model zapasowy asystenta zależy od języka tekstu.
   useEffect(() => {
     refreshLlmBackend();
-  }, [language, lang]);
+  }, [assistantLanguage]);
 
   function selectLlm(id: string) {
     setActiveLlmId(id);
@@ -585,6 +591,7 @@ export default function App() {
     setViewKey((k) => k + 1);
     setText(item.text ?? "");
     setSegments(item.segments ?? []);
+    setTextLanguage(item.language ?? "");
     setSpeakersLimitMs(null);
     setStatus("done");
     setError(null);
@@ -596,6 +603,7 @@ export default function App() {
       setSelectedId(null);
       setText("");
       setSegments([]);
+      setTextLanguage("");
       setSpeakersLimitMs(null);
       setStatus("idle");
     }
@@ -607,6 +615,7 @@ export default function App() {
     setHistoryName(null);
     setText("");
     setSegments([]);
+    setTextLanguage("");
     setSpeakersLimitMs(null);
     setStatus("idle");
     setProgress(0);
@@ -646,6 +655,7 @@ export default function App() {
       setViewKey((k) => k + 1);
       setText(entry.text);
       setSegments(entry.segments);
+      setTextLanguage(entry.language === "auto" ? "" : entry.language);
       setSpeakersLimitMs(null);
       setProgress(0);
       setError(null);
@@ -776,6 +786,7 @@ export default function App() {
     setProgress(0);
     setText("");
     setSegments([]);
+    setTextLanguage("");
     setSpeakersLimitMs(null);
     setSelectedId(null);
     setHistoryName(null);
@@ -810,19 +821,20 @@ export default function App() {
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
 
-        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments });
+        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments, language: result.language });
         anyDone = true;
         setProgress(100);
         setSelectedId(item.id);
         setViewKey((k) => k + 1);
         setText(result.text);
         setSegments(result.segments);
+        setTextLanguage(result.language ?? "");
         setSpeakersLimitMs(result.speakers_limit_ms ?? null);
         refreshProStatus();
         if (historyEnabled && result.text.trim()) {
           historyAdd({
             file_name: item.name,
-            language: language || "auto",
+            language: result.language || "auto",
             model_id: activeModelId,
             text: result.text,
             segments: result.segments,
@@ -993,13 +1005,17 @@ export default function App() {
           {captureMode === "mix" && !isBusy && <Notice>{t("mixHint")}</Notice>}
 
           <section className="card toolbar" aria-label={t("transcribeOptions")}>
-            <label className="field field--inline">
+            <label className="field field--inline" title={t("languageHint")}>
               <span className="field__label"><Icon name="globe" />{t("languageShort")}</span>
               <select className="select" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={locked}>
+                <option value="">{t("langAuto")}</option>
                 <option value="pl">{t("langPolish")}</option>
                 <option value="en">{t("langEnglish")}</option>
                 <option value="de">{t("langGerman")}</option>
-                <option value="">{t("langAuto")}</option>
+                <option disabled>──────────</option>
+                {otherLanguageOptions(lang).map((o) => (
+                  <option key={o.code} value={o.code}>{o.name}</option>
+                ))}
               </select>
             </label>
             <Switch
@@ -1141,7 +1157,7 @@ export default function App() {
             <AiSummaryPanel
               key={viewKey}
               text={displayText}
-              language={language}
+              language={assistantLanguage}
               baseName={exportBaseName()}
               disabled={locked}
               backend={llmBackend}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HistorySummary, historyClear, historyDelete, historyList } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
+import { languageName } from "../lib/languages";
 import { formatClock } from "../lib/time";
 import { Notice, Switch } from "./controls";
 
@@ -136,7 +137,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen }: Props) {
           <div className="history-item__text">
             <h2>{it.file_name}</h2>
             <div className="hint">
-              {[new Date(it.created_at).toLocaleString(locale), formatClock(it.duration_ms), it.language, it.model_id].join(" · ")}
+              {[new Date(it.created_at).toLocaleString(locale), formatClock(it.duration_ms), it.language === "auto" ? t("langAuto") : languageName(it.language, lang), it.model_id].join(" · ")}
             </div>
             <p>{it.snippet}</p>
           </div>

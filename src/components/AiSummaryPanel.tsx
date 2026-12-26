@@ -73,7 +73,7 @@ export function AiSummaryPanel({
   onProUsed,
   onHaveKey,
 }: Props) {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
 
   const [mode, setMode] = useState<SummaryMode>("summary");
   const [status, setStatus] = useState<Status>("idle");
@@ -160,11 +160,10 @@ export function AiSummaryPanel({
     setProgress(null);
     stickToBottomRef.current = true;
 
-    const llmLanguage = language || lang;
     // Model mógł się zmienić (np. Ollama wyłączona) — odśwież etykietę.
     onRefreshBackend();
     try {
-      const result = await summarizeTranscript(taskId, text, mode, llmLanguage, activeLlmId, llmDevice);
+      const result = await summarizeTranscript(taskId, text, mode, language, activeLlmId, llmDevice);
       if (taskIdRef.current !== taskId) return;
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
       setOutput(result.text);

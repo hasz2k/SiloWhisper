@@ -194,6 +194,18 @@ mod tests {
         pages.iter().position(|p| p.iter().any(|(_, l)| l == text)).unwrap()
     }
 
+    /// Litery języków z listy nagrania (`src/lib/languages.ts`): czcionka PDF ma każdą z nich.
+    #[test]
+    fn pdf_font_covers_every_listed_language() {
+        let font_path = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/fonts/Inter-Regular.ttf");
+        let font = ParsedFont::from_bytes(&std::fs::read(font_path).unwrap(), 0, &mut Vec::new()).unwrap();
+        let letters = "ąćęłńóśźż äöüßẞ áéíñú¿¡ àâæçèêëîïôœùûÿ«» ìò ãõ ĳ ěščřžýůďťň ľĺŕ ґєіїабвгджзийклмнопрстуфхцчшщьюя ășț őű åøæ ğış";
+        for c in letters.chars().filter(|c| !c.is_whitespace()).flat_map(|c| c.to_uppercase().chain([c])) {
+            assert!(font.lookup_glyph_index(c as u32).is_some_and(|g| g != 0), "{c}");
+        }
+        assert!(font.lookup_glyph_index('İ' as u32).is_some_and(|g| g != 0));
+    }
+
     #[test]
     fn stats_stay_on_one_page_wherever_the_text_ends() {
         for lines in 1..120 {

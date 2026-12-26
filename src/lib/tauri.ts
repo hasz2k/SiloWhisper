@@ -104,6 +104,8 @@ export type TranscriptionResult = {
   segments: TranscriptSegment[];
   /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms). */
   speakers_limit_ms?: number;
+  /** Język nagrania: wybrany albo wykryty przez Whispera. */
+  language?: string;
 };
 
 /** Licencja Pro (dane z podpisanego klucza). */
