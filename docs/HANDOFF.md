@@ -30,6 +30,15 @@ Po teście alfy .219 kolejne:
   to zadanie systemowe (job object); kod sprawdzony tylko kompilatorem. **Test na Windows:** włącz tłumaczenie na żywo,
   zakończ program w Menedżerze zadań i sprawdź, że `ai-transkrypt-llama-server` też zniknął.
 
+Test alfy .222 (2026-12-26): Linux ✅ (Bielik + Medium, 7 tłumaczeń bez dopisków), Mac M1 8 GB ✅ (automatycznie Qwen, bez
+zawieszenia, silnik AI znika po zamknięciu; Parakeet 75 s mowy w 10,1 s, wcześniej 89 s w 18–19 s).
+
+**Na następną budowę, nie na Windows:**
+- **Tłumaczenie:** odrzucać odpowiedź bez spacji. Qwen po ponowieniu dał „jest+zly+ze+twoje+…” i trafiło to na ekran. Lepiej
+  zostawić oryginał. Jeśli na Windows przy Qwenie zobaczysz to samo, zapisz przykład. Słaba polszczyzna Qwena to nie błąd.
+- **Mac:** zamknięcie programu z menu w trakcie napisów kończy się raportem o awarii (`abort` w sprzątaniu Metala przy `exit`,
+  model Whisper jeszcze wczytany). Dane są zapisane. Pomysł: przy `RunEvent::Exit` zatrzymać napisy i na Macu wyjść przez `_exit`.
+
 Polecenia asystenta (Zadania, Redakcja) zostają bez zmian: mocniejsze wersje zapętlały Bielika i wymyślały osoby odpowiedzialne.
 Instalator `WYDANIE-0.5.2/windows` na pendrivie (z `9ec1938`) jest **nieaktualny**: pełny zbudować od nowa po testach bety.
 
