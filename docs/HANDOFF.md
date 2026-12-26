@@ -6,6 +6,19 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Windows: do zrobienia, beta 0.5.2 z językami i Parakeetem (2026-12-26)
+
+Gałąź `feat/v0.5.2`. Nowe od alfy .209 (testowanej na Windows):
+- **Lista języków nagrania:** 17 języków + automatycznie.
+- **Silnik Parakeet v3** do wyboru w Ustawieniach → Mowa na tekst → Silnik (640 MB, pobiera się z programu). Działa na procesorze
+  w sidecarze `ai-transkrypt-diarize`, więc **na Windows trzeba najpierw uruchomić `scripts\build-diarize.ps1`**:
+  `build-windows-beta.ps1` go nie przebudowuje, a ze starym sidecarem Parakeet zgłosi błąd.
+- **Model AI do tłumaczenia:** najlepszy pobrany dla języka (Bielik przed Qwenem), bez dopisków w rodzaju „(noun)” (uwagi 2 i 3 niżej).
+
+Parakeet na Linuksie i Macu działa od pobrania modelu do tekstu. Na dwóch prawdziwych rozmowach (po 2 min) Whisper Medium
+lepiej trafiał w słowa, a Parakeet był bliżej tego, co padło (Whisper skracał). Domyślny zostaje Whisper.
+Instalator `WYDANIE-0.5.2/windows` na pendrivie (z `9ec1938`) jest **nieaktualny**: pełny zbudować od nowa po testach bety.
+
 ## Windows: beta 0.5.2
 
 Test 2026-12-26, Windows 10 Pro N 22H2, i5-7500, 16 GB, RX 5500 XT / GT 1030 / HD 630. Kod `0cb0c24` z bundle'a
