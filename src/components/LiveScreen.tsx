@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { LiveCaption, LiveFallback, LiveTranslation } from "../lib/tauri";
+import { listLlmModels, type LiveCaption, type LiveFallback, type LiveTranslation } from "../lib/tauri";
 import { formatDecimal } from "../i18n";
 import { useLanguage } from "../LanguageContext";
 import { Notice, Segmented, Switch } from "./controls";
@@ -37,11 +37,14 @@ type Props = {
   loadingModel: string;
   /** Wybrany model słabo tłumaczy na polski. */
   weakPolish: boolean;
+  onSelectLlm: (id: string) => void;
   lowMemory: string | null;
   /** Nagranie po zatrzymaniu czeka w kolejce transkrypcji. */
   waitingInQueue: boolean;
   onOpenQueue: () => void;
 };
+
+const BIELIK_ID = "bielik-4.5b";
 
 export type CaptionLine = { key: number; original: string | null; text: string; pending: boolean };
 
@@ -96,6 +99,23 @@ export function LiveScreen(p: Props) {
     return s === "s" || s === "l" ? s : "m";
   });
   const [showOriginal, setShowOriginal] = useState(() => stored(ORIGINAL_STORAGE_KEY) !== "0");
+
+  // Bielik jest już pobrany: ostrzeżenie o słabym modelu dostaje przycisk, który go wybiera.
+  const showWeakPolish = p.weakPolish && !p.recording && p.translateTo === "pl";
+  const [bielikReady, setBielikReady] = useState(false);
+  useEffect(() => {
+    if (!showWeakPolish) return;
+    let alive = true;
+    listLlmModels()
+      .then((models) => models.some((m) => m.id === BIELIK_ID && m.installed))
+      .catch(() => false)
+      .then((ready) => {
+        if (alive) setBielikReady(ready);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [showWeakPolish]);
 
   const lines = captionLines(p.captions, p.translations, p.sessionTranslateTo);
 
@@ -157,7 +177,20 @@ export function LiveScreen(p: Props) {
 
       {p.capture.mode === "mix" && !p.recording && <Notice>{t("mixHint")}</Notice>}
       {p.lowMemory && !p.recording && <Notice kind="warn">{p.lowMemory}</Notice>}
-      {p.weakPolish && !p.recording && p.translateTo === "pl" && <Notice kind="warn">{t("weakPolishModel")}</Notice>}
+      {showWeakPolish && (
+        <Notice
+          kind="warn"
+          action={
+            bielikReady && (
+              <button type="button" className="btn btn--sm" disabled={p.busy} onClick={() => p.onSelectLlm(BIELIK_ID)}>
+                {t("useBielik")}
+              </button>
+            )
+          }
+        >
+          {t("weakPolishModel")}
+        </Notice>
+      )}
       {p.recording && !p.active && <Notice>{t("liveNotActive")}</Notice>}
       {p.loadingModel && <Notice>{t("liveTranslateLoading").replace("{model}", () => p.loadingModel)}</Notice>}
       {p.fallback && (

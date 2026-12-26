@@ -15,7 +15,7 @@ import { useLanguage } from "../LanguageContext";
 import { modelNotes } from "../i18n";
 import { Notice } from "./controls";
 import { Logo } from "./Icon";
-import { FitBadge, formatGb, recommendLlm, recommendWhisper, SystemInfoLine } from "./ModelFit";
+import { bestInstalledLlm, FitBadge, formatGb, recommendLlm, recommendWhisper, SystemInfoLine } from "./ModelFit";
 
 type Props = {
   /** Czy można wybrać wbudowany silnik macOS (macOS 26+). */
@@ -68,7 +68,7 @@ export function SetupWizard({ appleAvailable, onFinish }: Props) {
       setRecommended({ whisper: recWhisper, llm: recLlm });
       // Zainstalowany model ma pierwszeństwo — nie każemy pobierać drugi raz.
       setWhisperId(whisper.find((m) => m.installed)?.id ?? recWhisper ?? "small");
-      setLlmId(llm.find((m) => m.installed)?.id ?? SKIP);
+      setLlmId(bestInstalledLlm(llm, lang) ?? SKIP);
     })().catch((e) => setError(e?.message ?? String(e)));
   }, []);
 

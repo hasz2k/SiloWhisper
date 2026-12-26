@@ -137,6 +137,7 @@ pub fn clean_output(raw: &str) -> String {
         s = s[end + "</think>".len()..].trim();
     }
     let s = s.trim_start_matches("<current>").trim_end_matches("</current>").trim();
+    let s = strip_label(s);
     let quoted = s.len() >= 2
         && ((s.starts_with('"') && s.ends_with('"')) || (s.starts_with('„') && s.ends_with('”')));
     let s = if quoted {
@@ -146,7 +147,40 @@ pub fn clean_output(raw: &str) -> String {
     } else {
         s
     };
-    strip_echoed_note(s).trim().to_string()
+    strip_word_class(strip_echoed_note(s)).trim().to_string()
+}
+
+/// Odpowiedź w stylu słownika („Madden (noun)\n\nTranslation: Madden”): zostaje tekst po ostatniej etykiecie
+/// na początku wiersza. Etykieta w środku zdania to zwykła treść.
+fn strip_label(s: &str) -> &str {
+    const LABELS: [&str; 3] = ["Translation:", "Tłumaczenie:", "Übersetzung:"];
+    let mut result = s;
+    let mut start = 0;
+    for line in s.split_inclusive('\n') {
+        let text = line.trim_start();
+        if let Some(label) = LABELS.iter().find(|l| text.starts_with(**l)) {
+            let after = s[start + (line.len() - text.len()) + label.len()..].trim();
+            // Pusta etykieta: tłumaczenie stoi przed nią.
+            result = if after.is_empty() { s[..start].trim() } else { after };
+        }
+        start += line.len();
+    }
+    result
+}
+
+/// Usuwa z końca nazwę części mowy albo rodzaju słowa, np. „(noun)”. Inne nawiasy zostają.
+fn strip_word_class(s: &str) -> &str {
+    const CLASSES: [&str; 18] = [
+        "noun", "proper noun", "verb", "adjective", "adverb", "name", "surname", "rzeczownik", "czasownik", "przymiotnik",
+        "przysłówek", "imię", "nazwisko", "nazwa własna", "substantiv", "adjektiv", "eigenname", "nachname",
+    ];
+    let t = s.trim_end();
+    let Some((before, class)) = t.strip_suffix(')').and_then(|t| t.rsplit_once('(')) else { return s };
+    if CLASSES.contains(&class.trim().to_lowercase().as_str()) {
+        before.trim_end()
+    } else {
+        s
+    }
 }
 
 /// Usuwa dopisek w nawiasie na końcu, który powtarza polecenie, np. „(no quotes, no explanations)”.
@@ -597,6 +631,22 @@ mod tests {
         assert_eq!(clean_output("Done (see notes). Bye [no notes]"), "Done (see notes). Bye");
         // Sam dopisek bez tłumaczenia: nic nie zostaje.
         assert_eq!(clean_output("(no quotes, no explanations)"), "");
+    }
+
+    #[test]
+    fn drops_dictionary_style_extras() {
+        // Bielik 4.5B na pojedyncze słowo (Windows, 2026-12-26).
+        assert_eq!(clean_output("Madden (noun)\n\nTranslation: Madden (nazwisko)"), "Madden");
+        assert_eq!(clean_output("Translation: Dzień dobry."), "Dzień dobry.");
+        assert_eq!(clean_output("Tłumaczenie: \"Dzień dobry.\""), "Dzień dobry.");
+        assert_eq!(clean_output("Übersetzung: Guten Tag."), "Guten Tag.");
+        assert_eq!(clean_output("Stay (verb)"), "Stay");
+        // Pusta etykieta na końcu nie kasuje tłumaczenia.
+        assert_eq!(clean_output("Dzień dobry.\nTranslation:"), "Dzień dobry.");
+        // Zwykła treść zostaje: etykieta w środku zdania, inne nawiasy, kilka wierszy.
+        assert_eq!(clean_output("The best translation: none."), "The best translation: none.");
+        assert_eq!(clean_output("Thank you. (applause)"), "Thank you. (applause)");
+        assert_eq!(clean_output("Pierwsze zdanie.\n\nDrugie zdanie."), "Pierwsze zdanie.\n\nDrugie zdanie.");
     }
 
     /// Prawdziwy model: Ollama (LIVE_TEST_OLLAMA=nazwa) albo serwer OpenAI (LIVE_TEST_OPENAI=http://127.0.0.1:port).

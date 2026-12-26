@@ -1179,6 +1179,7 @@ export default function App() {
               fallback={liveFallback}
               loadingModel={liveLoadingModel}
               weakPolish={activeLlmId === "qwen2.5-3b"}
+              onSelectLlm={selectLlm}
               lowMemory={lowMemory ? lowMemoryText(lowMemory) : null}
               waitingInQueue={queue.some((i) => i.path === livePath && i.status === "waiting")}
               onOpenQueue={() => setView("transcribe")}
