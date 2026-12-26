@@ -6,6 +6,42 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
+## Windows: beta 0.5.2
+
+Test 2026-12-26, Windows 10 Pro N 22H2, i5-7500, 16 GB, RX 5500 XT / GT 1030 / HD 630. Kod `0cb0c24` z bundle'a
+`WINDOWS-2026-12-24`, **bez zmian w kodzie**. `build-windows-beta.ps1` (numer z package.json) zadziałał w PowerShellu za
+pierwszym razem: `SiloWhisper Beta_0.5.2-alpha.209_x64-setup.exe`, kompilacja 7,5 min. Instalator i `live.log` w `wyniki/`.
+
+| Punkt | Wynik |
+|---|---|
+| Statystyki w panelu, PDF i DOCX z nimi i bez | ✅ |
+| PDF dłuższy niż strona: statystyki od „---” w całości na jednej stronie | ✅ (tekst przechodzi na str. 2, statystyki pod nim) |
+| Najdłuższa wypowiedź ≤ czas mówienia | ✅ 0:09≤0:17, 0:54≤2:04, 0:32≤1:02 |
+| Słowa kluczowe bez „mówi”, „said”, „first” itd. | ✅ |
+| Segment z samym „[muzyka]” w tekście, ale nie w statystykach | ✅ Mówcy 2 i 5 (sama muzyka) pominięci, procenty = 100; tury mówcy łączą się ponad takim segmentem |
+| Mówcy bez podanej liczby (próg 0,8) | ✅ dokument z narratorem: 3 mówiących, nie kilkunastu |
+| Ostrzeżenie „Model skrócił tekst…” | ⚠️ logika ✅ (5 wpisów „skrócenie: nie”), napisu nie widać, bo Bielik 4.5B nie skracał: 10 280 znaków → 100% i 107% |
+| Streszczenie bez ostrzeżenia; 3 użycia bez Pro, potem początek tekstu | ✅ (licznik w `usage.json` wyzerowany ręcznie do dalszych prób) |
+| `live.log`: wpis „asystent: …” bez treści | ✅ |
+| Napisy przy muzyce: brak „[Dzień dobry]”, w logu „pominięty niepewny dopisek” | ✅ 2 wpisy, zwykły tekst piosenki przechodzi |
+| Tłumaczenie bez „(no quotes, no explanations)” | ✅ w 25 tłumaczeniach |
+| Intel HD 630 | ✅ poprawny polski tekst (small, 79 s mowy w 27 s) |
+| Test instalatora 0.5.1 | ⬜ nadal niezrobiony |
+
+**Uwagi na Linuksa (nie błędy Windowsa, nic tu nie poprawiano):**
+1. **Redakcja wydłuża tekst:** Bielik 4.5B dał 157% na krótkim tekście (2793 → 4300 znaków) i 107% na długim. Program ostrzega
+   tylko przy skróceniu. Rozważyć ostrzeżenie także przy dużym wydłużeniu (dopisana treść).
+2. **Tłumaczenie pojedynczego słowa:** Bielik na „Madden” odpowiedział `Madden (noun)\n\nTranslation: Madden (nazwisko)`.
+   Ta sama rodzina co „(no quotes…)”: brać tylko pierwszą linię i wycinać „Translation:”, „(noun)” itp.
+3. **Qwen 2.5 3B do tłumaczenia na polski jest zły** („Stracę z tego świata”, „próbaawska”, chińskie znaki mimo ponowienia).
+   Przy „urządzenie AI automatycznie” wybrał się właśnie Qwen. Bielik 4.5B tłumaczy dobrze. Przy celu `pl` wybierać/polecać Bielika.
+4. **Napisy: wykrywanie języka podwaja czas.** Medium na RX 5500 XT: język „auto” ok. 6,7 s na kawałek, gdy już „en” ok. 3,5 s.
+   Pomysł: po kilku pewnych kawałkach zablokować wykryty język.
+5. **Filtr dopisków przy śpiewie** wyciął 2 prawdziwe linijki w nutkach (`♪ Build a fire ♪`, pewność 0,52/0,54). Do planu „piosenki”.
+6. **Słowa kluczowe:** nadal puste słowa „nich”, „jeśli”, „często”, „oczywiście”.
+7. **Granica mówców w środku zdania:** „…W słońcu 1950 / Mówca 1: roku cztery…” (jak wcześniej, nie nowość).
+8. Streszczenie Bielika dopisało punkt, którego nie ma w nagraniu („Brak technologii komunikacyjnych”), jakość modelu.
+
 ## Linux: poprawki po teście pełnej 0.5.1 (2026-12-20)
 
 Uwagi z sekcji „Windows: pełna 0.5.1” niżej. Układ zmierzony w Chromium z podstawionymi danymi: pl, en, de; okna 1000×670, 1000×700, 1280×800.
