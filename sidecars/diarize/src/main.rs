@@ -70,7 +70,22 @@ fn read_samples(path: &str) -> Result<Vec<f32>, String> {
 }
 
 fn threads() -> i32 {
-    std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4)
+    performance_cores()
+        .or_else(|| std::thread::available_parallelism().ok().map(|n| n.get()))
+        .map_or(4, |n| n.min(8) as i32)
+}
+
+/// Liczba szybkich rdzeni na układach Apple. Z wolnymi rdzeniami jest gorzej, bo szybkie na nie czekają
+/// (M1, Parakeet, 60 s nagrania: 4 wątki 8,7 s, 8 wątków 11,5 s). `None`: Mac z Intelem.
+#[cfg(target_os = "macos")]
+fn performance_cores() -> Option<usize> {
+    let out = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.perflevel0.physicalcpu"]).output().ok()?;
+    String::from_utf8(out.stdout).ok()?.trim().parse().ok().filter(|n| *n > 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn performance_cores() -> Option<usize> {
+    None
 }
 
 fn run() -> Result<(), String> {
