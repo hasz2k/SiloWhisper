@@ -49,6 +49,7 @@ pub fn run() {
             commands::model::list_models,
             commands::model::list_llm_models,
             commands::model::list_diarization_models,
+            commands::model::list_parakeet_models,
             commands::license::license_status,
             commands::usage::pro_status,
             commands::apple_speech::apple_speech_available,

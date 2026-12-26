@@ -71,6 +71,7 @@ Recordings under 3 minutes, short texts, errors and cancelled tasks do not use u
 | 🎧 **System audio & microphone capture** | Record desktop audio (online meetings, browser, lectures) with one click. **Linux:** system audio, microphone or both via PipeWire `pw-record` / `pactl`. **macOS:** native `ScreenCaptureKit` for system audio (macOS 13.0+, no virtual audio drivers needed) and CoreAudio for the microphone. **Windows:** WASAPI (system audio from any output device, or a microphone). |
 | 🧠 **Built-in model manager** | Download, switch and delete Whisper GGML models (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) and AI models right inside the app. On first launch, a setup screen shows how much memory your computer has and which models fit. |
 | 🍎 **Built-in macOS engine (optional)** | On **macOS 26 or newer** you can choose Apple's built-in speech recognition instead of Whisper, on first launch or later in Settings. No model download and much faster. **English and German only (no Polish)**, and **the vocabulary does not work** with it, so names and terms may come out wrong. Whisper stays the default and transcribes every other language. |
+| 🦜 **Parakeet engine (optional)** | An alternative to Whisper for computers without a strong graphics card. **NVIDIA Parakeet TDT 0.6B v3** runs on the processor and knows 25 European languages. In our tests it made fewer mistakes than Whisper Small and ran faster on the processor. One 640 MB download, chosen in Settings. The vocabulary does not work with it, and live captions stay with Whisper. |
 | 🤖 **Offline AI assistant** | **Summary**, **Decisions & action items** and **Text cleanup** for any transcript, streamed live. Runs on a bundled **llama.cpp** (`llama-server`) with GGUF models (**Qwen 2.5** 3B / 7B, Polish **Bielik** 4.5B / 11B), or on your local **Ollama** if it is running. Export the result to **Markdown/TXT** or **PDF**. |
 | 💬 **Live captions (test)** | Captions from the microphone or the computer's sound, with optional translation into Polish, English or German by a local AI model. |
 | 🎞️ **Wide format support** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, decoded and resampled to 16 kHz mono in pure Rust. |
@@ -325,6 +326,8 @@ Please open an issue on **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/
 
 The open-source edition is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. See [LICENSE](LICENSE) for details.
 
+The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), converted to int8 ONNX by the sherpa-onnx project. NVIDIA does not endorse SiloWhisper.
+
 ---
 
 ## 🇵🇱 Polski
@@ -378,6 +381,7 @@ Nagrania krótsze niż 3 minuty, krótkie teksty, błędy i przerwane zadania ni
 | 🎧 **Nagrywanie dźwięku systemowego i mikrofonu** | Nagrywanie prosto z wyjścia audio (spotkania online, przeglądarka, wykłady) jednym kliknięciem. **Linux:** dźwięk systemowy, mikrofon albo oba naraz przez PipeWire `pw-record` / `pactl`. **macOS:** natywne `ScreenCaptureKit` dla dźwięku systemowego (macOS 13.0+, bez wirtualnych sterowników audio) i CoreAudio dla mikrofonu. **Windows:** WASAPI (dźwięk systemowy z dowolnego wyjścia albo mikrofon). |
 | 🧠 **Wbudowany menedżer modeli** | Pobieranie, przełączanie i usuwanie modeli Whisper GGML (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) i modeli AI bezpośrednio w aplikacji. Przy pierwszym uruchomieniu ekran wyboru pokazuje, ile pamięci ma komputer i które modele się zmieszczą. |
 | 🍎 **Wbudowany silnik macOS (opcja)** | Na **macOS 26 i nowszym** możesz wybrać wbudowane rozpoznawanie mowy Apple zamiast Whispera, przy pierwszym uruchomieniu albo później w Ustawieniach. Bez pobierania modelu i dużo szybciej. **Tylko angielski i niemiecki (bez polskiego)**, a **słownik z nim nie działa**, więc nazwiska i terminy mogą wyjść z błędami. Whisper zostaje domyślny i przepisuje wszystkie pozostałe języki. |
+| 🦜 **Silnik Parakeet (opcja)** | Zamiast Whispera, dla komputerów bez mocnej karty graficznej. **NVIDIA Parakeet TDT 0.6B v3** działa na procesorze i zna 25 języków europejskich. W naszych testach mylił się mniej niż Whisper Small i działał szybciej na procesorze. Jedno pobranie (640 MB), wybór w Ustawieniach. Słownik z nim nie działa, a napisy na żywo nadal robi Whisper. |
 | 🤖 **Asystent AI offline** | **Streszczenie**, **Decyzje i zadania** oraz **Redakcja tekstu** dla każdej transkrypcji, z odpowiedzią na żywo. Działa na wbudowanym **llama.cpp** (`llama-server`) z modelami GGUF (**Qwen 2.5** 3B / 7B, polski **Bielik** 4.5B / 11B) albo na Twojej lokalnej **Ollamie**, jeśli jest uruchomiona. Wynik eksportujesz do **Markdown/TXT** lub **PDF**. |
 | 💬 **Napisy na żywo (test)** | Napisy z mikrofonu albo z dźwięku komputera, z opcjonalnym tłumaczeniem na polski, angielski lub niemiecki przez lokalny model AI. |
 | 🎞️ **Wiele formatów** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, dekodowanie i resampling do 16 kHz mono w czystym Ruście. |
@@ -607,6 +611,8 @@ Zgłoś problem w **[GitHub Issues](https://github.com/hasz2k/SiloWhisper/issues
 
 Kod źródłowy wersji Open Source udostępniany jest na licencji **GNU Affero General Public License v3.0 (AGPL-3.0)**. Szczegóły w pliku [LICENSE](LICENSE).
 
+Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) firmy NVIDIA na licencji [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), przerobiony na format ONNX int8 przez projekt sherpa-onnx. NVIDIA nie firmuje SiloWhispera.
+
 ---
 
 ## 🇩🇪 Deutsch
@@ -664,6 +670,7 @@ Aufnahmen unter 3 Minuten, kurze Texte, Fehler und abgebrochene Aufgaben zählen
 | 🎧 **Aufnahme von Systemton und Mikrofon** | Nimmt den Ton des Computers (Online-Besprechungen, Browser, Vorlesungen) mit einem Klick auf. **Linux:** Systemton, Mikrofon oder beides über PipeWire `pw-record` / `pactl`. **macOS:** natives `ScreenCaptureKit` für den Systemton (macOS 13.0+, keine virtuellen Audiotreiber nötig) und CoreAudio für das Mikrofon. **Windows:** WASAPI (Systemton von jedem Ausgabegerät oder ein Mikrofon). |
 | 🧠 **Integrierte Modellverwaltung** | Whisper-GGML-Modelle (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`) und KI-Modelle direkt in der App herunterladen, wechseln und löschen. Beim ersten Start zeigt ein Einrichtungsbildschirm, wie viel Speicher dein Computer hat und welche Modelle passen. |
 | 🍎 **Integrierte macOS-Spracherkennung (optional)** | Ab **macOS 26** kannst du statt Whisper die eingebaute Spracherkennung von Apple wählen, beim ersten Start oder später in den Einstellungen. Kein Modell-Download und deutlich schneller. **Nur Englisch und Deutsch (kein Polnisch)**, und **das Wörterbuch funktioniert damit nicht**, Namen und Fachbegriffe können also falsch geschrieben werden. Whisper bleibt Standard und transkribiert alle anderen Sprachen. |
+| 🦜 **Parakeet-Engine (optional)** | Statt Whisper, für Computer ohne starke Grafikkarte. **NVIDIA Parakeet TDT 0.6B v3** läuft auf dem Prozessor und kennt 25 europäische Sprachen. In unseren Tests machte es weniger Fehler als Whisper Small und war auf dem Prozessor schneller. Ein Download (640 MB), Auswahl in den Einstellungen. Das Wörterbuch funktioniert damit nicht, Live-Untertitel macht weiterhin Whisper. |
 | 🤖 **Offline-KI-Assistent** | **Zusammenfassung**, **Entscheidungen und Aufgaben** sowie **Textbereinigung** für jedes Transkript, mit Live-Ausgabe. Läuft mit dem mitgelieferten **llama.cpp** (`llama-server`) und GGUF-Modellen (**Qwen 2.5** 3B / 7B, das polnische **Bielik** 4.5B / 11B) oder über dein lokales **Ollama**, falls es läuft. Das Ergebnis lässt sich als **Markdown/TXT** oder **PDF** exportieren. |
 | 💬 **Live-Untertitel (Test)** | Untertitel vom Mikrofon oder vom Ton des Computers, auf Wunsch mit Übersetzung ins Polnische, Englische oder Deutsche durch ein lokales KI-Modell. |
 | 🎞️ **Viele Formate** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, in reinem Rust dekodiert und auf 16 kHz mono umgerechnet. |
@@ -917,3 +924,5 @@ Bitte öffne ein Issue in den **[GitHub Issues](https://github.com/hasz2k/SiloWh
 ### 📄 Lizenz
 
 Die Open-Source-Ausgabe steht unter der **GNU Affero General Public License v3.0 (AGPL-3.0)**. Einzelheiten in der Datei [LICENSE](LICENSE).
+
+Das optionale Sprachmodell Parakeet ist [parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) von NVIDIA, Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), vom Projekt sherpa-onnx in ONNX int8 umgewandelt. NVIDIA unterstützt SiloWhisper nicht offiziell.

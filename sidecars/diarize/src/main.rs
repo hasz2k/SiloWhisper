@@ -1,4 +1,5 @@
-//! Sidecar SiloWhisper do rozpoznawania mówców (sherpa-onnx).
+//! Sidecar SiloWhisper z sherpa-onnx: rozpoznawanie mówców (opis niżej) i transkrypcja modelem Parakeet (`--asr`, zob. asr.rs).
+//! Nazwa programu została z czasów, gdy robił tylko to pierwsze.
 //!
 //! Użycie: ai-transkrypt-diarize --seg MODEL --emb MODEL --input PLIK [--speakers N] [--threshold T]
 //! PLIK: surowe próbki f32 little-endian, 16 kHz mono.
@@ -11,6 +12,8 @@
 //! Osobny proces, bo gotowe biblioteki sherpa-onnx (onnxruntime) zbudowane starszym kompilatorem C++
 //! w jednym pliku z whisper.cpp kończą się `free(): invalid pointer` (różne kopie std::regex).
 //! Przy okazji: proces da się przerwać (sherpa-onnx sam nie pozwala przerwać obliczeń).
+
+mod asr;
 
 use sherpa_onnx::{OfflineSpeakerDiarization, OfflineSpeakerDiarizationConfig};
 use std::io::Write;
@@ -57,18 +60,23 @@ fn parse_args() -> Result<Args, String> {
     })
 }
 
-fn run() -> Result<(), String> {
-    let args = parse_args()?;
-    let bytes = std::fs::read(&args.input).map_err(|e| format!("nie można odczytać {}: {e}", args.input))?;
+/// Surowe próbki f32 little-endian z pliku.
+fn read_samples(path: &str) -> Result<Vec<f32>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("nie można odczytać {path}: {e}"))?;
     if bytes.len() % 4 != 0 {
         return Err("plik próbek ma długość niepodzielną przez 4".into());
     }
-    let samples: Vec<f32> = bytes
-        .chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect();
+    Ok(bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
 
-    let threads = std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4);
+fn threads() -> i32 {
+    std::thread::available_parallelism().map(|n| n.get().min(8) as i32).unwrap_or(4)
+}
+
+fn run() -> Result<(), String> {
+    let args = parse_args()?;
+    let samples = read_samples(&args.input)?;
+    let threads = threads();
     let mut config = OfflineSpeakerDiarizationConfig::default();
     config.segmentation.pyannote.model = Some(args.seg);
     config.segmentation.num_threads = threads;
@@ -108,7 +116,9 @@ fn run() -> Result<(), String> {
 }
 
 fn main() {
-    if let Err(e) = run() {
+    let mut args = std::env::args().skip(1).peekable();
+    let result = if args.next_if(|a| a == "--asr").is_some() { asr::run(args) } else { run() };
+    if let Err(e) = result {
         eprintln!("ai-transkrypt-diarize: {e}");
         std::process::exit(1);
     }

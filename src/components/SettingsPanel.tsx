@@ -16,9 +16,17 @@ import { ModelManager } from "./ModelManager";
 import { formatGb } from "./ModelFit";
 
 type Props = {
-  /** null: silnika macOS nie ma na tym komputerze, więc nie pokazujemy wyboru. */
-  engine: Engine | null;
+  engine: Engine;
+  /** Silnik macOS działa na tym komputerze, więc jest na liście. */
+  appleAvailable: boolean;
   onEngine: (engine: Engine) => void;
+  /** Czy model Parakeet jest pobrany; null = jeszcze sprawdzamy. */
+  parakeetReady: boolean | null;
+  /** Postęp pobierania w procentach; null = nic się nie pobiera. */
+  parakeetDownload: number | null;
+  parakeetError: string | null;
+  onDownloadParakeet: () => void;
+  onDeleteParakeet: () => void;
   models: WhisperModelInfo[];
   activeModelId: string;
   onSelectModel: (id: string) => void;
@@ -94,14 +102,34 @@ export function SettingsPanel(p: Props) {
       <div className="settings">
         <section className="card settings__card" aria-labelledby="set-speech">
           <h2 id="set-speech">{t("navSpeech")}</h2>
-          {p.engine && (
-            <label className="field">
-              <span className="field__label">{t("engineLabel")}</span>
-              <select className="select" value={p.engine} onChange={(e) => p.onEngine(e.target.value as Engine)}>
-                <option value="whisper">{t("engineWhisper")}</option>
-                <option value="apple">{t("engineApple")}</option>
-              </select>
-            </label>
+          <label className="field">
+            <span className="field__label">{t("engineLabel")}</span>
+            <select className="select" value={p.engine} disabled={p.parakeetDownload !== null} onChange={(e) => p.onEngine(e.target.value as Engine)}>
+              <option value="whisper">{t("engineWhisper")}</option>
+              <option value="parakeet">{t("engineParakeet")}</option>
+              {p.appleAvailable && <option value="apple">{t("engineApple")}</option>}
+            </select>
+          </label>
+          {p.engine === "parakeet" && (
+            <>
+              <div className="hint">{t("parakeetHint")}</div>
+              {p.parakeetDownload !== null ? (
+                <Notice>{t("parakeetDownloading").replace("{p}", String(p.parakeetDownload))}</Notice>
+              ) : p.parakeetReady === false ? (
+                <Notice
+                  kind="warn"
+                  action={<button type="button" className="btn btn--sm btn--accent" onClick={p.onDownloadParakeet}>{t("parakeetDownload")}</button>}
+                >
+                  {t("parakeetNotInstalled")}
+                </Notice>
+              ) : p.parakeetReady ? (
+                <Notice action={<button type="button" className="btn btn--sm" onClick={p.onDeleteParakeet}>{t("parakeetDelete")}</button>}>
+                  {t("parakeetInstalled")}
+                </Notice>
+              ) : null}
+              {p.parakeetError && <Notice kind="error">{p.parakeetError}</Notice>}
+              <div className="hint">{t("parakeetWhisperStill")}</div>
+            </>
           )}
           <div className="field">
             <label className="field__label" htmlFor="set-model">{t("settingsModel")}</label>
@@ -236,6 +264,7 @@ export function SettingsPanel(p: Props) {
             />
             <div className="hint">{t("vocabularyHint")}</div>
             {p.engine === "apple" && <Notice kind="warn">{t("engineAppleNoVocabulary")}</Notice>}
+            {p.engine === "parakeet" && <Notice kind="warn">{t("parakeetNoVocabulary")}</Notice>}
           </section>
 
           <section className="card settings__card" aria-labelledby="set-program">

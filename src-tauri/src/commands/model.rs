@@ -20,8 +20,10 @@ const MODEL_BASE_URL: &str = "https://huggingface.co/ggerganov/whisper.cpp/resol
 pub enum ModelKind {
     Whisper,
     Llm,
-    /// Modele ONNX diaryzacji (sherpa-onnx).
+    /// Modele ONNX (sherpa-onnx): diaryzacja i Parakeet.
     Onnx,
+    /// Plik tekstowy modelu (lista tokenów): bez nagłówka, sprawdzamy rozmiar i sumę kontrolną.
+    Text,
 }
 
 pub struct ModelSpec {
@@ -187,6 +189,60 @@ pub const AVAILABLE_DIARIZATION_MODELS: &[ModelSpec] = &[
     },
 ];
 
+/// Konkretna wersja repozytorium, nie `main`: autor podmienia pliki pod tą samą nazwą
+/// (enkoder 2026-12-24), a wtedy suma kontrolna przestałaby się zgadzać i nikt nie pobrałby modelu.
+const PARAKEET_BASE_URL: &str =
+    "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/1b9656b62082e659d631466eedad15e7fa75b2e0";
+
+/// Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0), wersja int8 dla sherpa-onnx: jeden model w czterech plikach.
+/// Kolejność ma znaczenie: tak podaje je `parakeet::model_paths`.
+pub const PARAKEET_MODELS: &[ModelSpec] = &[
+    ModelSpec {
+        id: "parakeet-encoder",
+        kind: ModelKind::Onnx,
+        base_url: PARAKEET_BASE_URL,
+        name: "Parakeet v3 (CC BY 4.0)",
+        filename: "parakeet-tdt-0.6b-v3-encoder.int8.onnx",
+        remote_filename: Some("encoder.int8.onnx"),
+        size_bytes: 653_312_901,
+        sha256: "75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f",
+        memory_mb: 1700,
+    },
+    ModelSpec {
+        id: "parakeet-decoder",
+        kind: ModelKind::Onnx,
+        base_url: PARAKEET_BASE_URL,
+        name: "Parakeet v3: decoder",
+        filename: "parakeet-tdt-0.6b-v3-decoder.int8.onnx",
+        remote_filename: Some("decoder.int8.onnx"),
+        size_bytes: 11_845_274,
+        sha256: "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+        memory_mb: 60,
+    },
+    ModelSpec {
+        id: "parakeet-joiner",
+        kind: ModelKind::Onnx,
+        base_url: PARAKEET_BASE_URL,
+        name: "Parakeet v3: joiner",
+        filename: "parakeet-tdt-0.6b-v3-joiner.int8.onnx",
+        remote_filename: Some("joiner.int8.onnx"),
+        size_bytes: 6_355_277,
+        sha256: "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+        memory_mb: 40,
+    },
+    ModelSpec {
+        id: "parakeet-tokens",
+        kind: ModelKind::Text,
+        base_url: PARAKEET_BASE_URL,
+        name: "Parakeet v3: tokens",
+        filename: "parakeet-tdt-0.6b-v3-tokens.txt",
+        remote_filename: Some("tokens.txt"),
+        size_bytes: 93_939,
+        sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+        memory_mb: 1,
+    },
+];
+
 /// Szuka tylko wśród modeli Whisper (używane przez transkrypcję).
 pub fn find_model_spec(model_id: &str) -> Option<&'static ModelSpec> {
     AVAILABLE_MODELS.iter().find(|m| m.id == model_id)
@@ -198,6 +254,7 @@ pub fn find_any_model_spec(model_id: &str) -> Option<&'static ModelSpec> {
         .iter()
         .chain(AVAILABLE_LLM_MODELS.iter())
         .chain(AVAILABLE_DIARIZATION_MODELS.iter())
+        .chain(PARAKEET_MODELS.iter())
         .find(|m| m.id == model_id)
 }
 
@@ -245,6 +302,7 @@ fn expected_magic(kind: ModelKind) -> [u8; 4] {
         ModelKind::Llm => GGUF_MAGIC_BYTES,
         // ONNX (protobuf ModelProto) zaczyna się od pola 1 `ir_version`: bajt 0x08. Sprawdzamy tylko ten bajt.
         ModelKind::Onnx => [0x08, 0, 0, 0],
+        ModelKind::Text => [0; 4],
     }
 }
 
@@ -254,6 +312,7 @@ fn has_expected_magic(path: &Path, kind: ModelKind) -> bool {
         .and_then(|mut f| f.read_exact(&mut magic))
         .map(|_| match kind {
             ModelKind::Onnx => magic[0] == expected_magic(kind)[0],
+            ModelKind::Text => true,
             _ => magic == expected_magic(kind),
         })
         .unwrap_or(false)
@@ -297,6 +356,11 @@ pub async fn list_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
 #[tauri::command]
 pub async fn list_diarization_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
     list_specs(&app, AVAILABLE_DIARIZATION_MODELS).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_parakeet_models(app: AppHandle) -> Result<Vec<ModelInfo>, String> {
+    list_specs(&app, PARAKEET_MODELS).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -468,6 +532,7 @@ async fn download_to_part(app: &AppHandle, spec: &ModelSpec, tmp_path: &Path) ->
             ModelKind::Whisper => "GGML",
             ModelKind::Llm => "GGUF",
             ModelKind::Onnx => "ONNX",
+            ModelKind::Text => "TXT",
         };
         return Err(anyhow!(
             "Pobrany plik {} nie jest modelem {format}",
@@ -502,7 +567,7 @@ mod tests {
     use super::*;
 
     fn all_specs() -> Vec<&'static ModelSpec> {
-        AVAILABLE_MODELS.iter().chain(AVAILABLE_LLM_MODELS.iter()).collect()
+        AVAILABLE_MODELS.iter().chain(AVAILABLE_LLM_MODELS).chain(AVAILABLE_DIARIZATION_MODELS).chain(PARAKEET_MODELS).collect()
     }
 
     #[test]
@@ -513,6 +578,17 @@ mod tests {
                 assert_ne!(a.id, b.id);
                 assert_ne!(a.filename, b.filename);
             }
+        }
+    }
+
+    #[test]
+    fn parakeet_files_come_from_a_pinned_revision() {
+        assert_eq!(PARAKEET_MODELS.len(), 4);
+        for spec in PARAKEET_MODELS {
+            assert!(!spec.url().contains("/resolve/main/"), "{}", spec.url());
+            assert!(spec.id.starts_with("parakeet-"));
+            assert!(find_any_model_spec(spec.id).is_some());
+            assert!(find_model_spec(spec.id).is_none(), "Parakeet nie może trafić do Whispera");
         }
     }
 

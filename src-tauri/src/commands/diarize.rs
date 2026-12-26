@@ -126,14 +126,7 @@ pub async fn run(
         None => samples,
     };
 
-    let input = tempfile::Builder::new()
-        .prefix("silowhisper-diarize-")
-        .suffix(".f32")
-        .tempfile()
-        .map_err(|e| anyhow!("Nie można utworzyć pliku tymczasowego: {e}"))?;
-    let bytes: Vec<u8> = samples.iter().flat_map(|x| x.to_le_bytes()).collect();
-    std::fs::write(input.path(), bytes).map_err(|e| anyhow!("Nie można zapisać próbek: {e}"))?;
-
+    let input = samples_file(samples)?;
     let mut args = vec![
         "--seg".to_string(),
         seg.to_string_lossy().into_owned(),
@@ -146,18 +139,41 @@ pub async fn run(
         Some(n) => args.extend(["--speakers".into(), n.to_string()]),
         None => args.extend(["--threshold".into(), CLUSTER_THRESHOLD.to_string()]),
     }
+    let mut turns = Vec::new();
+    let mut done = false;
+    run_sidecar(app, args, cancel, "Rozpoznawanie mówców", |line| match parse_line(line) {
+        Some(SidecarLine::Progress(p)) => progress(p),
+        Some(SidecarLine::Turn(t)) => turns.push(t),
+        Some(SidecarLine::Done(_)) => done = true,
+        None => {}
+    })
+    .await?;
+    if !done {
+        return Err(anyhow!("Rozpoznawanie mówców nie powiodło się: niepełny wynik"));
+    }
+    Ok(turns)
+}
+
+/// Uruchamia sidecar i podaje kolejne wiersze jego wyjścia. `what`: nazwa zadania do komunikatów.
+/// Ustawiona flaga `cancel` przerywa proces; kod wyjścia inny niż 0 to błąd z treścią stderr.
+pub(crate) async fn run_sidecar(
+    app: &AppHandle,
+    args: Vec<String>,
+    cancel: &AtomicBool,
+    what: &str,
+    mut on_line: impl FnMut(&str),
+) -> Result<()> {
     let (mut rx, child) = app
         .shell()
         .sidecar(SIDECAR_NAME)
-        .map_err(|e| anyhow!("Brak programu rozpoznawania mówców: {e}"))?
+        .map_err(|e| anyhow!("{what}: brak programu pomocniczego: {e}"))?
         .args(args)
         .spawn()
-        .map_err(|e| anyhow!("Nie można uruchomić rozpoznawania mówców: {e}"))?;
+        .map_err(|e| anyhow!("{what}: nie można uruchomić programu pomocniczego: {e}"))?;
     let mut child = Some(child);
 
-    let mut turns = Vec::new();
-    let mut done = false;
-    let mut stdout_buf = String::new();
+    // Bajty, nie tekst: polska litera może przyjść w dwóch porcjach.
+    let mut buf: Vec<u8> = Vec::new();
     let mut stderr = String::new();
     let mut exit_code = None;
     loop {
@@ -174,15 +190,10 @@ pub async fn run(
         };
         match event {
             CommandEvent::Stdout(bytes) => {
-                stdout_buf.push_str(&String::from_utf8_lossy(&bytes));
-                while let Some(nl) = stdout_buf.find('\n') {
-                    let line: String = stdout_buf.drain(..=nl).collect();
-                    match parse_line(&line) {
-                        Some(SidecarLine::Progress(p)) => progress(p),
-                        Some(SidecarLine::Turn(t)) => turns.push(t),
-                        Some(SidecarLine::Done(_)) => done = true,
-                        None => {}
-                    }
+                buf.extend_from_slice(&bytes);
+                while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+                    let line: Vec<u8> = buf.drain(..=nl).collect();
+                    on_line(String::from_utf8_lossy(&line).trim_end_matches(['\n', '\r']));
                 }
             }
             CommandEvent::Stderr(bytes) => {
@@ -198,19 +209,31 @@ pub async fn run(
         }
     }
     // Ostatni wiersz bez \n (gdyby proces nie dopisał końca linii).
-    if let Some(SidecarLine::Done(_)) = parse_line(&stdout_buf) {
-        done = true;
+    if !buf.is_empty() {
+        on_line(&String::from_utf8_lossy(&buf));
     }
-    if !done || exit_code != Some(0) {
+    if exit_code != Some(0) {
         let msg = stderr.trim();
         return Err(anyhow!(
-            "Rozpoznawanie mówców nie powiodło się (kod {}){}{}",
+            "{what}: niepowodzenie (kod {}){}{}",
             exit_code.map(|c| c.to_string()).unwrap_or_else(|| "?".into()),
             if msg.is_empty() { "" } else { ": " },
             msg
         ));
     }
-    Ok(turns)
+    Ok(())
+}
+
+/// Surowe próbki f32 dla sidecara w pliku tymczasowym (usuwany razem ze zwróconą wartością).
+pub(crate) fn samples_file(samples: &[f32]) -> Result<tempfile::NamedTempFile> {
+    let input = tempfile::Builder::new()
+        .prefix("silowhisper-audio-")
+        .suffix(".f32")
+        .tempfile()
+        .map_err(|e| anyhow!("Nie można utworzyć pliku tymczasowego: {e}"))?;
+    let bytes: Vec<u8> = samples.iter().flat_map(|x| x.to_le_bytes()).collect();
+    std::fs::write(input.path(), bytes).map_err(|e| anyhow!("Nie można zapisać próbek: {e}"))?;
+    Ok(input)
 }
 
 /// Najwięcej słów przenoszonych przy dociąganiu zmiany mówcy do granicy zdania.

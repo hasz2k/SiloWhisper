@@ -5,6 +5,9 @@ export const MAIN_LANGUAGES = ["pl", "en", "de"] as const;
 /** Pozostałe języki nagrania: Whisper je zna, a czcionka PDF ma ich litery. */
 export const OTHER_LANGUAGES = ["es", "fr", "it", "pt", "nl", "cs", "sk", "uk", "ro", "hu", "sv", "da", "no", "tr"] as const;
 
+/** Języki z listy, których nie zna Parakeet: takie nagranie przepisuje Whisper. */
+export const PARAKEET_UNSUPPORTED = ["no", "tr"];
+
 /** Nazwa języka w języku interfejsu, np. „hiszpański”; nieznany kod zostaje kodem. */
 export function languageName(code: string, lang: Lang): string {
   try {

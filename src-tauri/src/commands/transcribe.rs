@@ -1,6 +1,6 @@
 use crate::audio::decode::decode_to_16k_mono;
 use crate::commands::apple_speech::{self, Engine};
-use crate::commands::{capture_mix, devices, diarize, license};
+use crate::commands::{capture_mix, devices, diarize, license, parakeet};
 use crate::commands::usage::{grant, remaining_in, Feature, Usage, FREE_LIMITS_ENABLED};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
@@ -194,7 +194,12 @@ pub async fn transcribe_file(
 ) -> Result<TranscriptionResult, String> {
     let speakers = diarize.unwrap_or(false).then_some(num_speakers.filter(|n| *n > 0));
     // Silnik macOS tylko na wyraźny wybór użytkownika i tylko dla EN/DE; resztę robi Whisper.
-    let engine = apple_speech::engine_for(cfg!(target_os = "macos"), engine.as_deref() == Some("apple"), &language, true);
+    // Parakeet też tylko na wyraźny wybór; języki, których nie zna, przepisuje Whisper.
+    let engine = if engine.as_deref() == Some("parakeet") && parakeet::supports(&language) {
+        Engine::Parakeet
+    } else {
+        apple_speech::engine_for(cfg!(target_os = "macos"), engine.as_deref() == Some("apple"), &language, true)
+    };
     transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers, engine, device)
     .await
     .map_err(|e| e.to_string())
@@ -236,7 +241,10 @@ async fn transcribe_inner(
     let models_dir = models_dir(&app)?;
 
     let model_path = resolve_whisper_model(&models_dir, model_id.as_deref());
-    // Silnik macOS nie potrzebuje modelu Whisper.
+    if engine == Engine::Parakeet && parakeet::model_paths(&models_dir).is_none() {
+        return Err(anyhow!("Brak modelu Parakeet. Pobierz go w Ustawieniach."));
+    }
+    // Silnik macOS i Parakeet nie potrzebują modelu Whisper.
     if engine == Engine::Whisper && model_path.is_none() {
         return Err(anyhow!(
             "Brak poprawnego modelu Whisper w {}. Pobierz model ponownie w menedżerze modeli.",
@@ -296,13 +304,17 @@ async fn transcribe_inner(
     let audio_ms = inputs.iter().map(|i| i.audio.len()).sum::<usize>() / 16;
     let engine_name = match (&engine, &model_path) {
         (Engine::Whisper, Some(p)) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        (Engine::Parakeet, _) => "Parakeet v3".to_string(),
         _ => "silnik macOS".to_string(),
     };
+    let device = if engine == Engine::Parakeet { Some("cpu".to_string()) } else { device };
     let device_name = device.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "auto".into());
     let started = std::time::Instant::now();
     let chosen = Some(language.clone()).filter(|l| !l.is_empty());
     let (parts, detected) = match engine {
         Engine::Apple => (run_apple(&app, &inputs, &language, &cancel_flag).await?, None),
+        // Model nie podaje, jaki język usłyszał.
+        Engine::Parakeet => (run_parakeet(&app, &models_dir, &inputs, &cancel_flag).await?, None),
         Engine::Whisper => {
             let model_path = model_path.ok_or_else(|| anyhow!("Brak poprawnego modelu Whisper."))?;
             let app_progress = app.clone();
@@ -401,6 +413,32 @@ async fn run_apple(
         let segments = apple_speech::transcribe(app, &input.audio, locale, cancel_flag, move |p| {
             let percent = ((done * 100 + len * p as usize) / total) as u8;
             let _ = report.emit("transcription-progress", ProgressPayload { percent });
+        })
+        .await?;
+        let segments = apple_speech::remap(segments, &input.spans);
+        let text = segments.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
+        out.push((input.track, text, segments));
+        done += len;
+    }
+    let _ = app.emit("transcription-progress", ProgressPayload { percent: 100 });
+    Ok(out)
+}
+
+/// Jak `run_apple`, ale modelem Parakeet na procesorze (bez słownika, język rozpoznaje sam).
+async fn run_parakeet(
+    app: &AppHandle,
+    models_dir: &std::path::Path,
+    inputs: &[Input],
+    cancel_flag: &Arc<AtomicBool>,
+) -> Result<Vec<(Option<Track>, String, Vec<TranscriptSegment>)>> {
+    let total = inputs.iter().map(|i| i.audio.len()).sum::<usize>().max(1);
+    let mut done = 0;
+    let mut out = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let len = input.audio.len();
+        let segments = parakeet::transcribe(app, models_dir, &input.audio, cancel_flag, |p| {
+            let percent = ((done * 100 + len * p as usize) / total) as u8;
+            let _ = app.emit("transcription-progress", ProgressPayload { percent });
         })
         .await?;
         let segments = apple_speech::remap(segments, &input.spans);

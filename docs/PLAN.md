@@ -104,7 +104,7 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 
 ## Pomysły na następne wersje (dopisane 2026-12-20)
 
-- **Parakeet v3 dla komputerów bez karty graficznej.** Na samym procesorze (i5-7500, 70 min nagrań czytanych) robi mniej błędów niż Whisper Small (PL 8,9% wobec 18,0%) i jest szybszy. Przed wdrożeniem sprawdzić rozmowy, hałas, Windows i Maca. Ciąć na kawałki 15–30 s.
+- **Parakeet v3 dla komputerów bez karty graficznej.** Na samym procesorze (i5-7500, 70 min nagrań czytanych) robi mniej błędów niż Whisper Small (PL 8,9% wobec 18,0%) i jest szybszy. Kawałki po 15–30 s. **W kodzie od 2026-12-26 (0.5.2)** jako wybór silnika w Ustawieniach; przed wydaniem sprawdzić rozmowy, hałas, Windows i Maca. Model przypięty do rewizji `1b9656b6` (autor podmienia pliki w `main`); nowy enkoder wypada jak poprzedni: PL 8,7%, DE 6,5%, EN 4,5% wobec 8,8 / 6,2 / 4,5.
 - **Lektor po polsku, angielsku i niemiecku** (czytanie na głos transkrypcji i tłumaczeń, lokalnie). Wybrany po odsłuchu: Supertonic 3 (sherpa-onnx), głos 0 dla polskiego i niemieckiego, głos 5 dla angielskiego. Przed wdrożeniem: sprawdzić licencję OpenRAIL-M (lista zakazanych zastosowań musi trafić do warunków dla użytkowników).
 
 ### Oznaczanie treści z AI (wymóg, nie dodatek)

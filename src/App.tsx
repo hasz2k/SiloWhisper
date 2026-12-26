@@ -21,7 +21,7 @@ import { MeetingStatsPanel } from "./components/MeetingStatsPanel";
 import { meetingStats } from "./lib/meetingStats";
 import { withStatsText } from "./lib/statsText";
 import { translations } from "./i18n";
-import { otherLanguageOptions } from "./lib/languages";
+import { otherLanguageOptions, PARAKEET_UNSUPPORTED } from "./lib/languages";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -42,10 +42,12 @@ import {
   expandMediaPaths,
   listModels,
   listDiarizationModels,
+  listParakeetModels,
   licenseStatus,
   getProStatus,
   type ProStatus,
   LicenseInfo,
+  deleteModel,
   downloadModel,
   captureSupported,
   captureMixSupported,
@@ -266,7 +268,8 @@ export default function App() {
   });
   const [engine, setEngine] = useState<Engine>(() => {
     try {
-      return localStorage.getItem(ENGINE_STORAGE_KEY) === "apple" ? "apple" : "whisper";
+      const saved = localStorage.getItem(ENGINE_STORAGE_KEY);
+      return saved === "apple" || saved === "parakeet" ? saved : "whisper";
     } catch {
       return "whisper";
     }
@@ -287,6 +290,43 @@ export default function App() {
   /** Silnik macOS faktycznie w użyciu: wybrany, działa i język to EN/DE. */
   const appleChosen = engine === "apple" && appleAvailable === true;
   const appleInUse = appleChosen && APPLE_LANGUAGES.includes(language);
+  /** Parakeet faktycznie w użyciu: wybrany i zna język nagrania (resztę przepisuje Whisper). */
+  const parakeetInUse = engine === "parakeet" && !PARAKEET_UNSUPPORTED.includes(language);
+  /** Pliki modelu Parakeet; null = jeszcze sprawdzamy. */
+  const [parakeetModels, setParakeetModels] = useState<WhisperModelInfo[] | null>(null);
+  const parakeetReady = parakeetModels !== null && parakeetModels.length > 0 && parakeetModels.every((m) => m.installed);
+  const [parakeetDownload, setParakeetDownload] = useState<number | null>(null);
+  async function refreshParakeet() {
+    setParakeetModels(await listParakeetModels().catch(() => []));
+  }
+  useEffect(() => {
+    refreshParakeet();
+  }, []);
+  /** Błąd pobierania albo usuwania modelu, pokazywany w Ustawieniach. */
+  const [parakeetError, setParakeetError] = useState<string | null>(null);
+  async function downloadParakeet() {
+    setParakeetError(null);
+    setParakeetDownload(0);
+    try {
+      // Najpierw małe pliki, na końcu enkoder (97% całości): jego postęp pokazujemy jako postęp pobierania.
+      const missing = (await listParakeetModels()).filter((m) => !m.installed).sort((a, b) => a.approx_size_mb - b.approx_size_mb);
+      for (const m of missing) await downloadModel(m.id);
+    } catch (e: any) {
+      setParakeetError(e?.message ?? String(e));
+    } finally {
+      setParakeetDownload(null);
+      await refreshParakeet();
+    }
+  }
+  async function deleteParakeet() {
+    setParakeetError(null);
+    try {
+      for (const m of parakeetModels ?? []) await deleteModel(m.id);
+    } catch (e: any) {
+      setParakeetError(e?.message ?? String(e));
+    }
+    await refreshParakeet();
+  }
   const [setupDone, setSetupDone] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SETUP_DONE_STORAGE_KEY) === "1";
@@ -433,6 +473,7 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     listen<{ model_id: string; percent: number }>("model-download-progress", (event) => {
       if (event.payload.model_id.startsWith("diar-")) setDiarizeDownload(event.payload.percent);
+      if (event.payload.model_id === "parakeet-encoder") setParakeetDownload(event.payload.percent);
     }).then((fn) => {
       unlisten = fn;
     });
@@ -804,6 +845,9 @@ export default function App() {
       patchQueueItem(item.id, { status: "running", error: undefined });
 
       try {
+        if (parakeetInUse && !parakeetReady) {
+          throw new Error(t("parakeetMissing"));
+        }
         if (appleChosen && !appleInUse && !modelReady) {
           throw new Error(t(language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper"));
         }
@@ -815,7 +859,7 @@ export default function App() {
           vadEnabled,
           diarizeEnabled,
           speakersCount > 0 ? speakersCount : undefined,
-          appleInUse ? "apple" : "whisper",
+          parakeetInUse ? "parakeet" : appleInUse ? "apple" : "whisper",
           whisperDevice
         );
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
@@ -835,7 +879,7 @@ export default function App() {
           historyAdd({
             file_name: item.name,
             language: result.language || "auto",
-            model_id: activeModelId,
+            model_id: parakeetInUse ? "parakeet-v3" : appleInUse ? "macos" : activeModelId,
             text: result.text,
             segments: result.segments,
           }).catch((e: any) => {
@@ -934,7 +978,7 @@ export default function App() {
     whisperDevice === "cpu"
       ? t("deviceCpuShort")
       : (devices.find((d) => d.id === whisperDevice) ?? devices[0])?.name;
-  const speechModel = appleInUse ? t("engineApple") : [activeWhisperName, speechDevice].filter(Boolean).join(" · ");
+  const speechModel = parakeetInUse ? `Parakeet v3 · ${t("deviceCpuShort")}` : appleInUse ? t("engineApple") : [activeWhisperName, speechDevice].filter(Boolean).join(" · ");
   // Krótka nazwa do paska bocznego, np. „Bielik 4.5B v3.0”.
   const aiModel = activeLlm
     ? activeLlm.model.replace(/ Instruct| \([^)]*\)/g, "") + (activeLlm.backend === "Ollama" ? " · Ollama" : "")
@@ -1061,7 +1105,10 @@ export default function App() {
           </section>
 
           {diarizeDownload !== null && <Notice>{t("diarizeDownloading").replace("{p}", String(diarizeDownload))}</Notice>}
-          {lowMemory && !appleInUse && <Notice kind="warn">{lowMemoryText(lowMemory)}</Notice>}
+          {parakeetInUse && parakeetModels !== null && !parakeetReady && <Notice kind="error">{t("parakeetMissing")}</Notice>}
+          {engine === "parakeet" && !parakeetInUse && <Notice>{t("parakeetLangNote")}</Notice>}
+          {parakeetInUse && vocabulary.trim() && <Notice kind="warn">{t("parakeetNoVocabulary")}</Notice>}
+          {lowMemory && !appleInUse && !parakeetInUse && <Notice kind="warn">{lowMemoryText(lowMemory)}</Notice>}
           {deviceLost && <Notice kind="warn">{t("deviceLost")}</Notice>}
           {appleChosen && !appleInUse && (
             <Notice kind={modelReady ? "info" : "error"}>
@@ -1212,8 +1259,14 @@ export default function App() {
         {view === "settings" && (
           <div className="page__view">
             <SettingsPanel
-              engine={appleAvailable ? engine : null}
+              engine={engine === "apple" && !appleAvailable ? "whisper" : engine}
+              appleAvailable={appleAvailable === true}
               onEngine={chooseEngine}
+              parakeetReady={parakeetModels === null ? null : parakeetReady}
+              parakeetDownload={parakeetDownload}
+              parakeetError={parakeetError}
+              onDownloadParakeet={downloadParakeet}
+              onDeleteParakeet={deleteParakeet}
               models={models}
               activeModelId={activeModelId}
               onSelectModel={selectModel}
