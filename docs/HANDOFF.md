@@ -42,6 +42,25 @@ pierwszym razem: `SiloWhisper Beta_0.5.2-alpha.209_x64-setup.exe`, kompilacja 7,
 7. **Granica mówców w środku zdania:** „…W słońcu 1950 / Mówca 1: roku cztery…” (jak wcześniej, nie nowość).
 8. Streszczenie Bielika dopisało punkt, którego nie ma w nagraniu („Brak technologii komunikacyjnych”), jakość modelu.
 
+## Windows: pełna 0.5.1 po poprawkach
+
+Test 2026-12-26 tym samym sprzętem. **Bez budowania:** zainstalowany oficjalny `SiloWhisper_0.5.1_x64-setup.exe` z wydania
+(pendrive `WYDANIE-0.5.1/do-wydania`, SHA-256 `5670bd67a5aaa1c775e23fab78d6e40598ac748f66b3ba37b3370d5638f39481`, zgodny
+z `SHA256SUMS.txt`) na lokalną 0.5.1 z `6f5d22a`. Instalacja na poprzednią wersję bez problemów, modele, historia i ustawienia zostały.
+Zrzuty w `WYDANIE-0.5.1/windows/wyniki` na pendrivie.
+
+| Punkt | Wynik |
+|---|---|
+| Okno ok. 1000×750, „Oba naraz”: nic nie wystaje z „Nagraj”, brak poziomego paska | ✅ |
+| Napisy 1 min, duży tekst: przewija się tylko ramka, „Zatrzymaj” stale widać | ✅ |
+| Asystent na krótkim tekście (967 znaków), streszczenie i redakcja kończą się same, bez pętli | ✅ (długi tekst sprawdzony w becie 0.5.2) |
+| Ollama wyłączona, wybrana gemma4 z Ollamy: zapasowy Bielik 4.5B, nie Qwen | ✅ czytelny komunikat w Ustawieniach |
+| Przecinek: „1,3 s”, „8,0 GB / 2,1 GB / 8,1 GB”; „Wolniej” raz przy „Tylko procesor” | ✅ |
+| „Kup Pro” → `silowhisper.com/pl/pricing/` → kasa Stripe 69 zł (BLIK, karta, Google Pay, Klarna) | ✅ (nic nie kupiono) |
+| Panel „Wersja darmowa 3/3” w wydaniu | ✅ |
+
+Wydanie 0.5.1 nie zapisuje wpisów „asystent: …” w `live.log` (są dopiero w 0.5.2), więc punkt asystenta oceniony w oknie.
+
 ## Linux: poprawki po teście pełnej 0.5.1 (2026-12-20)
 
 Uwagi z sekcji „Windows: pełna 0.5.1” niżej. Układ zmierzony w Chromium z podstawionymi danymi: pl, en, de; okna 1000×670, 1000×700, 1280×800.
