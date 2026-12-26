@@ -17,6 +17,11 @@ Gałąź `feat/v0.5.2`. Nowe od alfy .209 (testowanej na Windows):
 
 Parakeet na Linuksie i Macu działa od pobrania modelu do tekstu. Na dwóch prawdziwych rozmowach (po 2 min) Whisper Medium
 lepiej trafiał w słowa, a Parakeet był bliżej tego, co padło (Whisper skracał). Domyślny zostaje Whisper.
+Po teście alfy .216 doszły dwie poprawki:
+- **Parakeet:** kropka w środku zdania po pauzie dłuższej niż sekunda (`9b1d662`); przepisywanie trwa ok. 15–30% dłużej.
+- **Tłumaczenie na żywo:** Bielik odpowiadał na pytania i prośby z nagrania zamiast je przetłumaczyć (`7c2aa68`).
+
+Polecenia asystenta (Zadania, Redakcja) zostają bez zmian: mocniejsze wersje zapętlały Bielika i wymyślały osoby odpowiedzialne.
 Instalator `WYDANIE-0.5.2/windows` na pendrivie (z `9ec1938`) jest **nieaktualny**: pełny zbudować od nowa po testach bety.
 
 ## Windows: beta 0.5.2
