@@ -78,6 +78,9 @@ export function SettingsPanel(p: Props) {
   const llmShown = p.activeLlmId ?? llmInUse;
   const llmKnown = [...installedLlm, ...ollamaModels].some((m) => m.id === llmShown);
   const llmMissing = llmListsReady && p.activeLlmId !== undefined && !llmKnown;
+  // Wybrany model jest, ale program go nie wczyta, bo zatrzymałby komputer.
+  const llmTooLarge =
+    p.activeLlmId !== undefined && p.activeLlmId !== llmInUse && [...installedLlm, ...ollamaModels].some((m) => m.id === p.activeLlmId && m.fit === "insufficient");
   const llmShownName =
     llmModels.find((m) => m.id === llmShown)?.name ??
     (llmShown.startsWith(OLLAMA_ID_PREFIX) ? `${llmShown.slice(OLLAMA_ID_PREFIX.length)} · Ollama` : llmShown);
@@ -202,6 +205,13 @@ export function SettingsPanel(p: Props) {
                 <button type="button" className="btn" onClick={() => setManager("llm")}>{t("settingsManage")}</button>
               </div>
             </div>
+            {llmTooLarge && p.llmBackend !== null && (
+              <Notice kind="warn">
+                {t(llmInUseName ? "settingsTooLarge" : "settingsTooLargeNone")
+                  .replace("{wanted}", () => llmShownName)
+                  .replace("{used}", () => llmInUseName ?? "")}
+              </Notice>
+            )}
             {llmMissing && p.llmBackend !== null && (
               <Notice kind="warn">
                 {t(llmInUseName ? "settingsFallback" : "settingsNoFallback")

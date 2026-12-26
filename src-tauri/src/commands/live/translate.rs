@@ -1,7 +1,10 @@
 //! Tłumaczenie napisów na żywo lokalnym modelem AI (ten sam wybór co asystent: Ollama albo GGUF przez llama-server).
 //! Osobny wątek: odbiera kawałki z wątku napisów, zaległe tłumaczy razem i wysyła zdarzenie `live-translation`.
 use crate::commands::model::AVAILABLE_LLM_MODELS;
-use crate::commands::summarize::{best_gguf, choose_backend, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX};
+use crate::commands::summarize::{
+    best_gguf, choose_backend, is_available, no_backend_error, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX,
+};
+use crate::commands::system::{system_info, Memory};
 use anyhow::{anyhow, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -37,10 +40,12 @@ pub struct Fallback {
     pub used: String,
     /// Wybrano model z Ollamy, a Ollama nie odpowiada. `false`: wybranego modelu nie ma.
     pub ollama_off: bool,
+    /// Wybrany model jest, ale razem z Whisperem nie zmieści się w pamięci.
+    pub low_memory: bool,
 }
 
 /// `None`: tłumaczy wybrany model albo użytkownik zostawił wybór programowi.
-fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool) -> Option<Fallback> {
+fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool, available: bool) -> Option<Fallback> {
     let wanted_id = preferred.filter(|p| !p.is_empty())?;
     let (used_id, used_name) = match used {
         BackendChoice::Ollama(name) => (format!("{OLLAMA_ID_PREFIX}{name}"), name.clone()),
@@ -53,7 +58,7 @@ fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool)
     let wanted = from_ollama
         .or_else(|| AVAILABLE_LLM_MODELS.iter().find(|m| m.id == wanted_id).map(|m| m.name))
         .unwrap_or(wanted_id);
-    Some(Fallback { wanted: wanted.to_string(), used: used_name, ollama_off: from_ollama.is_some() && !ollama_running })
+    Some(Fallback { wanted: wanted.to_string(), used: used_name, ollama_off: from_ollama.is_some() && !ollama_running, low_memory: available })
 }
 
 /// Dokąd wysyłać zapytania.
@@ -217,9 +222,9 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Wątek tłumacza: działa do ustawienia `stop` albo zamknięcia kanału. Błędy idą jako `live-translation-error`,
 /// a nazwa wczytywanego modelu jako `live-translation-loading` (pusta: koniec wczytywania).
-pub fn run(app: AppHandle, preferred_llm: Option<String>, device: Option<String>, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
+pub fn run(app: AppHandle, preferred_llm: Option<String>, device: Option<String>, whisper_gb: f32, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
     tauri::async_runtime::block_on(async move {
-        let result = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), &target, &rx, &stop).await;
+        let result = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), whisper_gb, &target, &rx, &stop).await;
         let _ = app.emit("live-translation-loading", "");
         if let Err(e) = result {
             // Stop w trakcie wczytywania przerywa start modelu: to nie jest błąd.
@@ -237,6 +242,7 @@ async fn run_inner(
     app: &AppHandle,
     preferred_llm: Option<&str>,
     device: Option<&str>,
+    whisper_gb: f32,
     target: &str,
     rx: &Receiver<Piece>,
     stop: &Arc<AtomicBool>,
@@ -244,10 +250,11 @@ async fn run_inner(
     let target_name = lang_name(target).ok_or_else(|| anyhow!("Nieobsługiwany język tłumaczenia: {target}"))?;
     let tags = ollama_tags().await;
     let mut child = None;
-    let choice = choose_backend(app, preferred_llm, tags.as_deref(), best_gguf(target));
+    let choice = choose_backend(app, preferred_llm, tags.as_deref(), best_gguf(target), &Memory { info: system_info(), extra_gb: whisper_gb });
+    let available = preferred_llm.is_some_and(|id| is_available(app, id, tags.as_deref()));
     // Przed startem modelu, bo jego wczytywanie trwa.
-    if let Some(f) = choice.as_ref().and_then(|c| fallback(preferred_llm, c, tags.is_some())) {
-        super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {})", f.used, f.wanted, f.ollama_off));
+    if let Some(f) = choice.as_ref().and_then(|c| fallback(preferred_llm, c, tags.is_some(), available)) {
+        super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {}, za mało pamięci: {})", f.used, f.wanted, f.ollama_off, f.low_memory));
         let _ = app.emit("live-translation-fallback", f);
     }
     let started = Instant::now();
@@ -270,7 +277,7 @@ async fn run_inner(
             child = Some(c);
             Endpoint::OpenAi { base_url, model }
         }
-        None => return Err(anyhow!("Brak modelu AI do tłumaczenia. Pobierz model w Ustawieniach albo uruchom Ollamę.")),
+        None => return Err(no_backend_error(app)),
     };
     super::log_line(&format!("tłumacz: {endpoint:?}, cel {target}, model gotowy po {} ms", started.elapsed().as_millis()));
     let _ = app.emit("live-translation-loading", "");
@@ -394,6 +401,7 @@ async fn translate_loop(
 mod tests {
     use super::*;
     use crate::commands::summarize::choose_backend_in;
+    use crate::commands::system::SystemInfo;
 
     fn piece(id: u64, text: &str, lang: &str) -> Piece {
         Piece { id, text: text.into(), lang: lang.into() }
@@ -437,19 +445,29 @@ mod tests {
     fn reports_a_fallback_model_with_the_reason() {
         let qwen = &AVAILABLE_LLM_MODELS[0];
         let gguf = BackendChoice::Gguf("x.gguf".into(), qwen);
-        let off = fallback(Some("ollama:gemma4:e4b"), &gguf, false).unwrap();
-        assert_eq!(off, Fallback { wanted: "gemma4:e4b".into(), used: qwen.name.into(), ollama_off: true });
+        let off = fallback(Some("ollama:gemma4:e4b"), &gguf, false, false).unwrap();
+        assert_eq!(off, Fallback { wanted: "gemma4:e4b".into(), used: qwen.name.into(), ollama_off: true, low_memory: false });
         // Ollama działa, ale modelu już w niej nie ma.
-        let removed = fallback(Some("ollama:gemma4:e4b"), &BackendChoice::Ollama("qwen3.5:9b".into()), true).unwrap();
+        let removed = fallback(Some("ollama:gemma4:e4b"), &BackendChoice::Ollama("qwen3.5:9b".into()), true, false).unwrap();
         assert_eq!((removed.used.as_str(), removed.ollama_off), ("qwen3.5:9b", false));
         // Usunięty plik GGUF: nazwa modelu zamiast id, niezależnie od Ollamy.
-        let file = fallback(Some("bielik-4.5b"), &gguf, false).unwrap();
-        assert!(file.wanted.starts_with("Bielik 4.5B") && !file.ollama_off);
+        let file = fallback(Some("bielik-4.5b"), &gguf, false, false).unwrap();
+        assert!(file.wanted.starts_with("Bielik 4.5B") && !file.ollama_off && !file.low_memory);
+        // Plik jest, a działa inny model: wybrany był za duży.
+        assert!(fallback(Some("bielik-4.5b"), &gguf, false, true).unwrap().low_memory);
         // Wybrany model albo wybór automatyczny: bez informacji.
-        assert_eq!(fallback(Some(qwen.id), &gguf, false), None);
-        assert_eq!(fallback(Some("ollama:a"), &BackendChoice::Ollama("a".into()), true), None);
-        assert_eq!(fallback(None, &gguf, false), None);
-        assert_eq!(fallback(Some(""), &gguf, false), None);
+        assert_eq!(fallback(Some(qwen.id), &gguf, false, true), None);
+        assert_eq!(fallback(Some("ollama:a"), &BackendChoice::Ollama("a".into()), true, true), None);
+        assert_eq!(fallback(None, &gguf, false, false), None);
+        assert_eq!(fallback(Some(""), &gguf, false, false), None);
+    }
+
+    fn mac(ram_gb: f32) -> Memory {
+        Memory { info: SystemInfo { ram_gb, gpu_vram_gb: None, unified_memory: true }, extra_gb: 2400.0 / 1024.0 }
+    }
+
+    fn roomy() -> Memory {
+        mac(64.0)
     }
 
     /// Bez Ollamy i bez pobranych modeli nie ma czym tłumaczyć: `run_inner` zgłasza wtedy „Tłumaczenie niedostępne”.
@@ -458,9 +476,9 @@ mod tests {
         let empty = std::env::temp_dir().join(format!("silowhisper-no-models-{}", std::process::id()));
         std::fs::create_dir_all(&empty).unwrap();
         for preferred in [None, Some("ollama:gemma4:e4b"), Some("bielik-4.5b")] {
-            assert!(choose_backend_in(Some(&empty), preferred, None, None).is_none());
-            assert!(choose_backend_in(Some(&empty), preferred, Some(&[]), None).is_none());
-            assert!(choose_backend_in(None, preferred, None, None).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, None, None, &roomy()).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, Some(&[]), None, &roomy()).is_none());
+            assert!(choose_backend_in(None, preferred, None, None, &roomy()).is_none());
         }
         std::fs::remove_dir(&empty).unwrap();
     }
@@ -478,14 +496,23 @@ mod tests {
             f.write_all(b"GGUF").unwrap();
             f.set_len(spec.size_bytes).unwrap();
         };
-        let picked = |target: &str| match choose_backend_in(Some(&dir), Some("ollama:gemma4:e4b"), None, best_gguf(target)) {
+        let choose = |preferred: &str, target: &str, memory: Memory| match choose_backend_in(Some(&dir), Some(preferred), None, best_gguf(target), &memory) {
             Some(BackendChoice::Gguf(_, spec)) => spec.id,
             _ => "brak",
         };
+        let picked = |target: &str| choose("ollama:gemma4:e4b", target, roomy());
         install("qwen2.5-3b");
         assert_eq!(picked("pl"), "qwen2.5-3b");
         install("bielik-4.5b");
         assert_eq!((picked("pl"), picked("de"), picked("en")), ("bielik-4.5b", "qwen2.5-3b", "qwen2.5-3b"));
+        // Mac z 8 GB: ani automat, ani wybór ręczny nie wczyta Bielika obok Whispera Medium.
+        assert_eq!((choose("", "pl", mac(8.0)), choose("bielik-4.5b", "pl", mac(8.0))), ("qwen2.5-3b", "qwen2.5-3b"));
+        assert_eq!(choose("bielik-4.5b", "de", mac(16.0)), "bielik-4.5b");
+        // Sam Bielik na takim Macu: lepiej błąd niż zatrzymany komputer. Na PC nadal działa.
+        std::fs::remove_file(dir.join(AVAILABLE_LLM_MODELS[0].filename)).unwrap();
+        assert_eq!(choose("bielik-4.5b", "pl", mac(8.0)), "brak");
+        let pc = Memory { info: SystemInfo { ram_gb: 7.7, gpu_vram_gb: None, unified_memory: false }, extra_gb: 2.3 };
+        assert_eq!(choose("", "pl", pc), "bielik-4.5b");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

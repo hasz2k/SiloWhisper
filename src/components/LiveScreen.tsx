@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listLlmModels, type LiveCaption, type LiveFallback, type LiveTranslation } from "../lib/tauri";
+import { listLlmModels, type LiveCaption, type LiveFallback, type LiveTranslation, type WhisperModelInfo } from "../lib/tauri";
 import { formatDecimal } from "../i18n";
 import { languageName } from "../lib/languages";
 import { useLanguage } from "../LanguageContext";
@@ -101,22 +101,23 @@ export function LiveScreen(p: Props) {
   });
   const [showOriginal, setShowOriginal] = useState(() => stored(ORIGINAL_STORAGE_KEY) !== "0");
 
-  // Bielik jest już pobrany: ostrzeżenie o słabym modelu dostaje przycisk, który go wybiera.
-  const showWeakPolish = p.weakPolish && !p.recording && p.translateTo === "pl";
-  const [bielikReady, setBielikReady] = useState(false);
+  // Bielika polecamy tylko tam, gdzie się zmieści. Gdy jest już pobrany, ostrzeżenie dostaje przycisk, który go wybiera.
+  const weakPolish = p.weakPolish && !p.recording && p.translateTo === "pl";
+  const [bielik, setBielik] = useState<WhisperModelInfo | undefined>();
   useEffect(() => {
-    if (!showWeakPolish) return;
+    if (!weakPolish) return;
     let alive = true;
     listLlmModels()
-      .then((models) => models.some((m) => m.id === BIELIK_ID && m.installed))
-      .catch(() => false)
-      .then((ready) => {
-        if (alive) setBielikReady(ready);
+      .then((models) => models.find((m) => m.id === BIELIK_ID))
+      .catch(() => undefined)
+      .then((found) => {
+        if (alive) setBielik(found);
       });
     return () => {
       alive = false;
     };
-  }, [showWeakPolish]);
+  }, [weakPolish]);
+  const showWeakPolish = weakPolish && bielik !== undefined && bielik.fit !== "insufficient";
 
   const lines = captionLines(p.captions, p.translations, p.sessionTranslateTo);
 
@@ -176,7 +177,7 @@ export function LiveScreen(p: Props) {
         <Notice
           kind="warn"
           action={
-            bielikReady && (
+            bielik?.installed && (
               <button type="button" className="btn btn--sm" disabled={p.busy} onClick={() => p.onSelectLlm(BIELIK_ID)}>
                 {t("useBielik")}
               </button>
@@ -190,7 +191,7 @@ export function LiveScreen(p: Props) {
       {p.loadingModel && <Notice>{t("liveTranslateLoading").replace("{model}", () => p.loadingModel)}</Notice>}
       {p.fallback && (
         <Notice>
-          {t(p.fallback.ollamaOff ? "liveFallbackOllamaOff" : "liveFallbackMissing")
+          {t(p.fallback.lowMemory ? "liveFallbackMemory" : p.fallback.ollamaOff ? "liveFallbackOllamaOff" : "liveFallbackMissing")
             .replace("{used}", () => p.fallback!.used)
             .replace("{wanted}", () => p.fallback!.wanted)}
         </Notice>

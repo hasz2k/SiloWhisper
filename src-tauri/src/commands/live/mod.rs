@@ -7,7 +7,7 @@ pub mod wav_tail;
 
 use crate::commands::capture::{self, CaptureState};
 use crate::commands::devices;
-use crate::commands::model::models_dir;
+use crate::commands::model::{models_dir, AVAILABLE_MODELS};
 use crate::commands::transcribe::{abort_callback_trampoline, build_initial_prompt, num_cpus, resolve_whisper_model};
 use crate::commands::vad;
 use anyhow::{anyhow, Result};
@@ -347,6 +347,15 @@ fn run_loop(
     }
 }
 
+/// Pamięć modelu Whisper w trakcie pracy; dla pliku spoza listy jego rozmiar.
+fn whisper_memory_gb(model: &std::path::Path) -> f32 {
+    let known = AVAILABLE_MODELS.iter().find(|m| model.file_name().is_some_and(|n| n == m.filename));
+    known.map_or_else(
+        || std::fs::metadata(model).map_or(0.0, |m| m.len() as f32 / (1024.0 * 1024.0 * 1024.0)),
+        |m| m.memory_gb(),
+    )
+}
+
 /// Startuje napisy na żywo dla trwającego nagrania (wołane zaraz po `start_system_capture`).
 #[tauri::command]
 pub async fn start_live(
@@ -388,10 +397,12 @@ pub async fn start_live(
     log_line(&format!("start: model {}, język „{}”, pliki {:?}", model.display(), language, files));
     let stop = Arc::new(AtomicBool::new(false));
     let mut threads = Vec::new();
+    // Whisper działa obok modelu tłumaczącego, więc liczy się do pamięci.
+    let whisper_gb = whisper_memory_gb(&model);
     let translator_tx = translate_to.map(|target| {
         let (tx, rx) = std::sync::mpsc::channel::<translate::Piece>();
         let (app, stop) = (app.clone(), Arc::clone(&stop));
-        threads.push(std::thread::spawn(move || translate::run(app, llm_id, llm_device, target, rx, stop)));
+        threads.push(std::thread::spawn(move || translate::run(app, llm_id, llm_device, whisper_gb, target, rx, stop)));
         tx
     });
     let flag = Arc::clone(&stop);

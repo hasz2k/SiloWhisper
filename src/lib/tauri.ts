@@ -321,6 +321,8 @@ export interface LiveFallback {
   wanted: string;
   used: string;
   ollamaOff: boolean;
+  /** Wybrany model jest, ale nie zmieści się w pamięci obok Whispera. */
+  lowMemory: boolean;
 }
 
 /** Czy ten system ma napisy na żywo (wersja testowa). */

@@ -21,6 +21,15 @@ Po teście alfy .216 doszły dwie poprawki:
 - **Parakeet:** kropka w środku zdania po pauzie dłuższej niż sekunda (`9b1d662`); przepisywanie trwa ok. 15–30% dłużej.
 - **Tłumaczenie na żywo:** Bielik odpowiadał na pytania i prośby z nagrania zamiast je przetłumaczyć (`7c2aa68`).
 
+Po teście alfy .219 kolejne:
+- **Tłumaczenie na żywo:** Bielik dopisywał „(bez tagów)”; zdanie idzie teraz w cudzysłowie (`967b4f6`).
+- **Mac:** Parakeet i mówcy tylko na szybkich rdzeniach, o ok. 20–25% krócej (`709e698`).
+- **Pamięć:** automat pomija model AI, który nie zmieści się obok Whispera. Na Macu z układem Apple dotyczy to też wyboru
+  ręcznego: Bielik 4.5B i Whisper Medium zatrzymały M1 z 8 GB. Na Windows i Linuksie wybór ręczny działa jak dotąd.
+- **Silnik AI (`ai-transkrypt-llama-server`) kończy się razem z programem**, także po wymuszonym zamknięciu. Na Windows robi
+  to zadanie systemowe (job object); kod sprawdzony tylko kompilatorem. **Test na Windows:** włącz tłumaczenie na żywo,
+  zakończ program w Menedżerze zadań i sprawdź, że `ai-transkrypt-llama-server` też zniknął.
+
 Polecenia asystenta (Zadania, Redakcja) zostają bez zmian: mocniejsze wersje zapętlały Bielika i wymyślały osoby odpowiedzialne.
 Instalator `WYDANIE-0.5.2/windows` na pendrivie (z `9ec1938`) jest **nieaktualny**: pełny zbudować od nowa po testach bety.
 
