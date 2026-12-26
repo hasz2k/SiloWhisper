@@ -81,8 +81,10 @@ pub fn system_prompt(target: &str) -> String {
 }
 
 /// Sam bieżący tekst, bez poprzednich fragmentów: małe modele myliły kontekst z tekstem do tłumaczenia.
-pub fn user_prompt(current: &str) -> String {
-    current.to_string()
+/// Polecenie i znaczniki, bo na gołe „What is the capital of France?” albo „napisz wiersz” model
+/// odpowiadał, zamiast tłumaczyć (Bielik 4.5B, 2026-12-26).
+pub fn user_prompt(target: &str, current: &str) -> String {
+    format!("Translate into {target} the text between the tags:\n<text>\n{current}\n</text>")
 }
 
 /// Zabiera z kolejki wszystko, co czeka. Zwraca kawałki do tłumaczenia (ich id i złączony tekst);
@@ -136,7 +138,8 @@ pub fn clean_output(raw: &str) -> String {
     if let Some(end) = s.find("</think>") {
         s = s[end + "</think>".len()..].trim();
     }
-    let s = s.trim_start_matches("<current>").trim_end_matches("</current>").trim();
+    // Model czasem powtarza znaczniki z polecenia, końcowy bywa urwany („</text”).
+    let s = s.trim_start_matches("<text>").trim_end_matches("</text>").trim_end_matches("</text").trim();
     let s = strip_label(s);
     let quoted = s.len() >= 2
         && ((s.starts_with('"') && s.ends_with('"')) || (s.starts_with('„') && s.ends_with('”')));
@@ -315,8 +318,8 @@ fn log_unfinished(in_flight: usize, queue: &mut Vec<Piece>, rx: &Receiver<Piece>
 }
 
 /// Jedno zapytanie do modelu. `None`: Stop przerwał czekanie (porzucone połączenie kończy generowanie).
-async fn ask(client: &reqwest::Client, endpoint: &Endpoint, system: &str, text: &str, stop: &AtomicBool) -> Result<Option<String>> {
-    let (url, payload) = request(endpoint, system, &user_prompt(text));
+async fn ask(client: &reqwest::Client, endpoint: &Endpoint, system: &str, target_name: &str, text: &str, stop: &AtomicBool) -> Result<Option<String>> {
+    let (url, payload) = request(endpoint, system, &user_prompt(target_name, text));
     let send = async {
         let resp = client.post(&url).json(&payload).send().await?;
         let status = resp.status();
@@ -361,13 +364,13 @@ async fn translate_loop(
             continue;
         };
         let started = Instant::now();
-        let Some(mut translated) = ask(&client, endpoint, &system, &text, stop).await? else {
+        let Some(mut translated) = ask(&client, endpoint, &system, target_name, &text, stop).await? else {
             log_unfinished(ids.len(), &mut queue, rx, target);
             return Ok(());
         };
         if has_foreign_script(&translated) {
             super::log_line(&format!("tłumacz: obce znaki, ponawiam: {}", super::for_log(&translated)));
-            match ask(&client, endpoint, &strict, &text, stop).await? {
+            match ask(&client, endpoint, &strict, target_name, &text, stop).await? {
                 None => {
                     log_unfinished(ids.len(), &mut queue, rx, target);
                     return Ok(());
@@ -414,7 +417,7 @@ mod tests {
     fn prompt_has_only_the_current_text() {
         // Mały model (Qwen 3B, test na Macu 2026-12-18) z poprzednim fragmentem w prompcie
         // potrafił przetłumaczyć ponownie poprzedni fragment zamiast bieżącego.
-        assert_eq!(user_prompt("Hi there."), "Hi there.");
+        assert_eq!(user_prompt("Polish", "Hi there."), "Translate into Polish the text between the tags:\n<text>\nHi there.\n</text>");
         assert!(!system_prompt("Polish").contains("previous"));
         assert!(system_prompt("Polish").contains("into Polish"));
         assert_eq!(lang_name("de"), Some("German"));
@@ -600,7 +603,7 @@ mod tests {
             println!("wczytanie: {} ms", t.elapsed().as_millis());
             let t = Instant::now();
             let endpoint = Endpoint::Ollama { model: model.clone() };
-            let text = ask(&reqwest::Client::new(), &endpoint, &system_prompt("Polish"), "Good morning, captain.", &stop).await.unwrap().unwrap();
+            let text = ask(&reqwest::Client::new(), &endpoint, &system_prompt("Polish"), "Polish", "Good morning, captain.", &stop).await.unwrap().unwrap();
             println!("pierwsze tłumaczenie: {} ms: {text}", t.elapsed().as_millis());
             assert!(load_ollama(OLLAMA_BASE_URL, "nie-ma-takiego-modelu", &stop).await.is_err());
         });
@@ -611,7 +614,8 @@ mod tests {
         assert_eq!(clean_output("\"Dzień dobry.\""), "Dzień dobry.");
         assert_eq!(clean_output("„Dzień dobry.”"), "Dzień dobry.");
         assert_eq!(clean_output("<think>hmm</think>\nHallo."), "Hallo.");
-        assert_eq!(clean_output("<current>Hallo.</current>"), "Hallo.");
+        assert_eq!(clean_output("<text>\nHallo.\n</text>"), "Hallo.");
+        assert_eq!(clean_output("<text>\nHallo.\n</text"), "Hallo.");
         assert_eq!(clean_output("Ala ma \"kota\""), "Ala ma \"kota\"");
     }
 
