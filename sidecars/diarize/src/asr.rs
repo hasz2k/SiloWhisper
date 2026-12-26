@@ -22,8 +22,6 @@ const MAX_WINDOWS: usize = 300;
 /// psuł je (nagranie pl2-fleurs: WER 8,2–9,3% wobec 7,1%).
 const SEAM_BEFORE: usize = 8 * RATE;
 const SEAM_AFTER: usize = 4 * RATE;
-/// Po takiej przerwie kropka na końcu kawałka jest prawdziwa, więc nie sprawdzamy.
-const REAL_PAUSE_MS: u64 = 1000;
 
 /// Dzieli nagranie na kawałki (początek, koniec w próbkach) w najcichszych miejscach.
 pub fn chunks(samples: &[f32]) -> Vec<(usize, usize)> {
@@ -168,12 +166,11 @@ pub fn run(mut it: impl Iterator<Item = String>) -> Result<(), String> {
         if let Some(first) = right.first_mut().filter(|t| n > 0 && !t.text.starts_with(' ')) {
             first.text.insert(0, ' ');
         }
-        if let (Some(a), Some(b)) = (left.last(), right.first()) {
-            if !(ends_sentence(&a.text) && b.start.saturating_sub(a.end) >= REAL_PAUSE_MS) {
-                let seam = decode(&engine, &samples, from.saturating_sub(SEAM_BEFORE), (from + SEAM_AFTER).min(samples.len()))?;
-                if let Some((comma, lower)) = continuation(&seam, (from * 1000 / RATE) as u64) {
-                    join(&mut left, &mut right, comma, lower);
-                }
+        // Także po długiej przerwie: mówca często milknie w środku zdania.
+        if !left.is_empty() && !right.is_empty() {
+            let seam = decode(&engine, &samples, from.saturating_sub(SEAM_BEFORE), (from + SEAM_AFTER).min(samples.len()))?;
+            if let Some((comma, lower)) = continuation(&seam, (from * 1000 / RATE) as u64) {
+                join(&mut left, &mut right, comma, lower);
             }
         }
         write(&left, n * 100 / parts.len()).map_err(|e| e.to_string())?;
