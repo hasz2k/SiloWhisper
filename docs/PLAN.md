@@ -106,6 +106,10 @@ Kolejność jest wstępna; przed rozpoczęciem każdej funkcji użytkownik potwi
 
 - **Parakeet v3 dla komputerów bez karty graficznej.** Na samym procesorze (i5-7500, 70 min nagrań czytanych) robi mniej błędów niż Whisper Small (PL 8,9% wobec 18,0%) i jest szybszy. Kawałki po 15–30 s. **W kodzie od 2026-12-26 (0.5.2)** jako wybór silnika w Ustawieniach; przed wydaniem sprawdzić rozmowy, hałas, Windows i Maca. Model przypięty do rewizji `1b9656b6` (autor podmienia pliki w `main`); nowy enkoder wypada jak poprzedni: PL 8,7%, DE 6,5%, EN 4,5% wobec 8,8 / 6,2 / 4,5.
 - **Lektor po polsku, angielsku i niemiecku** (czytanie na głos transkrypcji i tłumaczeń, lokalnie). Wybrany po odsłuchu: Supertonic 3 (sherpa-onnx), głos 0 dla polskiego i niemieckiego, głos 5 dla angielskiego. Przed wdrożeniem: sprawdzić licencję OpenRAIL-M (lista zakazanych zastosowań musi trafić do warunków dla użytkowników).
+- **Do sprawdzenia w następnych wydaniach, na wszystkie systemy (dopisane 2026-12-27):**
+  - **Rozszerzenie Chrome:** np. nagrywanie lub transkrypcja dźwięku karty (Meet, YouTube) i przekazanie do programu na komputerze. Sprawdzić, co wolno rozszerzeniu (przechwytywanie dźwięku karty), jak rozmawia z programem lokalnie i czy działa w Edge.
+  - **Bot spotkań:** program sam dołącza do spotkania (Meet, Teams, Zoom) i je nagrywa. Sprawdzić, czy da się to zrobić lokalnie, bez chmury (zasada programu), zasady platform wobec botów i obowiązek informowania uczestników o nagrywaniu. Łączy się z pomysłem kalendarza (auto-start nagrania).
+  - **Funkcje edycji:** poprawianie transkrypcji w programie (tekst, mówcy, czasy), np. razem z odtwarzaczem „klik w słowo = dźwięk” i edytorem notatek.
 
 ### Oznaczanie treści z AI (wymóg, nie dodatek)
 

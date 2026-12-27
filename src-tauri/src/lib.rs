@@ -8,6 +8,9 @@ use commands::summarize::SummarizeState;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+/// Budowa do Microsoft Store: zmienna `SILOWHISPER_STORE` ustawiona przy kompilacji (`build.rs` przebudowuje przy jej zmianie).
+pub const STORE_BUILD: bool = option_env!("SILOWHISPER_STORE").is_some();
+
 pub struct AppState {
     pub cancel_flag: Arc<AtomicBool>,
 }
@@ -17,7 +20,10 @@ pub fn run() {
     let context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
     linux_icon::setup(&context.package_info().name, &context.config().identifier);
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Wersja z Microsoft Store (MSIX, `scripts/build-windows-msix.ps1`): aktualizuje ją Sklep, własny updater jest wyłączony.
+    let builder = if STORE_BUILD { builder } else { builder.plugin(tauri_plugin_updater::Builder::new().build()) };
+    builder
         .manage(AppState {
             cancel_flag: Arc::new(AtomicBool::new(false)),
         })
@@ -29,7 +35,6 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             commands::transcribe::transcribe_file,

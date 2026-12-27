@@ -462,6 +462,8 @@ pub(crate) fn llama_lib_dirs(app: &AppHandle) -> Vec<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             dirs.push(parent.join("llama-libs"));
+            // Paczka MSIX: Windows nie szuka tam DLL w PATH, więc biblioteki leżą obok llama-server.exe.
+            dirs.push(parent.to_path_buf());
         }
     }
     dirs.push(PathBuf::from("resources/llama-libs"));

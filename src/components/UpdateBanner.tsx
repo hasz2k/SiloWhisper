@@ -24,6 +24,8 @@ export function UpdateBanner({ busy }: Props) {
   const [showNotes, setShowNotes] = useState(false);
 
   useEffect(() => {
+    // Wersja z Microsoft Store: aktualizuje ją Sklep, a updater po stronie Rusta nie jest zarejestrowany.
+    if (import.meta.env.VITE_STORE === "1") return;
     let alive = true;
     check()
       .then((u) => {
