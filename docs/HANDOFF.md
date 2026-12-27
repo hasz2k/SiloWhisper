@@ -70,6 +70,23 @@ Sprawdzone w dokumentacji i kodzie, bez zmian: zapis tylko do AppData i Temp (fo
 rejestr tylko odczyt HKLM, program nie otwiera folderów danych w Eksploratorze. `unvirtualizedResources` celowo nie,
 bo według Microsoftu jest dla wybranych gier. Nowy użytkownik ze Sklepu ma dane w folderze paczki i traci je przy odinstalowaniu.
 
+**Loader Vulkana w paczce (commit `aa00f45`).** `silowhisper.exe` importuje `vulkan-1.dll` zwykłym importem (dumpbin),
+więc bez sterownika Vulkan (maszyna wirtualna, testy certyfikacji) program w ogóle nie startował. Skrypt MSIX kopiuje
+teraz loader z System32 (sprawdza podpis LunarG, „Vulkan Loader”, wersję ≥ 1.2) plus `THIRD-PARTY-vulkan-loader.txt`
+(Apache 2.0). Bez sterownika ggml-vulkan nie rejestruje się (`ggml_backend_vk_reg` łapie wyjątek) i Whisper liczy na
+procesorze. Sprawdzone w zainstalowanej paczce: program wczytuje `vulkan-1.dll` z `WindowsApps`, Whisper Small na
+Vulkan0 (RX 5500 XT, log `using Vulkan0 backend`), vulkaninfo i `llama-server --list-devices` widzą 3 karty.
+Instalator NSIS bez zmian (tam wymóg sterownika Vulkan opisany w README).
+
+**Asystent przy „Automatycznie” dzieli model na karty** (llama-server bez `--device`, `devices.rs` `llama_args`):
+na RX 5500 XT + GT 1030 liczyła głównie GT 1030; przy ręcznie wybranej karcie wszystko na niej. **Decyzja użytkownika:
+zostawiamy** (biurowe komputery mają zwykle jedną kartę).
+
+**Wysłane do certyfikacji 2026-12-27** (paczka z `aa00f45`, 67,8 MB, Windows.Desktop ≥ 10.0.17763, cena 0,
+bez Xbox/Team/Mixed Reality). Oferty PL/EN/DE, funkcje produktu, uwagi dla certyfikacji i uzasadnienie `runFullTrust`:
+`WYDANIE-0.5.2/msstore/SKLEP-MS.md`. Wymagania w formularzu: minimum karta ze sterownikiem Vulkan, zalecane Vulkan 1.2
+i 4 GB VRAM, RAM 4/8 GB. Czeka: wynik certyfikacji (do 3 dni roboczych), potem „Publikuj teraz” razem z wydaniem 0.5.2.
+
 ## (zrobione 2026-12-27) Windows: do zrobienia, beta 0.5.2 z językami i Parakeetem (2026-12-26)
 
 Gałąź `feat/v0.5.2`. Nowe od alfy .209 (testowanej na Windows):
