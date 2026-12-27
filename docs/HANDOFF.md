@@ -6,7 +6,40 @@ Plan i lista kroków: `docs/PLAN.md`. Jak pracować na trzech systemach: `docs/W
 **Na każdym systemie, na początku sesji:** sprawdź wtyczki Claude Code i doinstaluj brakujące według `docs/WORKFLOW.md`,
 sekcja „Wtyczki Claude Code”. Tam jest też tabela, kiedy której użyć. Stan 2026-12-13: Linux ✅, macOS ⬜, Windows ⬜.
 
-## Windows: do zrobienia, beta 0.5.2 z językami i Parakeetem (2026-12-26)
+## Windows: beta 0.5.2-alpha.223 z Parakeetem i językami (2026-12-27)
+
+Test 2026-12-27, ten sam komputer (Windows 10 Pro N 22H2, i5-7500, 16 GB, RX 5500 XT). Kod `82ebfea` z bundle'a
+`WINDOWS-2026-12-26`, **bez zmian w kodzie**. `build-diarize.ps1` 44 s, nowy sidecar odpowiada „brak --input”;
+`build-windows-beta.ps1` za pierwszym razem: `SiloWhisper Beta_0.5.2-alpha.223_x64-setup.exe` (31,75 MiB).
+
+| Punkt | Wynik |
+|---|---|
+| Parakeet v3: pobranie w Ustawieniach (640 MB) | ✅ |
+| Ta sama rozmowa (180,6 s mowy, PL) | ✅ Whisper Small na RX 5500 XT **18,8 s**; Parakeet na CPU **33,3 s** (drugi raz 24,8 s, model w pamięci systemu) |
+| Jakość | Podobnie jak na Linuksie: Whisper lepiej trafia trudne słowa („oszukiwać”, „AI”), ale psuje końcówki („Życie wewnętrznego komputeru”, „jonder”, „stało jego”); Parakeet płynniejszy, myli rdzenie („Oszuwać”, „nabizałem”, „AJ”, „uczniać”) |
+| Kropki w środku zdań | ✅ żadnej na 25 granicach fragmentów, także po pauzach 400–480 ms |
+| Parakeet + mówcy, eksport SRT | ✅ mówcy 0 i 1; SRT 47 napisów, poprawny format, „Mówca 1/2:”, do 3:00,6. Drobne: zmiana mówcy w 56,9 s w środku zdania |
+| Przerwanie Parakeeta | ✅ `ai-transkrypt-diarize` znika, brak wpisu „plik:” |
+| Nazwa „Żółta gęś – próba nagrania.wav” | ✅ transkrypcja i SRT z tą samą nazwą |
+| Języki: turecki przy Parakeecie | ✅ napis „Parakeet nie zna tego języka…”, w logu `ggml-small` (39,6 s w 4,3 s), w historii `tr`, poprawny turecki tekst |
+| Usunięcie modelu Parakeet | ✅ 4 pliki znikają, reszta modeli zostaje; komunikat o braku modelu — ⚠️ **dwa razy** (uwaga 1) |
+| Tłumaczenie na PL: wybór modelu | ✅ Bielik 4.5B (Q8_0), automatycznie, nie Qwen |
+| Pytania z filmu przetłumaczone, nie odpowiedziane | ✅ „What started the inflation? What stops the inflation?” → „co zapoczątkowało inflację? Co hamuje inflację?” |
+| Dopiski w tłumaczeniach | ✅ żadnych w 9 tłumaczeniach (3 sesje) |
+| Silnik AI po „Zakończ zadanie” | ✅ `ai-transkrypt-llama-server` znika razem z programem (job object działa na Windows) |
+| Silnik AI po zamknięciu okna krzyżykiem w trakcie tłumaczenia | ✅ znika |
+| Qwen z plusami zamiast spacji | — nie wystąpiło (tłumaczył Bielik) |
+
+**Uwagi na Linuksa (nie błędy Windowsa, nic tu nie poprawiano):**
+1. **Podwójny komunikat „Brak modelu Parakeet”:** stałe ostrzeżenie (`App.tsx`, `parakeetInUse && !parakeetReady`) plus ten sam
+   tekst jako błąd zadania po kliknięciu „Przepisz” (`throw new Error(t("parakeetMissing"))`). Poprawka: wyłączyć przycisk
+   przepisywania, gdy brakuje modelu Parakeet (wtedy throw zostaje tylko jako zabezpieczenie).
+2. **Napisy: zmyślony pierwszy kawałek przy języku „auto”:** Whisper uznał początek filmu za walijski (pewność 0,59):
+   „Mae'r cyfnod yn ymdweud, mae'n gweithio'r cyfnod…”, a Bielik przepisał to bez tłumaczenia. Od drugiego kawałka „en”.
+   Pomysł: przy „auto” odrzucać kawałek z pewnością < ~0,7 w języku spoza listy nagrania (walijskiego na niej nie ma).
+3. **Redakcja:** 2827 → 2857 znaków (101%), „skrócenie: nie” — w normie, tylko do statystyki uwagi o wydłużaniu.
+
+## (zrobione 2026-12-27) Windows: do zrobienia, beta 0.5.2 z językami i Parakeetem (2026-12-26)
 
 Gałąź `feat/v0.5.2`. Nowe od alfy .209 (testowanej na Windows):
 - **Lista języków nagrania:** 17 języków + automatycznie.
