@@ -60,6 +60,23 @@ Copy-Item (Join-Path $release "resources") $layout -Recurse
 # Packaged apps ignore PATH when looking for DLLs: llama.cpp libraries must sit next to ai-transkrypt-llama-server.exe.
 Move-Item "$layout\resources\llama-libs\*" $layout
 Remove-Item "$layout\resources\llama-libs"
+# silowhisper.exe imports vulkan-1.dll directly, so without it the app does not start. It comes with
+# the graphics driver, but a PC without one (a VM, Microsoft Basic Display Adapter) has none. With
+# the loader in the package such a PC starts the app: ggml finds no Vulkan device and runs on the CPU.
+# The loader next to the exe still finds the installed drivers. Source: the LunarG-signed runtime
+# that the Vulkan SDK installs into System32.
+$loader = Get-Item "$env:SystemRoot\System32\vulkan-1.dll" -ErrorAction SilentlyContinue
+if (-not $loader) { throw "vulkan-1.dll not found in System32: install the Vulkan SDK or Vulkan Runtime" }
+$sig = Get-AuthenticodeSignature $loader.FullName
+if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch 'O="?LunarG, Inc\."?') {
+  throw "System32\vulkan-1.dll is not signed by LunarG ($($sig.Status), $($sig.SignerCertificate.Subject))"
+}
+if ($loader.VersionInfo.FileDescription -ne "Vulkan Loader" -or [version]$loader.VersionInfo.FileVersion -lt [version]"1.2") {
+  throw "System32\vulkan-1.dll is not a Vulkan 1.2+ loader ($($loader.VersionInfo.FileDescription) $($loader.VersionInfo.FileVersion))"
+}
+Copy-Item $loader.FullName $layout
+Copy-Item "scripts\msix\THIRD-PARTY-vulkan-loader.txt" $layout
+"Vulkan loader: $($loader.VersionInfo.FileVersion)"
 foreach ($f in "Square44x44Logo.png", "Square150x150Logo.png", "Square71x71Logo.png", "StoreLogo.png") {
   Copy-Item (Join-Path "src-tauri\icons" $f) "$layout\Assets\"
 }
