@@ -38,6 +38,37 @@ Test 2026-12-27, ten sam komputer (Windows 10 Pro N 22H2, i5-7500, 16 GB, RX 550
    „Mae'r cyfnod yn ymdweud, mae'n gweithio'r cyfnod…”, a Bielik przepisał to bez tłumaczenia. Od drugiego kawałka „en”.
    Pomysł: przy „auto” odrzucać kawałek z pewnością < ~0,7 w języku spoza listy nagrania (walijskiego na niej nie ma).
 3. **Redakcja:** 2827 → 2857 znaków (101%), „skrócenie: nie” — w normie, tylko do statystyki uwagi o wydłużaniu.
+4. **Redakcja wydłużyła 4×** (w MSIX, Bielik 4.5B przez llama.cpp): 642 → 2577 znaków (399%). Na krótkim tekście Bielik
+   dopisuje treść. Program ostrzega tylko przy skróceniu; dodać ostrzeżenie przy wydłużeniu > ~150%.
+
+## Windows: Microsoft Store (MSIX), 0.5.2 (2026-12-27)
+
+Commit `3308c79`. Nowy skrypt `scripts\build-windows-msix.ps1` (opis w nagłówku). Tauri 2 nie buduje MSIX, więc skrypt:
+kompiluje z `SILOWHISPER_STORE=1` i `VITE_STORE=1` (bez własnego updatera: `STORE_BUILD` w `lib.rs`, `UpdateBanner.tsx`),
+składa te same pliki co instalacja NSIS, pisze `AppxManifest.xml` (tożsamość z Partner Center, wersja `x.y.z.0`,
+`runFullTrust` + `microphone`, ikony z `src-tauri/icons`) i pakuje `makeappx` z Windows SDK. `-TestSign` dodaje kopię
+podpisaną lokalnym certyfikatem testowym (do `Add-AppxPackage`), `-PackOnly` pakuje bez kompilacji.
+Paczka dla Sklepu jest bez podpisu (Sklep podpisuje sam). Instrukcja wysyłki i teksty: `WYDANIE-0.5.2/msstore/SKLEP-MS.md` na pendrivie.
+
+**Ważne, znalezione w teście:** paczki MSIX **nie szukają DLL w `PATH`**. Silnik AI pokazał „nie znaleziono
+llama-server-impl.dll”. Poprawka: w paczce biblioteki llama.cpp leżą obok `ai-transkrypt-llama-server.exe`,
+a `llama_lib_dirs` sprawdza też folder programu (w NSIS go odfiltrowuje, bo tam tej DLL nie ma).
+
+Test paczki `-test.msix` na Windows 10 (nazwa rodziny `mizycki.Silowhisperr_by0z5978r2n6c`, zgodna z Partner Center):
+
+| Punkt | Wynik |
+|---|---|
+| Dane | Gdy `%APPDATA%\pl.hasz2k.ai-transkrypt` już istnieje, MSIX pisze i czyta tam (Parakeet pobrał się obok modeli wersji EXE); log w zwykłym `%LOCALAPPDATA%\…\logs\live.log` |
+| Parakeet (moduł z `WindowsApps`) | ✅ 65,4 s mowy w 10,8 s |
+| Mikrofon (uprawnienie w manifeście) | ✅ 21,5 s, Whisper Small na RX 5500 XT w 6,3 s |
+| Whisper Medium | ✅ 43,2 s w 23,3 s |
+| Asystent AI przez llama.cpp (Bielik) | ❌ przed poprawką DLL, ✅ po |
+| Napisy na żywo z tłumaczeniem | ✅ (wolno z Medium + Bielik + redakcja naraz na jednej karcie: 7–8 s na tłumaczenie) |
+| Zamknięcie okna w trakcie tłumaczenia | ✅ silnik AI znika (job object działa w paczce) |
+
+Sprawdzone w dokumentacji i kodzie, bez zmian: zapis tylko do AppData i Temp (folder paczki jest tylko do odczytu),
+rejestr tylko odczyt HKLM, program nie otwiera folderów danych w Eksploratorze. `unvirtualizedResources` celowo nie,
+bo według Microsoftu jest dla wybranych gier. Nowy użytkownik ze Sklepu ma dane w folderze paczki i traci je przy odinstalowaniu.
 
 ## (zrobione 2026-12-27) Windows: do zrobienia, beta 0.5.2 z językami i Parakeetem (2026-12-26)
 
