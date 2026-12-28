@@ -12,6 +12,8 @@
 
 [English](#-english) · [Polski](#-polski) · [Deutsch](#-deutsch)
 
+**🆕 0.5.2:** [Parakeet · 17 languages · meeting statistics](#whats-new-in-052) · [Nowości](#nowości-w-052) · [Neuigkeiten](#neu-in-052)
+
 ![SiloWhisper: live captions with translation](docs/img/live-captions.webp)
 
 </div>
@@ -22,8 +24,8 @@
 
 ### Table of contents
 
-- [Why SiloWhisper?](#why-silowhisper)
 - [What's new in 0.5.2](#whats-new-in-052)
+- [Why SiloWhisper?](#why-silowhisper)
 - [Free version and Pro](#free-version-and-pro)
 - [Features](#-features)
 - [How does it compare?](#how-does-it-compare)
@@ -36,22 +38,25 @@
 - [Reporting bugs](#-reporting-bugs)
 - [License](#-license)
 
-### Why SiloWhisper?
-
-SiloWhisper is an open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items. There is no cloud, no account and no upload. It is a private, offline alternative to Otter.ai, MacWhisper and Granola.
-
-Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for hardware acceleration. You do not need CUDA, Python, PyTorch, a subscription or API keys. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
-
 ### What's new in 0.5.2
 
-- **Parakeet, a second speech engine.** It runs on the processor, so it suits computers without a strong graphics card. Download it once (640 MB) in Settings. Whisper stays the default: in our two test conversations, Whisper Medium got more words right.
-- **17 recording languages** in the list, plus automatic detection. Before, the list had Polish, English and German.
-- **Meeting statistics** under the transcript: who spoke for how long, pauses, longest turn, keywords. They are counted from the transcript, without AI, and you can add them to the PDF and DOCX export.
+| 🦜 Parakeet | 🌍 17 languages | 📊 Meeting statistics |
+|---|---|---|
+| A second speech engine that runs on the processor. It suits computers without a strong graphics card. One 640 MB download in Settings.<br><br>Whisper stays the default: in our two test conversations, Whisper Medium got more words right. | Choose the recording language from a longer list, or let the app detect it. Before, the list had Polish, English and German. | Who spoke for how long, pauses, longest turn and keywords. Counted from the transcript, without AI. You can add them to the PDF and DOCX export. |
+
+**Also in this version**
+
 - **Better caption translation.** The model translates questions instead of answering them, and it no longer adds its own notes.
 - **Memory check for AI models.** The automatic choice skips an AI model that does not fit in memory next to Whisper. On a Mac with 8 GB, such a pair could freeze the system.
 - **Fewer false speakers.** Similar voices are merged more often.
 - **Labels on AI answers.** Text from the assistant is marked as AI-generated in the window, in exports and when you copy it. The app also warns you when text cleanup shortened the text.
 - **No more crash on Intel graphics.** On Intel HD 630 under Linux, the app could close in the middle of a transcription.
+
+### Why SiloWhisper?
+
+SiloWhisper is an open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items. There is no cloud, no account and no upload. It is a private, offline alternative to Otter.ai, MacWhisper and Granola.
+
+Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for hardware acceleration. You do not need CUDA, Python, PyTorch, a subscription or API keys. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
 
 ### Free version and Pro
 
@@ -343,8 +348,8 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 
 ### Spis treści
 
-- [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
 - [Nowości w 0.5.2](#nowości-w-052)
+- [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
 - [Wersja darmowa i Pro](#wersja-darmowa-i-pro)
 - [Funkcje](#-funkcje)
 - [Instalacja](#-instalacja)
@@ -355,20 +360,23 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 - [Zgłaszanie błędów](#-zgłaszanie-błędów)
 - [Licencja](#-licencja)
 
-### Dlaczego SiloWhisper?
-
-Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
-
 ### Nowości w 0.5.2
 
-- **Parakeet, drugi silnik mowy.** Działa na procesorze, więc nadaje się na komputery bez mocnej karty graficznej. Pobierasz go raz (640 MB) w Ustawieniach. Domyślny zostaje Whisper: w naszych dwóch testowych rozmowach Whisper Medium trafniej rozpoznawał słowa.
-- **17 języków nagrania** na liście i wykrywanie automatyczne. Wcześniej były tylko polski, angielski i niemiecki.
-- **Statystyki spotkania** pod transkrypcją: kto ile mówił, przerwy, najdłuższa wypowiedź, słowa kluczowe. Program liczy je z tekstu, bez AI. Możesz je dołączyć do PDF i DOCX.
+| 🦜 Parakeet | 🌍 17 języków | 📊 Statystyki spotkania |
+|---|---|---|
+| Drugi silnik mowy, który działa na procesorze. Nadaje się na komputery bez mocnej karty graficznej. Pobierasz go raz (640 MB) w Ustawieniach.<br><br>Domyślny zostaje Whisper: w naszych dwóch testowych rozmowach Whisper Medium trafniej rozpoznawał słowa. | Język nagrania wybierasz z dłuższej listy albo program wykrywa go sam. Wcześniej były tylko polski, angielski i niemiecki. | Kto ile mówił, przerwy, najdłuższa wypowiedź i słowa kluczowe. Program liczy je z tekstu, bez AI. Możesz je dołączyć do PDF i DOCX. |
+
+**Także w tej wersji**
+
 - **Lepsze tłumaczenie napisów.** Model tłumaczy pytania, zamiast na nie odpowiadać, i nie dopisuje własnych uwag.
 - **Kontrola pamięci dla modeli AI.** Automatyczny wybór pomija model AI, który nie zmieści się w pamięci obok Whispera. Na Macu z 8 GB taka para potrafiła zawiesić system.
 - **Mniej fałszywych mówców.** Podobne głosy są częściej łączone.
 - **Oznaczenia odpowiedzi AI.** Tekst asystenta jest oznaczony jako wygenerowany przez AI w oknie, w eksporcie i przy kopiowaniu. Program ostrzega też, gdy redakcja skróciła tekst.
 - **Koniec awarii na kartach Intel.** Na Intel HD 630 w Linuksie program potrafił się zamknąć w trakcie transkrypcji.
+
+### Dlaczego SiloWhisper?
+
+Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
 
 ### Wersja darmowa i Pro
 
@@ -635,8 +643,8 @@ Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/
 
 ### Inhaltsverzeichnis
 
-- [Warum SiloWhisper?](#warum-silowhisper)
 - [Neu in 0.5.2](#neu-in-052)
+- [Warum SiloWhisper?](#warum-silowhisper)
 - [Kostenlose Version und Pro](#kostenlose-version-und-pro)
 - [Funktionen](#-funktionen)
 - [Vergleich](#vergleich)
@@ -649,22 +657,25 @@ Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/
 - [Fehler melden](#-fehler-melden)
 - [Lizenz](#-lizenz)
 
-### Warum SiloWhisper?
-
-SiloWhisper ist eine Open-Source-Desktop-App für **Offline-Transkription** und **Besprechungsnotizen**. Sie wandelt Aufnahmen, Videodateien, Systemton und Mikrofon mit **Whisper** in Text um, und ein **lokales Sprachmodell** schreibt Zusammenfassungen und Aufgabenlisten: **ohne Cloud**, ohne Konto, ohne Upload. Eine private Offline-Alternative zu Otter.ai, MacWhisper und Granola.
-
-Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. SiloWhisper führt **whisper.cpp** (über `whisper-rs`) direkt auf deinem Rechner aus, sodass Interviews, Besprechungen und Vorlesungen auf deinem Computer bleiben. Die Hardwarebeschleunigung läuft nativ über **Vulkan** (mit CPU als Ausweichlösung) unter Linux und Windows und über **Metal** unter macOS. CUDA, Python, PyTorch, Abos oder API-Schlüssel sind nicht nötig. Ein optionaler **KI-Assistent** macht aus Transkripten Zusammenfassungen, Aufgabenlisten oder einen bereinigten Text, ebenfalls ohne dass etwas deinen Computer verlässt.
-
 ### Neu in 0.5.2
 
-- **Parakeet, eine zweite Sprach-Engine.** Sie läuft auf dem Prozessor und eignet sich für Computer ohne starke Grafikkarte. Du lädst sie einmal in den Einstellungen herunter (640 MB). Whisper bleibt Standard: In unseren zwei Testgesprächen erkannte Whisper Medium mehr Wörter richtig.
-- **17 Aufnahmesprachen** in der Liste und automatische Erkennung. Bisher waren es nur Polnisch, Englisch und Deutsch.
-- **Besprechungsstatistik** unter dem Transkript: wer wie lange sprach, Pausen, längster Beitrag, Schlüsselwörter. Sie wird ohne KI aus dem Transkript berechnet und lässt sich in PDF und DOCX übernehmen.
+| 🦜 Parakeet | 🌍 17 Sprachen | 📊 Besprechungsstatistik |
+|---|---|---|
+| Eine zweite Sprach-Engine, die auf dem Prozessor läuft. Gut für Computer ohne starke Grafikkarte. Einmal in den Einstellungen herunterladen (640 MB).<br><br>Whisper bleibt Standard: In unseren zwei Testgesprächen erkannte Whisper Medium mehr Wörter richtig. | Die Sprache der Aufnahme wählst du aus einer längeren Liste, oder die App erkennt sie selbst. Bisher waren es nur Polnisch, Englisch und Deutsch. | Wer wie lange sprach, Pausen, längster Beitrag und Schlüsselwörter. Ohne KI aus dem Transkript berechnet. Lässt sich in PDF und DOCX übernehmen. |
+
+**Außerdem in dieser Version**
+
 - **Bessere Übersetzung der Untertitel.** Das Modell übersetzt Fragen, statt sie zu beantworten, und fügt keine eigenen Anmerkungen mehr hinzu.
 - **Speicherprüfung für KI-Modelle.** Die automatische Auswahl überspringt ein KI-Modell, das neben Whisper nicht in den Speicher passt. Auf einem Mac mit 8 GB konnte ein solches Paar das System einfrieren.
 - **Weniger falsche Sprecher.** Ähnliche Stimmen werden häufiger zusammengefasst.
 - **Kennzeichnung von KI-Antworten.** Text des Assistenten ist im Fenster, im Export und beim Kopieren als KI-generiert gekennzeichnet. Die App warnt auch, wenn die Textbereinigung den Text gekürzt hat.
 - **Kein Absturz mehr auf Intel-Grafik.** Auf einer Intel HD 630 unter Linux konnte sich die App mitten in einer Transkription schließen.
+
+### Warum SiloWhisper?
+
+SiloWhisper ist eine Open-Source-Desktop-App für **Offline-Transkription** und **Besprechungsnotizen**. Sie wandelt Aufnahmen, Videodateien, Systemton und Mikrofon mit **Whisper** in Text um, und ein **lokales Sprachmodell** schreibt Zusammenfassungen und Aufgabenlisten: **ohne Cloud**, ohne Konto, ohne Upload. Eine private Offline-Alternative zu Otter.ai, MacWhisper und Granola.
+
+Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. SiloWhisper führt **whisper.cpp** (über `whisper-rs`) direkt auf deinem Rechner aus, sodass Interviews, Besprechungen und Vorlesungen auf deinem Computer bleiben. Die Hardwarebeschleunigung läuft nativ über **Vulkan** (mit CPU als Ausweichlösung) unter Linux und Windows und über **Metal** unter macOS. CUDA, Python, PyTorch, Abos oder API-Schlüssel sind nicht nötig. Ein optionaler **KI-Assistent** macht aus Transkripten Zusammenfassungen, Aufgabenlisten oder einen bereinigten Text, ebenfalls ohne dass etwas deinen Computer verlässt.
 
 ### Kostenlose Version und Pro
 
