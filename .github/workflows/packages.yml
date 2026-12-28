@@ -1,6 +1,6 @@
 # Buduje paczki do wydania dla Linuksa i Windows (macOS powstaje na Macu, docs/MAC.md).
 # Start: push na gałąź release/<wersja> albo ręcznie. Wynik: artefakty przebiegu, bez publikowania wydania.
-# Paczki są bez podpisu aktualizacji: klucz ma tylko właściciel i podpisuje je u siebie (docs/PLAN.md).
+# Paczki są bez podpisu aktualizacji: klucz ma tylko właściciel i podpisuje je u siebie.
 name: Packages (Linux, Windows)
 
 on:

@@ -1,5 +1,5 @@
 //! Wbudowany silnik rozpoznawania mowy macOS 26+ (SpeechAnalyzer) jako opcja zamiast Whispera.
-//! Tylko angielski i niemiecki; nie zna polskiego i nie korzysta ze słownika (docs/apple-speech-proba.md).
+//! Tylko angielski i niemiecki; nie zna polskiego i nie korzysta ze słownika.
 //! Sidecar `ai-transkrypt-apple-speech` z sidecars/apple-speech (scripts/build-apple-speech.sh).
 
 use std::sync::atomic::{AtomicBool, Ordering};

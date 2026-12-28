@@ -1,6 +1,6 @@
 //! Parakeet TDT 0.6B v3 (NVIDIA) jako opcja zamiast Whispera przy transkrypcji plików.
-//! Działa na samym procesorze: robi mniej błędów niż Whisper Small i jest od niego szybszy
-//! (pomiar w docs/PLAN.md). Nie korzysta ze słownika i nie podaje wykrytego języka.
+//! Działa na samym procesorze: robi mniej błędów niż Whisper Small i jest od niego szybszy.
+//! Nie korzysta ze słownika i nie podaje wykrytego języka.
 //! Liczy go ten sam sidecar co mówców (sherpa-onnx, sidecars/diarize/src/asr.rs).
 
 use std::path::{Path, PathBuf};

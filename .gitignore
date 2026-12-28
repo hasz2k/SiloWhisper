@@ -116,3 +116,14 @@ sidecars/apple-speech/.build/
 
 # Python
 __pycache__/
+
+# Dokumenty robocze: osobne prywatne repozytorium
+docs/HANDOFF.md
+docs/PLAN.md
+docs/PROMOTION.md
+docs/WORKFLOW.md
+docs/DESIGN.md
+docs/apple-speech-proba.md
+docs/design/
+docs/superpowers/
+docs/promo/
