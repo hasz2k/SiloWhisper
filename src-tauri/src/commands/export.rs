@@ -141,7 +141,7 @@ fn labeled_cues(segments: &[TranscriptSegment], names: &[String]) -> Vec<Cue> {
     out
 }
 
-fn build_srt(segments: &[TranscriptSegment], names: &[String]) -> String {
+pub(crate) fn build_srt(segments: &[TranscriptSegment], names: &[String]) -> String {
     let mut out = String::new();
     for (idx, cue) in labeled_cues(segments, names).iter().enumerate() {
         out.push_str(&format!(

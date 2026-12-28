@@ -45,9 +45,10 @@ pub fn assess_fit(need_gb: f32, info: &SystemInfo) -> Fit {
     }
     if info.unified_memory {
         // macOS oddaje GPU ok. 2/3 RAM; reszta musi zostać dla systemu i aplikacji.
+        // Powyżej 0,7 komputer staje: Bielik 4.5B (6,05 GB) na M1 z 8 GB (2026-12-26).
         return if need_gb <= ram * 0.55 {
             Fit::Ok
-        } else if need_gb <= ram * 0.85 {
+        } else if need_gb <= ram * 0.7 {
             Fit::Tight
         } else {
             Fit::Insufficient
@@ -68,6 +69,25 @@ pub fn assess_fit(need_gb: f32, info: &SystemInfo) -> Fit {
         Fit::Tight
     } else {
         Fit::Insufficient
+    }
+}
+
+/// Pamięć przy wyborze modelu AI: komputer i to, co działa obok (Whisper przy napisach na żywo).
+pub struct Memory {
+    pub info: SystemInfo,
+    pub extra_gb: f32,
+}
+
+impl Memory {
+    /// Model mieści się razem z resztą. Mały model, który sam mieści się z zapasem, przechodzi zawsze.
+    pub fn fits(&self, need_gb: f32) -> bool {
+        assess_fit(need_gb + self.extra_gb, &self.info) != Fit::Insufficient || assess_fit(need_gb, &self.info) == Fit::Ok
+    }
+
+    /// Na Macu z układem Apple za duży model zatrzymuje cały komputer, więc nie wczytujemy go nawet na życzenie.
+    /// Gdzie indziej nadmiar trafia do RAM i działa, tylko wolniej.
+    pub fn may_load(&self, need_gb: f32) -> bool {
+        self.fits(need_gb) || !self.info.unified_memory
     }
 }
 
@@ -209,6 +229,20 @@ mod tests {
         assert_eq!(assess_fit(5.6, &pc), Fit::Ok);
         assert_eq!(assess_fit(9.4, &pc), Fit::Tight);
         assert_eq!(assess_fit(14.0, &pc), Fit::Insufficient);
+    }
+
+    #[test]
+    fn bielik_does_not_fit_8gb_mac() {
+        assert_eq!(assess_fit(6200.0 / 1024.0, &mac(8.0)), Fit::Insufficient);
+        let live = |ram| Memory { info: mac(ram), extra_gb: 2400.0 / 1024.0 };
+        let (qwen3, qwen7, bielik) = (3000.0 / 1024.0, 5600.0 / 1024.0, 6200.0 / 1024.0);
+        assert!(live(8.0).may_load(qwen3));
+        assert!(!live(8.0).may_load(qwen7)); // sam się mieści, z Whisperem Medium już nie
+        assert!(!live(8.0).may_load(bielik));
+        assert!(live(16.0).may_load(bielik));
+        // Poza Makiem wybór użytkownika zostaje, automat i tak woli model, który się mieści.
+        let pc = Memory { info: SystemInfo { ram_gb: 7.7, gpu_vram_gb: None, unified_memory: false }, extra_gb: 2.3 };
+        assert!(!pc.fits(bielik) && pc.may_load(bielik) && pc.fits(qwen3));
     }
 
     #[test]

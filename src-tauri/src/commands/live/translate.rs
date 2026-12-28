@@ -1,7 +1,10 @@
 //! Tłumaczenie napisów na żywo lokalnym modelem AI (ten sam wybór co asystent: Ollama albo GGUF przez llama-server).
 //! Osobny wątek: odbiera kawałki z wątku napisów, zaległe tłumaczy razem i wysyła zdarzenie `live-translation`.
 use crate::commands::model::AVAILABLE_LLM_MODELS;
-use crate::commands::summarize::{best_gguf, choose_backend, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX};
+use crate::commands::summarize::{
+    best_gguf, choose_backend, is_available, no_backend_error, ollama_tags, spawn_sidecar, BackendChoice, OLLAMA_BASE_URL, OLLAMA_ID_PREFIX,
+};
+use crate::commands::system::{system_info, Memory};
 use anyhow::{anyhow, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -37,10 +40,12 @@ pub struct Fallback {
     pub used: String,
     /// Wybrano model z Ollamy, a Ollama nie odpowiada. `false`: wybranego modelu nie ma.
     pub ollama_off: bool,
+    /// Wybrany model jest, ale razem z Whisperem nie zmieści się w pamięci.
+    pub low_memory: bool,
 }
 
 /// `None`: tłumaczy wybrany model albo użytkownik zostawił wybór programowi.
-fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool) -> Option<Fallback> {
+fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool, available: bool) -> Option<Fallback> {
     let wanted_id = preferred.filter(|p| !p.is_empty())?;
     let (used_id, used_name) = match used {
         BackendChoice::Ollama(name) => (format!("{OLLAMA_ID_PREFIX}{name}"), name.clone()),
@@ -53,7 +58,7 @@ fn fallback(preferred: Option<&str>, used: &BackendChoice, ollama_running: bool)
     let wanted = from_ollama
         .or_else(|| AVAILABLE_LLM_MODELS.iter().find(|m| m.id == wanted_id).map(|m| m.name))
         .unwrap_or(wanted_id);
-    Some(Fallback { wanted: wanted.to_string(), used: used_name, ollama_off: from_ollama.is_some() && !ollama_running })
+    Some(Fallback { wanted: wanted.to_string(), used: used_name, ollama_off: from_ollama.is_some() && !ollama_running, low_memory: available })
 }
 
 /// Dokąd wysyłać zapytania.
@@ -81,8 +86,11 @@ pub fn system_prompt(target: &str) -> String {
 }
 
 /// Sam bieżący tekst, bez poprzednich fragmentów: małe modele myliły kontekst z tekstem do tłumaczenia.
-pub fn user_prompt(current: &str) -> String {
-    current.to_string()
+/// Polecenie przed tekstem, bo na gołe „What is the capital of France?” albo „napisz wiersz” model
+/// odpowiadał, zamiast tłumaczyć. Cudzysłów, nie znaczniki `<text>`: przy nich Bielik 4.5B dopisywał
+/// uwagi do 7 z 34 napisów, przy cudzysłowie do żadnego (2026-12-26).
+pub fn user_prompt(target: &str, current: &str) -> String {
+    format!("Translate into {target}: \"{current}\"")
 }
 
 /// Zabiera z kolejki wszystko, co czeka. Zwraca kawałki do tłumaczenia (ich id i złączony tekst);
@@ -136,7 +144,7 @@ pub fn clean_output(raw: &str) -> String {
     if let Some(end) = s.find("</think>") {
         s = s[end + "</think>".len()..].trim();
     }
-    let s = s.trim_start_matches("<current>").trim_end_matches("</current>").trim();
+    let s = strip_label(s);
     let quoted = s.len() >= 2
         && ((s.starts_with('"') && s.ends_with('"')) || (s.starts_with('„') && s.ends_with('”')));
     let s = if quoted {
@@ -146,7 +154,58 @@ pub fn clean_output(raw: &str) -> String {
     } else {
         s
     };
-    s.trim().to_string()
+    strip_word_class(strip_echoed_note(s)).trim().to_string()
+}
+
+/// Odpowiedź w stylu słownika („Madden (noun)\n\nTranslation: Madden”): zostaje tekst po ostatniej etykiecie
+/// na początku wiersza. Etykieta w środku zdania to zwykła treść.
+fn strip_label(s: &str) -> &str {
+    const LABELS: [&str; 3] = ["Translation:", "Tłumaczenie:", "Übersetzung:"];
+    let mut result = s;
+    let mut start = 0;
+    for line in s.split_inclusive('\n') {
+        let text = line.trim_start();
+        if let Some(label) = LABELS.iter().find(|l| text.starts_with(**l)) {
+            let after = s[start + (line.len() - text.len()) + label.len()..].trim();
+            // Pusta etykieta: tłumaczenie stoi przed nią.
+            result = if after.is_empty() { s[..start].trim() } else { after };
+        }
+        start += line.len();
+    }
+    result
+}
+
+/// Usuwa z końca nazwę części mowy albo rodzaju słowa, np. „(noun)”. Inne nawiasy zostają.
+fn strip_word_class(s: &str) -> &str {
+    const CLASSES: [&str; 18] = [
+        "noun", "proper noun", "verb", "adjective", "adverb", "name", "surname", "rzeczownik", "czasownik", "przymiotnik",
+        "przysłówek", "imię", "nazwisko", "nazwa własna", "substantiv", "adjektiv", "eigenname", "nachname",
+    ];
+    let t = s.trim_end();
+    let Some((before, class)) = t.strip_suffix(')').and_then(|t| t.rsplit_once('(')) else { return s };
+    if CLASSES.contains(&class.trim().to_lowercase().as_str()) {
+        before.trim_end()
+    } else {
+        s
+    }
+}
+
+/// Usuwa dopisek w nawiasie na końcu, który powtarza polecenie, np. „(no quotes, no explanations)”.
+/// Nawias w środku zdania i nawiasy bez słów z polecenia (np. „(applause)”) zostają.
+fn strip_echoed_note(s: &str) -> &str {
+    let t = s.trim_end();
+    let open = match t.chars().last() {
+        Some(')') => t.rfind('('),
+        Some(']') => t.rfind('['),
+        _ => None,
+    };
+    let Some(open) = open else { return s };
+    let note = t[open..].to_lowercase();
+    if ["quote", "note", "explanation", "translat"].iter().any(|w| note.contains(w)) {
+        t[..open].trim_end()
+    } else {
+        s
+    }
 }
 
 /// Cyrylica albo znaki chińskie, japońskie i koreańskie (także ich interpunkcja). W tłumaczeniu na pl, en i de to błąd:
@@ -163,9 +222,9 @@ const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Wątek tłumacza: działa do ustawienia `stop` albo zamknięcia kanału. Błędy idą jako `live-translation-error`,
 /// a nazwa wczytywanego modelu jako `live-translation-loading` (pusta: koniec wczytywania).
-pub fn run(app: AppHandle, preferred_llm: Option<String>, device: Option<String>, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
+pub fn run(app: AppHandle, preferred_llm: Option<String>, device: Option<String>, whisper_gb: f32, target: String, rx: Receiver<Piece>, stop: Arc<AtomicBool>) {
     tauri::async_runtime::block_on(async move {
-        let result = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), &target, &rx, &stop).await;
+        let result = run_inner(&app, preferred_llm.as_deref(), device.as_deref(), whisper_gb, &target, &rx, &stop).await;
         let _ = app.emit("live-translation-loading", "");
         if let Err(e) = result {
             // Stop w trakcie wczytywania przerywa start modelu: to nie jest błąd.
@@ -183,6 +242,7 @@ async fn run_inner(
     app: &AppHandle,
     preferred_llm: Option<&str>,
     device: Option<&str>,
+    whisper_gb: f32,
     target: &str,
     rx: &Receiver<Piece>,
     stop: &Arc<AtomicBool>,
@@ -190,10 +250,11 @@ async fn run_inner(
     let target_name = lang_name(target).ok_or_else(|| anyhow!("Nieobsługiwany język tłumaczenia: {target}"))?;
     let tags = ollama_tags().await;
     let mut child = None;
-    let choice = choose_backend(app, preferred_llm, tags.as_deref(), best_gguf(target));
+    let choice = choose_backend(app, preferred_llm, tags.as_deref(), best_gguf(target), &Memory { info: system_info(), extra_gb: whisper_gb });
+    let available = preferred_llm.is_some_and(|id| is_available(app, id, tags.as_deref()));
     // Przed startem modelu, bo jego wczytywanie trwa.
-    if let Some(f) = choice.as_ref().and_then(|c| fallback(preferred_llm, c, tags.is_some())) {
-        super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {})", f.used, f.wanted, f.ollama_off));
+    if let Some(f) = choice.as_ref().and_then(|c| fallback(preferred_llm, c, tags.is_some(), available)) {
+        super::log_line(&format!("tłumacz: zapasowy model „{}” zamiast „{}” (Ollama nie odpowiada: {}, za mało pamięci: {})", f.used, f.wanted, f.ollama_off, f.low_memory));
         let _ = app.emit("live-translation-fallback", f);
     }
     let started = Instant::now();
@@ -216,7 +277,7 @@ async fn run_inner(
             child = Some(c);
             Endpoint::OpenAi { base_url, model }
         }
-        None => return Err(anyhow!("Brak modelu AI do tłumaczenia. Pobierz model w Ustawieniach albo uruchom Ollamę.")),
+        None => return Err(no_backend_error(app)),
     };
     super::log_line(&format!("tłumacz: {endpoint:?}, cel {target}, model gotowy po {} ms", started.elapsed().as_millis()));
     let _ = app.emit("live-translation-loading", "");
@@ -263,8 +324,8 @@ fn log_unfinished(in_flight: usize, queue: &mut Vec<Piece>, rx: &Receiver<Piece>
 }
 
 /// Jedno zapytanie do modelu. `None`: Stop przerwał czekanie (porzucone połączenie kończy generowanie).
-async fn ask(client: &reqwest::Client, endpoint: &Endpoint, system: &str, text: &str, stop: &AtomicBool) -> Result<Option<String>> {
-    let (url, payload) = request(endpoint, system, &user_prompt(text));
+async fn ask(client: &reqwest::Client, endpoint: &Endpoint, system: &str, target_name: &str, text: &str, stop: &AtomicBool) -> Result<Option<String>> {
+    let (url, payload) = request(endpoint, system, &user_prompt(target_name, text));
     let send = async {
         let resp = client.post(&url).json(&payload).send().await?;
         let status = resp.status();
@@ -309,13 +370,13 @@ async fn translate_loop(
             continue;
         };
         let started = Instant::now();
-        let Some(mut translated) = ask(&client, endpoint, &system, &text, stop).await? else {
+        let Some(mut translated) = ask(&client, endpoint, &system, target_name, &text, stop).await? else {
             log_unfinished(ids.len(), &mut queue, rx, target);
             return Ok(());
         };
         if has_foreign_script(&translated) {
             super::log_line(&format!("tłumacz: obce znaki, ponawiam: {}", super::for_log(&translated)));
-            match ask(&client, endpoint, &strict, &text, stop).await? {
+            match ask(&client, endpoint, &strict, target_name, &text, stop).await? {
                 None => {
                     log_unfinished(ids.len(), &mut queue, rx, target);
                     return Ok(());
@@ -340,6 +401,7 @@ async fn translate_loop(
 mod tests {
     use super::*;
     use crate::commands::summarize::choose_backend_in;
+    use crate::commands::system::SystemInfo;
 
     fn piece(id: u64, text: &str, lang: &str) -> Piece {
         Piece { id, text: text.into(), lang: lang.into() }
@@ -362,7 +424,7 @@ mod tests {
     fn prompt_has_only_the_current_text() {
         // Mały model (Qwen 3B, test na Macu 2026-12-18) z poprzednim fragmentem w prompcie
         // potrafił przetłumaczyć ponownie poprzedni fragment zamiast bieżącego.
-        assert_eq!(user_prompt("Hi there."), "Hi there.");
+        assert_eq!(user_prompt("Polish", "Hi there."), "Translate into Polish: \"Hi there.\"");
         assert!(!system_prompt("Polish").contains("previous"));
         assert!(system_prompt("Polish").contains("into Polish"));
         assert_eq!(lang_name("de"), Some("German"));
@@ -383,19 +445,29 @@ mod tests {
     fn reports_a_fallback_model_with_the_reason() {
         let qwen = &AVAILABLE_LLM_MODELS[0];
         let gguf = BackendChoice::Gguf("x.gguf".into(), qwen);
-        let off = fallback(Some("ollama:gemma4:e4b"), &gguf, false).unwrap();
-        assert_eq!(off, Fallback { wanted: "gemma4:e4b".into(), used: qwen.name.into(), ollama_off: true });
+        let off = fallback(Some("ollama:gemma4:e4b"), &gguf, false, false).unwrap();
+        assert_eq!(off, Fallback { wanted: "gemma4:e4b".into(), used: qwen.name.into(), ollama_off: true, low_memory: false });
         // Ollama działa, ale modelu już w niej nie ma.
-        let removed = fallback(Some("ollama:gemma4:e4b"), &BackendChoice::Ollama("qwen3.5:9b".into()), true).unwrap();
+        let removed = fallback(Some("ollama:gemma4:e4b"), &BackendChoice::Ollama("qwen3.5:9b".into()), true, false).unwrap();
         assert_eq!((removed.used.as_str(), removed.ollama_off), ("qwen3.5:9b", false));
         // Usunięty plik GGUF: nazwa modelu zamiast id, niezależnie od Ollamy.
-        let file = fallback(Some("bielik-4.5b"), &gguf, false).unwrap();
-        assert!(file.wanted.starts_with("Bielik 4.5B") && !file.ollama_off);
+        let file = fallback(Some("bielik-4.5b"), &gguf, false, false).unwrap();
+        assert!(file.wanted.starts_with("Bielik 4.5B") && !file.ollama_off && !file.low_memory);
+        // Plik jest, a działa inny model: wybrany był za duży.
+        assert!(fallback(Some("bielik-4.5b"), &gguf, false, true).unwrap().low_memory);
         // Wybrany model albo wybór automatyczny: bez informacji.
-        assert_eq!(fallback(Some(qwen.id), &gguf, false), None);
-        assert_eq!(fallback(Some("ollama:a"), &BackendChoice::Ollama("a".into()), true), None);
-        assert_eq!(fallback(None, &gguf, false), None);
-        assert_eq!(fallback(Some(""), &gguf, false), None);
+        assert_eq!(fallback(Some(qwen.id), &gguf, false, true), None);
+        assert_eq!(fallback(Some("ollama:a"), &BackendChoice::Ollama("a".into()), true, true), None);
+        assert_eq!(fallback(None, &gguf, false, false), None);
+        assert_eq!(fallback(Some(""), &gguf, false, false), None);
+    }
+
+    fn mac(ram_gb: f32) -> Memory {
+        Memory { info: SystemInfo { ram_gb, gpu_vram_gb: None, unified_memory: true }, extra_gb: 2400.0 / 1024.0 }
+    }
+
+    fn roomy() -> Memory {
+        mac(64.0)
     }
 
     /// Bez Ollamy i bez pobranych modeli nie ma czym tłumaczyć: `run_inner` zgłasza wtedy „Tłumaczenie niedostępne”.
@@ -404,9 +476,9 @@ mod tests {
         let empty = std::env::temp_dir().join(format!("silowhisper-no-models-{}", std::process::id()));
         std::fs::create_dir_all(&empty).unwrap();
         for preferred in [None, Some("ollama:gemma4:e4b"), Some("bielik-4.5b")] {
-            assert!(choose_backend_in(Some(&empty), preferred, None, None).is_none());
-            assert!(choose_backend_in(Some(&empty), preferred, Some(&[]), None).is_none());
-            assert!(choose_backend_in(None, preferred, None, None).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, None, None, &roomy()).is_none());
+            assert!(choose_backend_in(Some(&empty), preferred, Some(&[]), None, &roomy()).is_none());
+            assert!(choose_backend_in(None, preferred, None, None, &roomy()).is_none());
         }
         std::fs::remove_dir(&empty).unwrap();
     }
@@ -424,14 +496,23 @@ mod tests {
             f.write_all(b"GGUF").unwrap();
             f.set_len(spec.size_bytes).unwrap();
         };
-        let picked = |target: &str| match choose_backend_in(Some(&dir), Some("ollama:gemma4:e4b"), None, best_gguf(target)) {
+        let choose = |preferred: &str, target: &str, memory: Memory| match choose_backend_in(Some(&dir), Some(preferred), None, best_gguf(target), &memory) {
             Some(BackendChoice::Gguf(_, spec)) => spec.id,
             _ => "brak",
         };
+        let picked = |target: &str| choose("ollama:gemma4:e4b", target, roomy());
         install("qwen2.5-3b");
         assert_eq!(picked("pl"), "qwen2.5-3b");
         install("bielik-4.5b");
         assert_eq!((picked("pl"), picked("de"), picked("en")), ("bielik-4.5b", "qwen2.5-3b", "qwen2.5-3b"));
+        // Mac z 8 GB: ani automat, ani wybór ręczny nie wczyta Bielika obok Whispera Medium.
+        assert_eq!((choose("", "pl", mac(8.0)), choose("bielik-4.5b", "pl", mac(8.0))), ("qwen2.5-3b", "qwen2.5-3b"));
+        assert_eq!(choose("bielik-4.5b", "de", mac(16.0)), "bielik-4.5b");
+        // Sam Bielik na takim Macu: lepiej błąd niż zatrzymany komputer. Na PC nadal działa.
+        std::fs::remove_file(dir.join(AVAILABLE_LLM_MODELS[0].filename)).unwrap();
+        assert_eq!(choose("bielik-4.5b", "pl", mac(8.0)), "brak");
+        let pc = Memory { info: SystemInfo { ram_gb: 7.7, gpu_vram_gb: None, unified_memory: false }, extra_gb: 2.3 };
+        assert_eq!(choose("", "pl", pc), "bielik-4.5b");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -548,7 +629,7 @@ mod tests {
             println!("wczytanie: {} ms", t.elapsed().as_millis());
             let t = Instant::now();
             let endpoint = Endpoint::Ollama { model: model.clone() };
-            let text = ask(&reqwest::Client::new(), &endpoint, &system_prompt("Polish"), "Good morning, captain.", &stop).await.unwrap().unwrap();
+            let text = ask(&reqwest::Client::new(), &endpoint, &system_prompt("Polish"), "Polish", "Good morning, captain.", &stop).await.unwrap().unwrap();
             println!("pierwsze tłumaczenie: {} ms: {text}", t.elapsed().as_millis());
             assert!(load_ollama(OLLAMA_BASE_URL, "nie-ma-takiego-modelu", &stop).await.is_err());
         });
@@ -559,8 +640,41 @@ mod tests {
         assert_eq!(clean_output("\"Dzień dobry.\""), "Dzień dobry.");
         assert_eq!(clean_output("„Dzień dobry.”"), "Dzień dobry.");
         assert_eq!(clean_output("<think>hmm</think>\nHallo."), "Hallo.");
-        assert_eq!(clean_output("<current>Hallo.</current>"), "Hallo.");
         assert_eq!(clean_output("Ala ma \"kota\""), "Ala ma \"kota\"");
+    }
+
+    #[test]
+    fn drops_echoed_instructions() {
+        // Bielik 4.5B dokleił fragment polecenia (log alfy 0.5.2, 2026-12-21).
+        assert_eq!(
+            clean_output("One of the biggest changes is that\n\n(no quotes, no explanations)"),
+            "One of the biggest changes is that"
+        );
+        assert_eq!(clean_output("Hallo zusammen. (Note: translated from Polish)"), "Hallo zusammen.");
+        assert_eq!(clean_output("Good morning.\n[No explanations]"), "Good morning.");
+        // Nawiasy z treści wypowiedzi zostają.
+        assert_eq!(clean_output("We met (briefly) yesterday."), "We met (briefly) yesterday.");
+        assert_eq!(clean_output("Thank you. (applause)"), "Thank you. (applause)");
+        assert_eq!(clean_output("Read the note (in red) and sign."), "Read the note (in red) and sign.");
+        assert_eq!(clean_output("Done (see notes). Bye [no notes]"), "Done (see notes). Bye");
+        // Sam dopisek bez tłumaczenia: nic nie zostaje.
+        assert_eq!(clean_output("(no quotes, no explanations)"), "");
+    }
+
+    #[test]
+    fn drops_dictionary_style_extras() {
+        // Bielik 4.5B na pojedyncze słowo (Windows, 2026-12-26).
+        assert_eq!(clean_output("Madden (noun)\n\nTranslation: Madden (nazwisko)"), "Madden");
+        assert_eq!(clean_output("Translation: Dzień dobry."), "Dzień dobry.");
+        assert_eq!(clean_output("Tłumaczenie: \"Dzień dobry.\""), "Dzień dobry.");
+        assert_eq!(clean_output("Übersetzung: Guten Tag."), "Guten Tag.");
+        assert_eq!(clean_output("Stay (verb)"), "Stay");
+        // Pusta etykieta na końcu nie kasuje tłumaczenia.
+        assert_eq!(clean_output("Dzień dobry.\nTranslation:"), "Dzień dobry.");
+        // Zwykła treść zostaje: etykieta w środku zdania, inne nawiasy, kilka wierszy.
+        assert_eq!(clean_output("The best translation: none."), "The best translation: none.");
+        assert_eq!(clean_output("Thank you. (applause)"), "Thank you. (applause)");
+        assert_eq!(clean_output("Pierwsze zdanie.\n\nDrugie zdanie."), "Pierwsze zdanie.\n\nDrugie zdanie.");
     }
 
     /// Prawdziwy model: Ollama (LIVE_TEST_OLLAMA=nazwa) albo serwer OpenAI (LIVE_TEST_OPENAI=http://127.0.0.1:port).

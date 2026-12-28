@@ -30,7 +30,8 @@ if (@(Get-WhisperCaches | Where-Object { -not (Test-Optimized $_) }).Count -gt 0
   Get-WhisperCaches | Where-Object { -not (Test-Optimized $_) } | Remove-Item
 }
 $count = git rev-list --count HEAD
-$version = "0.5.1-$count"  # higher than the released 0.5.0, so the beta offers no "update" to it
+# Same as on Linux and macOS: higher than the last release, so the beta offers no "update" to an older version.
+$version = "$((Get-Content package.json -Raw | ConvertFrom-Json).version)-alpha.$count"
 $config = @"
 {
   "productName": "SiloWhisper Beta",

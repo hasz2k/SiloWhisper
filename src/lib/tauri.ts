@@ -104,6 +104,8 @@ export type TranscriptionResult = {
   segments: TranscriptSegment[];
   /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms). */
   speakers_limit_ms?: number;
+  /** Język nagrania: wybrany albo wykryty przez Whispera. */
+  language?: string;
 };
 
 /** Licencja Pro (dane z podpisanego klucza). */
@@ -156,8 +158,8 @@ export async function transcribeFile(
   });
 }
 
-/** Silnik rozpoznawania mowy: Whisper albo wbudowany silnik macOS 26+ (tylko EN/DE, bez słownika). */
-export type Engine = "whisper" | "apple";
+/** Silnik rozpoznawania mowy: Whisper, Parakeet (procesor, bez słownika) albo wbudowany silnik macOS 26+ (tylko EN/DE, bez słownika). */
+export type Engine = "whisper" | "parakeet" | "apple";
 
 /** Języki, które przepisuje silnik macOS (reszta idzie do Whispera). */
 export const APPLE_LANGUAGES = ["en", "de"];
@@ -319,6 +321,8 @@ export interface LiveFallback {
   wanted: string;
   used: string;
   ollamaOff: boolean;
+  /** Wybrany model jest, ale nie zmieści się w pamięci obok Whispera. */
+  lowMemory: boolean;
 }
 
 /** Czy ten system ma napisy na żywo (wersja testowa). */
@@ -409,6 +413,11 @@ export type SummaryProgressPayload = {
   total: number;
 };
 
+/** Pliki modelu Parakeet, pobierane razem. */
+export async function listParakeetModels(): Promise<WhisperModelInfo[]> {
+  return invoke<WhisperModelInfo[]>("list_parakeet_models");
+}
+
 /** Modele rozpoznawania mówców (segmentacja + głos), pobierane razem. */
 export async function listDiarizationModels(): Promise<WhisperModelInfo[]> {
   return invoke<WhisperModelInfo[]>("list_diarization_models");
@@ -438,6 +447,8 @@ export async function summarizeTranscript(
 export interface SummaryResult {
   text: string;
   preview: boolean;
+  /** Tylko „Redakcja”: model skrócił tekst i tyle procent z niego zostało. */
+  shortened_percent: number | null;
 }
 
 export async function cancelSummary(): Promise<void> {

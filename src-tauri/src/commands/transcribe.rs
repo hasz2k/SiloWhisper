@@ -1,6 +1,6 @@
 use crate::audio::decode::decode_to_16k_mono;
 use crate::commands::apple_speech::{self, Engine};
-use crate::commands::{capture_mix, devices, diarize, license};
+use crate::commands::{capture_mix, devices, diarize, license, parakeet};
 use crate::commands::usage::{grant, remaining_in, Feature, Usage, FREE_LIMITS_ENABLED};
 use crate::commands::vad::{self, Span};
 use crate::commands::model::{find_model_spec, is_model_file_valid, models_dir, AVAILABLE_MODELS};
@@ -118,6 +118,9 @@ pub struct TranscriptionResult {
     /// Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms); brak = całe nagranie albo bez diaryzacji.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speakers_limit_ms: Option<u64>,
+    /// Język nagrania: wybrany przez użytkownika albo wykryty przez Whispera; brak = nieznany.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 // Funkcja trampoliny – wywoływana przez Whisper w trakcie obliczeń
@@ -191,7 +194,12 @@ pub async fn transcribe_file(
 ) -> Result<TranscriptionResult, String> {
     let speakers = diarize.unwrap_or(false).then_some(num_speakers.filter(|n| *n > 0));
     // Silnik macOS tylko na wyraźny wybór użytkownika i tylko dla EN/DE; resztę robi Whisper.
-    let engine = apple_speech::engine_for(cfg!(target_os = "macos"), engine.as_deref() == Some("apple"), &language, true);
+    // Parakeet też tylko na wyraźny wybór; języki, których nie zna, przepisuje Whisper.
+    let engine = if engine.as_deref() == Some("parakeet") && parakeet::supports(&language) {
+        Engine::Parakeet
+    } else {
+        apple_speech::engine_for(cfg!(target_os = "macos"), engine.as_deref() == Some("apple"), &language, true)
+    };
     transcribe_inner(app, path, language, model_id, vocabulary, vad.unwrap_or(true), speakers, engine, device)
     .await
     .map_err(|e| e.to_string())
@@ -233,7 +241,10 @@ async fn transcribe_inner(
     let models_dir = models_dir(&app)?;
 
     let model_path = resolve_whisper_model(&models_dir, model_id.as_deref());
-    // Silnik macOS nie potrzebuje modelu Whisper.
+    if engine == Engine::Parakeet && parakeet::model_paths(&models_dir).is_none() {
+        return Err(anyhow!("Brak modelu Parakeet. Pobierz go w Ustawieniach."));
+    }
+    // Silnik macOS i Parakeet nie potrzebują modelu Whisper.
     if engine == Engine::Whisper && model_path.is_none() {
         return Err(anyhow!(
             "Brak poprawnego modelu Whisper w {}. Pobierz model ponownie w menedżerze modeli.",
@@ -293,12 +304,17 @@ async fn transcribe_inner(
     let audio_ms = inputs.iter().map(|i| i.audio.len()).sum::<usize>() / 16;
     let engine_name = match (&engine, &model_path) {
         (Engine::Whisper, Some(p)) => p.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+        (Engine::Parakeet, _) => "Parakeet v3".to_string(),
         _ => "silnik macOS".to_string(),
     };
+    let device = if engine == Engine::Parakeet { Some("cpu".to_string()) } else { device };
     let device_name = device.clone().filter(|d| !d.is_empty()).unwrap_or_else(|| "auto".into());
     let started = std::time::Instant::now();
-    let parts = match engine {
-        Engine::Apple => run_apple(&app, &inputs, &language, &cancel_flag).await?,
+    let chosen = Some(language.clone()).filter(|l| !l.is_empty());
+    let (parts, detected) = match engine {
+        Engine::Apple => (run_apple(&app, &inputs, &language, &cancel_flag).await?, None),
+        // Model nie podaje, jaki język usłyszał.
+        Engine::Parakeet => (run_parakeet(&app, &models_dir, &inputs, &cancel_flag).await?, None),
         Engine::Whisper => {
             let model_path = model_path.ok_or_else(|| anyhow!("Brak poprawnego modelu Whisper."))?;
             let app_progress = app.clone();
@@ -362,7 +378,7 @@ async fn transcribe_inner(
         let text = segments.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
         (text, segments)
     });
-    Ok(TranscriptionResult { text, segments, speakers_limit_ms })
+    Ok(TranscriptionResult { text, segments, speakers_limit_ms, language: chosen.or(detected) })
 }
 
 /// Przygotowuje dźwięk do transkrypcji. `None`: nie ma w nim mowy.
@@ -408,6 +424,35 @@ async fn run_apple(
     Ok(out)
 }
 
+/// Jak `run_apple`, ale modelem Parakeet na procesorze (bez słownika, język rozpoznaje sam).
+async fn run_parakeet(
+    app: &AppHandle,
+    models_dir: &std::path::Path,
+    inputs: &[Input],
+    cancel_flag: &Arc<AtomicBool>,
+) -> Result<Vec<(Option<Track>, String, Vec<TranscriptSegment>)>> {
+    let total = inputs.iter().map(|i| i.audio.len()).sum::<usize>().max(1);
+    let mut done = 0;
+    let mut out = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let len = input.audio.len();
+        let segments = parakeet::transcribe(app, models_dir, &input.audio, cancel_flag, |p| {
+            let percent = ((done * 100 + len * p as usize) / total) as u8;
+            let _ = app.emit("transcription-progress", ProgressPayload { percent });
+        })
+        .await?;
+        let segments = apple_speech::remap(segments, &input.spans);
+        let text = segments.iter().map(|s| s.text.as_str()).collect::<Vec<_>>().join(" ");
+        out.push((input.track, text, segments));
+        done += len;
+    }
+    let _ = app.emit("transcription-progress", ProgressPayload { percent: 100 });
+    Ok(out)
+}
+
+/// Wynik `run_whisper`: tekst każdej ścieżki i język wykryty na najdłuższej z nich (tam jest najwięcej mowy).
+type WhisperOutput = (Vec<(Option<Track>, String, Vec<TranscriptSegment>)>, Option<String>);
+
 /// Przepisuje kolejno wszystkie wejścia jednym wczytanym modelem. Postęp (0–100) liczony łącznie.
 fn run_whisper(
     model_path: &std::path::Path,
@@ -417,7 +462,7 @@ fn run_whisper(
     vocabulary: Option<&str>,
     cancel_flag: &Arc<AtomicBool>,
     on_progress: impl Fn(u8) + Clone + 'static,
-) -> Result<Vec<(Option<Track>, String, Vec<TranscriptSegment>)>> {
+) -> Result<WhisperOutput> {
     let model = model_path.to_str().ok_or_else(|| anyhow!("Nieprawidłowa ścieżka modelu"))?;
     let ctx = WhisperContext::new_with_params(model, devices::whisper_params(device))
         .map_err(|e| anyhow!("Nie można wczytać modelu: {e}"))?;
@@ -426,6 +471,7 @@ fn run_whisper(
     let total = inputs.iter().map(|i| i.audio.len()).sum::<usize>().max(1);
     let mut done = 0;
     let mut out = Vec::with_capacity(inputs.len());
+    let mut detected: Option<(usize, String)> = None;
 
     for input in inputs {
         let mut state = ctx.create_state().map_err(|e| anyhow!("Nie można utworzyć stanu: {e}"))?;
@@ -467,11 +513,17 @@ fn run_whisper(
         full_res.map_err(|e| anyhow!("Błąd transkrypcji: {e}"))?;
 
         let (text, segments) = collect_segments(&ctx, &state, &input.spans);
+        // Ścieżka bez tekstu nie mówi nic o języku.
+        if !text.trim().is_empty() && detected.as_ref().is_none_or(|(longest, _)| len > *longest) {
+            if let Some(code) = whisper_rs::get_lang_str(state.full_lang_id_from_state()) {
+                detected = Some((len, code.to_string()));
+            }
+        }
         out.push((input.track, text, segments));
         done += len;
     }
     on_progress(100);
-    Ok(out)
+    Ok((out, detected.map(|(_, code)| code)))
 }
 
 /// Składa segmenty obu ścieżek w jedną rozmowę według czasu (przy równym czasie najpierw mikrofon).
@@ -587,6 +639,21 @@ pub(crate) fn num_cpus() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Lista języków z interfejsu (`src/lib/languages.ts`): Whisper zna każdy kod.
+    #[test]
+    fn whisper_knows_every_listed_language() {
+        let source = include_str!("../../../src/lib/languages.ts");
+        let codes: Vec<&str> = source
+            .lines()
+            .filter(|l| l.contains("_LANGUAGES = ["))
+            .flat_map(|l| l.split('"').skip(1).step_by(2))
+            .collect();
+        assert_eq!(codes.len(), 17, "{codes:?}");
+        for code in codes {
+            assert!(whisper_rs::get_lang_id(code).is_some(), "{code}");
+        }
+    }
 
     fn tok(text: &'static [u8], start_ms: u64, end_ms: u64) -> RawToken<'static> {
         RawToken { bytes: text, start_ms, end_ms, p: 0.5 }
@@ -848,7 +915,7 @@ mod tests {
             .filter_map(|(t, a)| prepare_input(Some(t), a, true, Some(&vad_model)))
             .collect();
         let cancel = Arc::new(AtomicBool::new(false));
-        let parts = run_whisper(&env("AI_TRANSKRYPT_TEST_MODEL"), None, &inputs, "pl", None, &cancel, |_| {}).unwrap();
+        let (parts, _) = run_whisper(&env("AI_TRANSKRYPT_TEST_MODEL"), None, &inputs, "pl", None, &cancel, |_| {}).unwrap();
         let (mut mic, mut sys) = (vec![], vec![]);
         for (t, _, segs) in parts {
             if t == Some(Track::Mic) { mic = segs } else { sys = segs }

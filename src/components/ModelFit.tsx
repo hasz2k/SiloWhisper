@@ -60,6 +60,12 @@ export function recommendWhisper(models: WhisperModelInfo[]): string | null {
   return bestFitting(models, WHISPER_RANKING) ?? (models.length ? "small" : null);
 }
 
+/** Model zaznaczony na start: najlepszy z już pobranych dla tego języka, a nie pierwszy z listy. */
+export function bestInstalledLlm(models: WhisperModelInfo[], lang: Lang): string | null {
+  const installed = models.filter((m) => m.installed);
+  return recommendLlm(installed, lang) ?? installed[0]?.id ?? null;
+}
+
 export function recommendLlm(models: WhisperModelInfo[], lang: Lang): string | null {
   return bestFitting(models, LLM_RANKING[lang]);
 }

@@ -114,6 +114,9 @@ src-tauri/resources/vcruntime/
 src-tauri/binaries/ai-transkrypt-diarize-*
 sidecars/apple-speech/.build/
 
+# Python
+__pycache__/
+
 # Dokumenty robocze: osobne prywatne repozytorium
 docs/HANDOFF.md
 docs/PLAN.md

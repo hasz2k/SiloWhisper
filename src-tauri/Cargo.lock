@@ -30,13 +30,14 @@ dependencies = [
 
 [[package]]
 name = "ai-transkrypt"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "cpal",
  "ed25519-dalek",
  "futures-util",
+ "glib",
  "hound",
  "libc",
  "printpdf",

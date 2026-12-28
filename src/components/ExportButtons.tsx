@@ -5,8 +5,15 @@ import { Icon } from "./Icon";
 export type ExportFormat = "txt" | "docx" | "pdf" | "srt" | "vtt";
 const FORMATS: ExportFormat[] = ["txt", "docx", "pdf", "srt", "vtt"];
 
-/** Przycisk „Eksport” z listą formatów. */
-export function ExportMenu({ onExport }: { onExport: (format: ExportFormat) => void }) {
+type Props = {
+  onExport: (format: ExportFormat) => void;
+  /** Czy dopisywać statystyki spotkania do PDF i DOCX. */
+  withStats: boolean;
+  onWithStatsChange: (value: boolean) => void;
+};
+
+/** Przycisk „Eksport” z listą formatów i przełącznikiem statystyk. */
+export function ExportMenu({ onExport, withStats, onWithStatsChange }: Props) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -31,7 +38,7 @@ export function ExportMenu({ onExport }: { onExport: (format: ExportFormat) => v
       setOpen(false);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const items = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+      const items = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]") ?? [])];
       const at = items.indexOf(document.activeElement as HTMLButtonElement);
       items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
     }
@@ -61,6 +68,16 @@ export function ExportMenu({ onExport }: { onExport: (format: ExportFormat) => v
               <span>{t(f === "srt" || f === "vtt" ? "exportSubtitles" : f === "txt" ? "exportPlain" : "exportDocument")}</span>
             </button>
           ))}
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={withStats}
+            className="menu__check"
+            onClick={() => onWithStatsChange(!withStats)}
+          >
+            <strong aria-hidden="true">{withStats ? "☑" : "☐"}</strong>
+            <span>{t("exportWithStats")}</span>
+          </button>
         </div>
       )}
     </div>

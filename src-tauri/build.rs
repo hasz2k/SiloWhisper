@@ -18,6 +18,8 @@ fn require_optimized_whisper() {
 
 fn main() {
     require_optimized_whisper();
+    // Wersja z Microsoft Store wyłącza własny updater (`STORE_BUILD` w lib.rs).
+    println!("cargo:rerun-if-env-changed=SILOWHISPER_STORE");
     #[cfg(target_os = "macos")]
     {
         println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");

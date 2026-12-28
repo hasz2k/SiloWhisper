@@ -14,6 +14,7 @@ import {
   SummaryMode,
   summarizeTranscript,
 } from "../lib/tauri";
+import { aiNotice, withAiLabel } from "../lib/aiLabel";
 import { useLanguage } from "../LanguageContext";
 import { Notice, Segmented } from "./controls";
 import { Icon } from "./Icon";
@@ -72,13 +73,15 @@ export function AiSummaryPanel({
   onProUsed,
   onHaveKey,
 }: Props) {
-  const { t, lang } = useLanguage();
+  const { t } = useLanguage();
 
   const [mode, setMode] = useState<SummaryMode>("summary");
   const [status, setStatus] = useState<Status>("idle");
   const [output, setOutput] = useState("");
   // Wersja darmowa: wynik dotyczy tylko początku tekstu (pokazuje ProUpsell, zadanie 5).
   const [previewed, setPreviewed] = useState(false);
+  // „Redakcja”: ile procent tekstu zostało, gdy model go skrócił.
+  const [shortened, setShortened] = useState<number | null>(null);
   const [backendLabel, setBackendLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -138,6 +141,7 @@ export function AiSummaryPanel({
     if (runningRef.current) return;
     setOutput("");
     setPreviewed(false);
+    setShortened(null);
     setBackendLabel(null);
     setStatus("idle");
     setError(null);
@@ -149,21 +153,22 @@ export function AiSummaryPanel({
     setStatus("running");
     setOutput("");
     setPreviewed(false);
+    setShortened(null);
     setBackendLabel(null);
     setError(null);
     setCopied(false);
     setProgress(null);
     stickToBottomRef.current = true;
 
-    const llmLanguage = language || lang;
     // Model mógł się zmienić (np. Ollama wyłączona) — odśwież etykietę.
     onRefreshBackend();
     try {
-      const result = await summarizeTranscript(taskId, text, mode, llmLanguage, activeLlmId, llmDevice);
+      const result = await summarizeTranscript(taskId, text, mode, language, activeLlmId, llmDevice);
       if (taskIdRef.current !== taskId) return;
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
       setOutput(result.text);
       setPreviewed(result.preview);
+      setShortened(result.shortened_percent);
       setStatus("done");
       onProUsed?.();
     } catch (e: any) {
@@ -200,9 +205,11 @@ export function AiSummaryPanel({
     }
   }
 
+  const aiTexts = { aiGenerated: t("aiGenerated") };
+
   async function handleCopy() {
     try {
-      await copyToClipboard(output);
+      await copyToClipboard(withAiLabel(output, aiTexts, backendLabel));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (e: any) {
@@ -212,7 +219,7 @@ export function AiSummaryPanel({
 
   async function handleExport() {
     try {
-      await exportTxt(output, `${baseName}-${mode}.txt`);
+      await exportTxt(withAiLabel(output, aiTexts, backendLabel), `${baseName}-${mode}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -314,17 +321,17 @@ export function AiSummaryPanel({
         </div>
       )}
 
+      {shortened !== null && !isRunning && output && (
+        <Notice kind="warn">{t("cleanupShortened").replace("{n}", String(shortened))}</Notice>
+      )}
+
       {previewed && !isRunning && output && (
         <div className="hint">
           {t("summaryPreviewed")} {onHaveKey && <ProUpsell onHaveKey={onHaveKey} />}
         </div>
       )}
 
-      {backendLabel && !isRunning && output && (
-        <div className="hint">
-          {t("aiUsedBackend")}: {backendLabel}
-        </div>
-      )}
+      {!isRunning && output && <div className="hint">{aiNotice(aiTexts, backendLabel)}</div>}
 
       {showManager && (
         <ModelManager

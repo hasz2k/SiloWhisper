@@ -1,14 +1,17 @@
 {
   "name": "ai-transkrypt",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test:i18n": "node scripts/check-i18n.ts"
+    "test:i18n": "node scripts/check-i18n.ts",
+    "test:languages": "node scripts/check-languages.ts",
+    "test:ai-label": "node scripts/check-ai-label.ts",
+    "test:meeting-stats": "node scripts/check-meeting-stats.ts && node scripts/check-stats-text.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12.0",

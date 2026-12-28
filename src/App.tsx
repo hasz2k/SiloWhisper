@@ -17,6 +17,11 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
+import { MeetingStatsPanel } from "./components/MeetingStatsPanel";
+import { meetingStats } from "./lib/meetingStats";
+import { withStatsText } from "./lib/statsText";
+import { translations } from "./i18n";
+import { otherLanguageOptions, PARAKEET_UNSUPPORTED } from "./lib/languages";
 import {
   transcribeFile,
   appleSpeechAvailable,
@@ -37,10 +42,12 @@ import {
   expandMediaPaths,
   listModels,
   listDiarizationModels,
+  listParakeetModels,
   licenseStatus,
   getProStatus,
   type ProStatus,
   LicenseInfo,
+  deleteModel,
   downloadModel,
   captureSupported,
   captureMixSupported,
@@ -75,6 +82,7 @@ const SETUP_DONE_STORAGE_KEY = "ai-transkrypt.setup-done";
 const FIRST_TRANSCRIPTION_DONE_KEY = "ai-transkrypt.first-transcription-done";
 const VOCABULARY_STORAGE_KEY = "ai-transkrypt.vocabulary";
 const HISTORY_ENABLED_STORAGE_KEY = "ai-transkrypt.history-enabled";
+const EXPORT_STATS_STORAGE_KEY = "ai-transkrypt.export-stats";
 const VAD_ENABLED_STORAGE_KEY = "ai-transkrypt.vad-enabled";
 const LIVE_TRANSLATE_STORAGE_KEY = "ai-transkrypt.live-translate-to";
 const DIARIZE_ENABLED_STORAGE_KEY = "ai-transkrypt.diarize-enabled";
@@ -113,6 +121,8 @@ export default function App() {
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>(() => (lang === "en" ? "" : lang));
+  /** Język pokazanego tekstu (wybrany albo wykryty); puste = nieznany, np. starszy wpis z „auto”. */
+  const [textLanguage, setTextLanguage] = useState("");
   const [vocabulary, setVocabulary] = useState<string>(() => {
     try {
       return localStorage.getItem(VOCABULARY_STORAGE_KEY) || "";
@@ -123,6 +133,14 @@ export default function App() {
   const [historyEnabled, setHistoryEnabled] = useState<boolean>(() => {
     try {
       return localStorage.getItem(HISTORY_ENABLED_STORAGE_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  });
+  /** Statystyki spotkania na końcu eksportu PDF i DOCX, domyślnie włączone. */
+  const [exportStats, setExportStats] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(EXPORT_STATS_STORAGE_KEY) !== "0";
     } catch {
       return true;
     }
@@ -250,7 +268,8 @@ export default function App() {
   });
   const [engine, setEngine] = useState<Engine>(() => {
     try {
-      return localStorage.getItem(ENGINE_STORAGE_KEY) === "apple" ? "apple" : "whisper";
+      const saved = localStorage.getItem(ENGINE_STORAGE_KEY);
+      return saved === "apple" || saved === "parakeet" ? saved : "whisper";
     } catch {
       return "whisper";
     }
@@ -271,6 +290,43 @@ export default function App() {
   /** Silnik macOS faktycznie w użyciu: wybrany, działa i język to EN/DE. */
   const appleChosen = engine === "apple" && appleAvailable === true;
   const appleInUse = appleChosen && APPLE_LANGUAGES.includes(language);
+  /** Parakeet faktycznie w użyciu: wybrany i zna język nagrania (resztę przepisuje Whisper). */
+  const parakeetInUse = engine === "parakeet" && !PARAKEET_UNSUPPORTED.includes(language);
+  /** Pliki modelu Parakeet; null = jeszcze sprawdzamy. */
+  const [parakeetModels, setParakeetModels] = useState<WhisperModelInfo[] | null>(null);
+  const parakeetReady = parakeetModels !== null && parakeetModels.length > 0 && parakeetModels.every((m) => m.installed);
+  const [parakeetDownload, setParakeetDownload] = useState<number | null>(null);
+  async function refreshParakeet() {
+    setParakeetModels(await listParakeetModels().catch(() => []));
+  }
+  useEffect(() => {
+    refreshParakeet();
+  }, []);
+  /** Błąd pobierania albo usuwania modelu, pokazywany w Ustawieniach. */
+  const [parakeetError, setParakeetError] = useState<string | null>(null);
+  async function downloadParakeet() {
+    setParakeetError(null);
+    setParakeetDownload(0);
+    try {
+      // Najpierw małe pliki, na końcu enkoder (97% całości): jego postęp pokazujemy jako postęp pobierania.
+      const missing = (await listParakeetModels()).filter((m) => !m.installed).sort((a, b) => a.approx_size_mb - b.approx_size_mb);
+      for (const m of missing) await downloadModel(m.id);
+    } catch (e: any) {
+      setParakeetError(e?.message ?? String(e));
+    } finally {
+      setParakeetDownload(null);
+      await refreshParakeet();
+    }
+  }
+  async function deleteParakeet() {
+    setParakeetError(null);
+    try {
+      for (const m of parakeetModels ?? []) await deleteModel(m.id);
+    } catch (e: any) {
+      setParakeetError(e?.message ?? String(e));
+    }
+    await refreshParakeet();
+  }
   const [setupDone, setSetupDone] = useState<boolean>(() => {
     try {
       return localStorage.getItem(SETUP_DONE_STORAGE_KEY) === "1";
@@ -323,9 +379,12 @@ export default function App() {
     }
   }
 
+  /** Asystent pisze w języku pokazanego tekstu, a nie w tym, który jest teraz na liście. */
+  const assistantLanguage = textLanguage || language || lang;
+
   async function refreshLlmBackend(llmId = activeLlmId) {
     try {
-      setLlmBackend(await checkLlmBackend(language || lang, llmId));
+      setLlmBackend(await checkLlmBackend(assistantLanguage, llmId));
     } catch {
       setLlmBackend({
         ollama_running: false,
@@ -340,7 +399,7 @@ export default function App() {
   // Model zapasowy asystenta zależy od języka tekstu.
   useEffect(() => {
     refreshLlmBackend();
-  }, [language, lang]);
+  }, [assistantLanguage]);
 
   function selectLlm(id: string) {
     setActiveLlmId(id);
@@ -414,6 +473,7 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     listen<{ model_id: string; percent: number }>("model-download-progress", (event) => {
       if (event.payload.model_id.startsWith("diar-")) setDiarizeDownload(event.payload.percent);
+      if (event.payload.model_id === "parakeet-encoder") setParakeetDownload(event.payload.percent);
     }).then((fn) => {
       unlisten = fn;
     });
@@ -572,6 +632,7 @@ export default function App() {
     setViewKey((k) => k + 1);
     setText(item.text ?? "");
     setSegments(item.segments ?? []);
+    setTextLanguage(item.language ?? "");
     setSpeakersLimitMs(null);
     setStatus("done");
     setError(null);
@@ -583,6 +644,7 @@ export default function App() {
       setSelectedId(null);
       setText("");
       setSegments([]);
+      setTextLanguage("");
       setSpeakersLimitMs(null);
       setStatus("idle");
     }
@@ -594,6 +656,7 @@ export default function App() {
     setHistoryName(null);
     setText("");
     setSegments([]);
+    setTextLanguage("");
     setSpeakersLimitMs(null);
     setStatus("idle");
     setProgress(0);
@@ -615,6 +678,15 @@ export default function App() {
     }
   }
 
+  function updateExportStats(value: boolean) {
+    setExportStats(value);
+    try {
+      localStorage.setItem(EXPORT_STATS_STORAGE_KEY, value ? "1" : "0");
+    } catch {
+      // brak localStorage: ustawienie działa do zamknięcia aplikacji
+    }
+  }
+
   async function openHistoryEntry(id: number) {
     try {
       const entry = await historyGet(id);
@@ -624,6 +696,7 @@ export default function App() {
       setViewKey((k) => k + 1);
       setText(entry.text);
       setSegments(entry.segments);
+      setTextLanguage(entry.language === "auto" ? "" : entry.language);
       setSpeakersLimitMs(null);
       setProgress(0);
       setError(null);
@@ -754,6 +827,7 @@ export default function App() {
     setProgress(0);
     setText("");
     setSegments([]);
+    setTextLanguage("");
     setSpeakersLimitMs(null);
     setSelectedId(null);
     setHistoryName(null);
@@ -771,6 +845,9 @@ export default function App() {
       patchQueueItem(item.id, { status: "running", error: undefined });
 
       try {
+        if (parakeetInUse && !parakeetReady) {
+          throw new Error(t("parakeetMissing"));
+        }
         if (appleChosen && !appleInUse && !modelReady) {
           throw new Error(t(language === "" ? "engineAppleAutoNeedsWhisper" : "engineAppleNeedsWhisper"));
         }
@@ -782,26 +859,27 @@ export default function App() {
           vadEnabled,
           diarizeEnabled,
           speakersCount > 0 ? speakersCount : undefined,
-          appleInUse ? "apple" : "whisper",
+          parakeetInUse ? "parakeet" : appleInUse ? "apple" : "whisper",
           whisperDevice
         );
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
 
-        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments });
+        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments, language: result.language });
         anyDone = true;
         setProgress(100);
         setSelectedId(item.id);
         setViewKey((k) => k + 1);
         setText(result.text);
         setSegments(result.segments);
+        setTextLanguage(result.language ?? "");
         setSpeakersLimitMs(result.speakers_limit_ms ?? null);
         refreshProStatus();
         if (historyEnabled && result.text.trim()) {
           historyAdd({
             file_name: item.name,
-            language: language || "auto",
-            model_id: activeModelId,
+            language: result.language || "auto",
+            model_id: parakeetInUse ? "parakeet-v3" : appleInUse ? "macos" : activeModelId,
             text: result.text,
             segments: result.segments,
           }).catch((e: any) => {
@@ -848,14 +926,20 @@ export default function App() {
     }
   }
 
+  /** Tekst do PDF i DOCX: transkrypcja i, gdy włączone, statystyki (tylko po zakończeniu, jak panel). */
+  function documentText(): string {
+    if (!exportStats || status !== "done") return displayText;
+    return withStatsText(displayText, meetingStats(segments), translations[lang], speakerName);
+  }
+
   async function handleExport(format: ExportFormat) {
     const name = `${exportBaseName()}.${format}`;
     try {
       if (format === "txt") await exportTxt(displayText, name);
       else if (format === "srt") await exportSrt(segments, name, speakerNameList());
       else if (format === "vtt") await exportVtt(segments, name, speakerNameList());
-      else if (format === "pdf") await exportPdf(displayText, name);
-      else await exportDocx(displayText, name);
+      else if (format === "pdf") await exportPdf(documentText(), name);
+      else await exportDocx(documentText(), name);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -894,7 +978,7 @@ export default function App() {
     whisperDevice === "cpu"
       ? t("deviceCpuShort")
       : (devices.find((d) => d.id === whisperDevice) ?? devices[0])?.name;
-  const speechModel = appleInUse ? t("engineApple") : [activeWhisperName, speechDevice].filter(Boolean).join(" · ");
+  const speechModel = parakeetInUse ? `Parakeet v3 · ${t("deviceCpuShort")}` : appleInUse ? t("engineApple") : [activeWhisperName, speechDevice].filter(Boolean).join(" · ");
   // Krótka nazwa do paska bocznego, np. „Bielik 4.5B v3.0”.
   const aiModel = activeLlm
     ? activeLlm.model.replace(/ Instruct| \([^)]*\)/g, "") + (activeLlm.backend === "Ollama" ? " · Ollama" : "")
@@ -965,13 +1049,17 @@ export default function App() {
           {captureMode === "mix" && !isBusy && <Notice>{t("mixHint")}</Notice>}
 
           <section className="card toolbar" aria-label={t("transcribeOptions")}>
-            <label className="field field--inline">
+            <label className="field field--inline" title={t("languageHint")}>
               <span className="field__label"><Icon name="globe" />{t("languageShort")}</span>
               <select className="select" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={locked}>
+                <option value="">{t("langAuto")}</option>
                 <option value="pl">{t("langPolish")}</option>
                 <option value="en">{t("langEnglish")}</option>
                 <option value="de">{t("langGerman")}</option>
-                <option value="">{t("langAuto")}</option>
+                <option disabled>──────────</option>
+                {otherLanguageOptions(lang).map((o) => (
+                  <option key={o.code} value={o.code}>{o.name}</option>
+                ))}
               </select>
             </label>
             <Switch
@@ -1017,7 +1105,10 @@ export default function App() {
           </section>
 
           {diarizeDownload !== null && <Notice>{t("diarizeDownloading").replace("{p}", String(diarizeDownload))}</Notice>}
-          {lowMemory && !appleInUse && <Notice kind="warn">{lowMemoryText(lowMemory)}</Notice>}
+          {parakeetInUse && parakeetModels !== null && !parakeetReady && <Notice kind="error">{t("parakeetMissing")}</Notice>}
+          {engine === "parakeet" && !parakeetInUse && <Notice>{t("parakeetLangNote")}</Notice>}
+          {parakeetInUse && vocabulary.trim() && <Notice kind="warn">{t("parakeetNoVocabulary")}</Notice>}
+          {lowMemory && !appleInUse && !parakeetInUse && <Notice kind="warn">{lowMemoryText(lowMemory)}</Notice>}
           {deviceLost && <Notice kind="warn">{t("deviceLost")}</Notice>}
           {appleChosen && !appleInUse && (
             <Notice kind={modelReady ? "info" : "error"}>
@@ -1062,7 +1153,7 @@ export default function App() {
               onError={setError}
               actions={
                 <>
-                  <ExportMenu onExport={handleExport} />
+                  <ExportMenu onExport={handleExport} withStats={exportStats} onWithStatsChange={updateExportStats} />
                   {status === "done" && (
                     <button
                       type="button"
@@ -1101,6 +1192,9 @@ export default function App() {
                   )}
                 </div>
               )}
+              {status === "done" && (
+                <MeetingStatsPanel segments={segments} speakerName={speakers.length > 0 ? speakerName : undefined} />
+              )}
             </TranscriptionView>
           ) : (
             status === "done" && <div className="card empty">{t("transcriptEmpty")}</div>
@@ -1110,7 +1204,7 @@ export default function App() {
             <AiSummaryPanel
               key={viewKey}
               text={displayText}
-              language={language}
+              language={assistantLanguage}
               baseName={exportBaseName()}
               disabled={locked}
               backend={llmBackend}
@@ -1148,6 +1242,7 @@ export default function App() {
               fallback={liveFallback}
               loadingModel={liveLoadingModel}
               weakPolish={activeLlmId === "qwen2.5-3b"}
+              onSelectLlm={selectLlm}
               lowMemory={lowMemory ? lowMemoryText(lowMemory) : null}
               waitingInQueue={queue.some((i) => i.path === livePath && i.status === "waiting")}
               onOpenQueue={() => setView("transcribe")}
@@ -1164,8 +1259,14 @@ export default function App() {
         {view === "settings" && (
           <div className="page__view">
             <SettingsPanel
-              engine={appleAvailable ? engine : null}
+              engine={engine === "apple" && !appleAvailable ? "whisper" : engine}
+              appleAvailable={appleAvailable === true}
               onEngine={chooseEngine}
+              parakeetReady={parakeetModels === null ? null : parakeetReady}
+              parakeetDownload={parakeetDownload}
+              parakeetError={parakeetError}
+              onDownloadParakeet={downloadParakeet}
+              onDeleteParakeet={deleteParakeet}
               models={models}
               activeModelId={activeModelId}
               onSelectModel={selectModel}

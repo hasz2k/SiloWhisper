@@ -10,13 +10,14 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_shell::process::{Command, CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use crate::commands::live::log_event;
 use crate::commands::{devices, license};
 use crate::commands::usage::{grant, remaining_in, Feature, Grant, Usage, FREE_LIMITS_ENABLED};
 
 use crate::commands::model::{
-    installed_llm_in, is_model_file_valid, models_dir, resolve_installed_llm, ModelSpec, AVAILABLE_LLM_MODELS,
+    is_model_file_valid, models_dir, resolve_installed_llm, ModelSpec, AVAILABLE_LLM_MODELS,
 };
-use crate::commands::system::{assess_fit, system_info, Fit};
+use crate::commands::system::{assess_fit, system_info, Fit, Memory};
 
 pub(crate) const OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
 /// Nazwa sidecara (`externalBin` w tauri.conf.json). Unikalna, bo Tauri instaluje
@@ -232,6 +233,26 @@ mod tests {
         assert!((5.3..=6.6).contains(&qwen), "{qwen}");
     }
 
+    /// Program znika nagle, a silnik AI ma się skończyć. Dopóki program działa, silnik zostaje.
+    #[cfg(unix)]
+    #[test]
+    fn engine_ends_when_the_app_is_killed() {
+        use std::time::{Duration, Instant};
+        let sleep = || std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let (mut app, mut server) = (sleep(), sleep());
+        let mut guard = super::start_guard(app.id(), server.id()).unwrap();
+        std::thread::sleep(Duration::from_millis(2500));
+        assert!(server.try_wait().unwrap().is_none());
+        app.kill().unwrap();
+        app.wait().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while server.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "silnik nadal działa");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        guard.wait().unwrap();
+    }
+
     #[test]
     fn never_picks_cloud_or_coder_only() {
         assert_eq!(pick_ollama_model(&names(&["gemma4:cloud", "qwen2.5-coder:7b"])), None);
@@ -256,15 +277,22 @@ pub(crate) fn best_gguf(language: &str) -> Option<&'static str> {
 }
 
 /// Wybór użytkownika ma pierwszeństwo. Gdy wybranego modelu nie ma (Ollama
-/// wyłączona, plik usunięty) albo niczego nie wybrano — automat: Ollama, potem GGUF
-/// (`gguf_first`, jeśli jest pobrany, inaczej pierwszy z listy).
+/// wyłączona, plik usunięty), nie zmieści się w pamięci albo niczego nie wybrano — automat:
+/// Ollama, potem GGUF (`gguf_first`, jeśli jest pobrany, inaczej pierwszy z listy, który się mieści).
 pub(crate) fn choose_backend(
     app: &AppHandle,
     preferred: Option<&str>,
     ollama: Option<&[OllamaTagItem]>,
     gguf_first: Option<&str>,
+    memory: &Memory,
 ) -> Option<BackendChoice> {
-    choose_backend_in(models_dir(app).ok().as_deref(), preferred, ollama, gguf_first)
+    choose_backend_in(models_dir(app).ok().as_deref(), preferred, ollama, gguf_first, memory)
+}
+
+/// Plik pobranego modelu GGUF.
+fn installed_gguf(models: Option<&Path>, spec: &ModelSpec) -> Option<PathBuf> {
+    let path = models?.join(spec.filename);
+    is_model_file_valid(&path, spec).then_some(path)
 }
 
 /// Jak `choose_backend`, dla podanego katalogu modeli.
@@ -273,10 +301,12 @@ pub(crate) fn choose_backend_in(
     preferred: Option<&str>,
     ollama: Option<&[OllamaTagItem]>,
     gguf_first: Option<&str>,
+    memory: &Memory,
 ) -> Option<BackendChoice> {
     let ollama_names: Vec<String> = ollama
         .unwrap_or_default()
         .iter()
+        .filter(|m| memory.may_load(ollama_memory_gb(m.size)))
         .map(|m| m.name.clone())
         .collect();
 
@@ -285,12 +315,9 @@ pub(crate) fn choose_backend_in(
             if ollama_names.iter().any(|n| n == name) {
                 return Some(BackendChoice::Ollama(name.to_string()));
             }
-        } else if let Some(spec) = AVAILABLE_LLM_MODELS.iter().find(|m| m.id == id) {
-            if let Some(dir) = models {
-                let path = dir.join(spec.filename);
-                if is_model_file_valid(&path, spec) {
-                    return Some(BackendChoice::Gguf(path, spec));
-                }
+        } else if let Some(spec) = AVAILABLE_LLM_MODELS.iter().find(|m| m.id == id && memory.may_load(m.memory_gb())) {
+            if let Some(path) = installed_gguf(models, spec) {
+                return Some(BackendChoice::Gguf(path, spec));
             }
         }
     }
@@ -298,9 +325,33 @@ pub(crate) fn choose_backend_in(
     if let Some(name) = pick_ollama_model(&ollama_names) {
         return Some(BackendChoice::Ollama(name));
     }
-    installed_llm_in(models?, gguf_first)
-        .ok()
+    let first = AVAILABLE_LLM_MODELS.iter().filter(|m| Some(m.id) == gguf_first);
+    let installed: Vec<(PathBuf, &'static ModelSpec)> = first
+        .chain(AVAILABLE_LLM_MODELS)
+        .filter_map(|spec| installed_gguf(models, spec).map(|path| (path, spec)))
+        .collect();
+    let pick = |ok: &dyn Fn(f32) -> bool| installed.iter().find(|(_, spec)| ok(spec.memory_gb())).cloned();
+    pick(&|gb| memory.fits(gb))
+        .or_else(|| pick(&|gb| memory.may_load(gb)))
         .map(|(path, spec)| BackendChoice::Gguf(path, spec))
+}
+
+/// Czy wybrany model jest na tym komputerze. Jeśli tak, a działa inny, wybrany był za duży.
+pub(crate) fn is_available(app: &AppHandle, id: &str, ollama: Option<&[OllamaTagItem]>) -> bool {
+    match id.strip_prefix(OLLAMA_ID_PREFIX) {
+        Some(name) => ollama.unwrap_or_default().iter().any(|m| m.name == name),
+        None => AVAILABLE_LLM_MODELS
+            .iter()
+            .find(|m| m.id == id)
+            .is_some_and(|spec| installed_gguf(models_dir(app).ok().as_deref(), spec).is_some()),
+    }
+}
+
+/// Błąd, gdy `choose_backend` nic nie wybrał: nie ma modelu albo żaden nie zmieści się w pamięci.
+pub(crate) fn no_backend_error(app: &AppHandle) -> anyhow::Error {
+    resolve_installed_llm(app, None).err().unwrap_or_else(|| {
+        anyhow!("Pobrane modele AI są za duże dla pamięci tego komputera. Pobierz w Ustawieniach mniejszy, np. Qwen 2.5 3B.")
+    })
 }
 
 #[tauri::command]
@@ -310,7 +361,7 @@ pub async fn check_llm_backend(
     preferred_llm_id: Option<String>,
 ) -> Result<LlmBackendStatus, String> {
     let tags = ollama_tags().await;
-    let choice = choose_backend(&app, preferred_llm_id.as_deref(), tags.as_deref(), best_gguf(&language));
+    let choice = choose_backend(&app, preferred_llm_id.as_deref(), tags.as_deref(), best_gguf(&language), &Memory { info: system_info(), extra_gb: 0.0 });
     let (ollama_model, sidecar_model_name, active_backend) = match &choice {
         Some(BackendChoice::Ollama(name)) => (Some(name.clone()), None, Some("ollama")),
         Some(BackendChoice::Gguf(_, spec)) => (None, Some(spec.name.to_string()), Some("llama.cpp")),
@@ -411,6 +462,8 @@ pub(crate) fn llama_lib_dirs(app: &AppHandle) -> Vec<PathBuf> {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             dirs.push(parent.join("llama-libs"));
+            // Paczka MSIX: Windows nie szuka tam DLL w PATH, więc biblioteki leżą obok llama-server.exe.
+            dirs.push(parent.to_path_buf());
         }
     }
     dirs.push(PathBuf::from("resources/llama-libs"));
@@ -527,6 +580,8 @@ pub fn preview_text(text: &str, max_chars: usize) -> Option<String> {
 pub struct SummaryResult {
     pub text: String,
     pub preview: bool,
+    /// Tylko „Redakcja”: model skrócił tekst i tyle procent z niego zostało.
+    pub shortened_percent: Option<usize>,
 }
 
 #[tauri::command]
@@ -553,16 +608,30 @@ pub async fn summarize_transcript(
         _ => (text, false),
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
-    let summary = summarize_inner(&run, text, mode, language, preferred_llm_id, device)
-        .await
-        .map_err(|e| e.to_string())?;
+    let (started, source) = (std::time::Instant::now(), text.clone());
+    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device).await;
+    // Bez treści nagrania i odpowiedzi: same liczby, także w zwykłym wydaniu.
+    let outcome = match &result {
+        Ok((label, out, short)) => format!(
+            "{label}, wynik {} znaków ({}%), skrócenie: {}",
+            out.chars().count(),
+            kept_percent(&source, out),
+            short.map_or("nie".to_string(), |p| format!("tak, zostało {p}%"))
+        ),
+        Err(_) => "błąd albo anulowano".to_string(),
+    };
+    log_event(
+        &run.app,
+        &format!("asystent: {mode}, tekst {} znaków, {} s, {outcome}", source.chars().count(), started.elapsed().as_secs()),
+    );
+    let (_, summary, shortened_percent) = result.map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
     if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
         if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Summarize)) {
             eprintln!("[usage] nie zapisano licznika: {e}");
         }
     }
-    Ok(SummaryResult { text: summary, preview })
+    Ok(SummaryResult { text: summary, preview, shortened_percent })
 }
 
 /// llama-server z bibliotekami z paczki, jeszcze bez argumentów.
@@ -581,6 +650,68 @@ fn llama_command(app: &AppHandle) -> Result<Command> {
         }
     }
     Ok(cmd)
+}
+
+/// Kończy silnik AI razem z programem, także po wymuszonym zamknięciu. Bez tego llama-server zostawał
+/// i trzymał kilka GB pamięci (Mac, 2026-12-26). Strażnik kończy się też sam, gdy skończy się silnik.
+#[cfg(unix)]
+fn end_with_app(server: u32) {
+    match start_guard(std::process::id(), server) {
+        // Czeka na strażnika, żeby nie został po nim proces zombie.
+        Ok(mut guard) => drop(std::thread::spawn(move || guard.wait())),
+        Err(e) => eprintln!("[llama] nie uruchomiono strażnika: {e}"),
+    }
+}
+
+#[cfg(unix)]
+fn start_guard(app: u32, server: u32) -> std::io::Result<std::process::Child> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let script = "while kill -0 $1 2>/dev/null && kill -0 $2 2>/dev/null; do sleep 2; done; kill -0 $1 2>/dev/null || kill -9 $2 2>/dev/null";
+    Command::new("/bin/sh")
+        .args(["-c", script, "sh", &app.to_string(), &server.to_string()])
+        .current_dir("/")
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+}
+
+/// Windows: zadanie (job), które system zamyka razem z programem, a z nim silnik AI.
+#[cfg(windows)]
+fn end_with_app(server: u32) {
+    use std::sync::OnceLock;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+    // Uchwyt zostaje otwarty do końca programu: zamknięcie ostatniego uchwytu kończy procesy w zadaniu.
+    static JOB: OnceLock<Option<usize>> = OnceLock::new();
+    // SAFETY: struktura ma podany rozmiar, a uchwyty są sprawdzane i (poza zadaniem) zamykane.
+    let job = JOB.get_or_init(|| unsafe {
+        let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let size = std::mem::size_of_val(&limits) as u32;
+        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits as *const _ as *const _, size).ok()?;
+        Some(job.0 as usize)
+    });
+    let Some(job) = *job else { return eprintln!("[llama] nie utworzono zadania") };
+    // SAFETY: `job` to uchwyt utworzony wyżej i nigdy niezamykany.
+    unsafe {
+        if let Ok(process) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, server) {
+            if let Err(e) = AssignProcessToJobObject(HANDLE(job as *mut _), process) {
+                eprintln!("[llama] nie przypisano do zadania: {e}");
+            }
+            let _ = CloseHandle(process);
+        }
+    }
 }
 
 pub(crate) async fn spawn_sidecar(
@@ -618,6 +749,7 @@ pub(crate) async fn spawn_sidecar(
     let (mut rx, child) = cmd
         .spawn()
         .map_err(|e| anyhow!("Błąd uruchomienia llama-server: {e}"))?;
+    end_with_app(child.pid());
 
     let stderr_log = Arc::new(Mutex::new(String::new()));
     let terminated = Arc::new(AtomicBool::new(false));
@@ -683,6 +815,29 @@ fn output_reserve(mode: &str, user: &str) -> usize {
 fn ctx_for(prompt_tokens: usize, output_tokens: usize) -> usize {
     let needed = prompt_tokens + output_tokens;
     needed.div_ceil(1024).saturating_mul(1024).clamp(4096, MAX_CTX_TOKENS)
+}
+
+/// „Redakcja” ma zachować całą treść. Poniżej tego udziału znaków uznajemy, że model streścił część.
+const CLEANUP_MIN_KEPT_PERCENT: usize = 75;
+
+/// Ile procent znaków (bez odstępów, które redakcja zmienia) zostało z oryginału.
+fn kept_percent(source: &str, output: &str) -> usize {
+    let count = |s: &str| s.chars().filter(|c| !c.is_whitespace()).count();
+    match count(source) {
+        0 => 100,
+        n => count(output) * 100 / n,
+    }
+}
+
+/// Udział zachowanego tekstu w całości, gdy choć jedna część (oryginał, wynik) została wyraźnie skrócona.
+/// Części osobno, bo w średniej długiego nagrania jedna streszczona część by zniknęła.
+fn shortened_percent(parts: &[(&str, &str)]) -> Option<usize> {
+    if parts.iter().all(|(src, out)| kept_percent(src, out) >= CLEANUP_MIN_KEPT_PERCENT) {
+        return None;
+    }
+    let (src, out): (Vec<&str>, Vec<&str>) = parts.iter().copied().unzip();
+    // Rozwlekłe pozostałe części mogłyby dać 100% lub więcej mimo utraconej treści.
+    Some(kept_percent(&src.concat(), &out.concat()).min(99))
 }
 
 /// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań.
@@ -788,6 +943,7 @@ fn combine_intro(is_pl: bool, total: usize) -> String {
     }
 }
 
+/// Zwraca (model, wynik, ile procent zostało przy skróceniu).
 async fn summarize_inner(
     run: &Run,
     text: String,
@@ -795,11 +951,11 @@ async fn summarize_inner(
     language: String,
     preferred_llm_id: Option<String>,
     device: Option<String>,
-) -> Result<String> {
+) -> Result<(String, String, Option<usize>)> {
     let mut sidecar_child: Option<CommandChild> = None;
 
     let tags = ollama_tags().await;
-    let choice = choose_backend(&run.app, preferred_llm_id.as_deref(), tags.as_deref(), best_gguf(&language));
+    let choice = choose_backend(&run.app, preferred_llm_id.as_deref(), tags.as_deref(), best_gguf(&language), &Memory { info: system_info(), extra_gb: 0.0 });
     let (backend, backend_label) = match choice {
         Some(BackendChoice::Ollama(ollama_model)) => {
             let label = format!("Ollama ({ollama_model})");
@@ -812,9 +968,7 @@ async fn summarize_inner(
             (LlmBackend::OpenAi { base_url: url, model: name }, label)
         }
         // Ten sam komunikat co przy braku modelu GGUF (zawiera ścieżkę katalogu).
-        None => return Err(resolve_installed_llm(&run.app, None).err().unwrap_or_else(|| {
-            anyhow!("Brak modelu AI. Pobierz model LLM albo uruchom Ollamę.")
-        })),
+        None => return Err(no_backend_error(&run.app)),
     };
 
     let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text).await;
@@ -824,13 +978,13 @@ async fn summarize_inner(
     }
 
     run.emit_chunk("", true, &backend_label);
-    let output = result?;
+    let (output, shortened) = result?;
     if output.trim().is_empty() {
         return Err(anyhow!(
             "Model {backend_label} zwrócił pustą odpowiedź. Spróbuj ponownie lub wybierz inny model."
         ));
     }
-    Ok(output)
+    Ok((backend_label, output, shortened))
 }
 
 /// Krótki tekst: jedno żądanie. Długi: części → (notatki → łączenie) lub
@@ -842,7 +996,7 @@ async fn run_pipeline(
     mode: &str,
     language: &str,
     text: &str,
-) -> Result<String> {
+) -> Result<(String, Option<usize>)> {
     let is_pl = language == "pl";
     let system = system_prompt_for_mode(mode, language);
 
@@ -851,12 +1005,15 @@ async fn run_pipeline(
 
     if total <= 1 {
         let reserve = output_reserve(mode, text);
-        return chat(run, backend, backend_label, system, text, reserve, true).await;
+        let out = chat(run, backend, backend_label, system, text, reserve, true).await?;
+        let shortened = if mode == "cleanup" { shortened_percent(&[(text, &out)]) } else { None };
+        return Ok((out, shortened));
     }
 
     if mode == "cleanup" {
-        // Redakcja nie skraca tekstu — każda część trafia do wyniku.
+        // Redakcja ma nie skracać tekstu: każda część trafia do wyniku, a skrócenie zgłaszamy.
         let mut out = String::new();
+        let mut parts = Vec::with_capacity(total);
         for (i, chunk) in chunks.iter().enumerate() {
             run.emit_progress("chunk", i + 1, total);
             if i > 0 {
@@ -866,8 +1023,12 @@ async fn run_pipeline(
             let reserve = output_reserve(mode, chunk);
             let part = chat(run, backend, backend_label, system, chunk, reserve, true).await?;
             out.push_str(part.trim());
+            parts.push(part);
         }
-        return Ok(out);
+        let pairs: Vec<(&str, &str)> =
+            chunks.iter().map(String::as_str).zip(parts.iter().map(String::as_str)).collect();
+        let shortened = shortened_percent(&pairs);
+        return Ok((out, shortened));
     }
 
     let mut notes = Vec::with_capacity(total);
@@ -916,7 +1077,8 @@ async fn run_pipeline(
 
     run.emit_progress("combine", total, total);
     let combined = format!("{}{}", combine_intro(is_pl, notes.len()), notes.join(NOTES_SEPARATOR));
-    chat(run, backend, backend_label, system, &combined, OUTPUT_RESERVE_TOKENS, true).await
+    let out = chat(run, backend, backend_label, system, &combined, OUTPUT_RESERVE_TOKENS, true).await?;
+    Ok((out, None))
 }
 
 /// Jedno żądanie czatu ze strumieniowaniem. `emit` = wysyłaj fragmenty do UI.
@@ -1249,6 +1411,22 @@ mod pipeline_tests {
         let ctx = ctx_for(system + input, reserve);
         assert!(ctx >= system + input + reserve);
         assert!(ctx <= SIDECAR_CTX_TOKENS && ctx <= MAX_CTX_TOKENS);
+    }
+
+    #[test]
+    fn cleanup_warns_only_when_text_was_shortened() {
+        let src = "to jest zdanie testowe ".repeat(100);
+        // Interpunkcja, akapity i usunięte pojedyncze słowa nie są skróceniem.
+        assert_eq!(shortened_percent(&[(&src, &src.replace("testowe ", "testowe.\n\n"))]), None);
+        assert_eq!(shortened_percent(&[(&src, &src.replace("to ", ""))]), None);
+        assert_eq!(shortened_percent(&[(&src, "to jest zdanie")]), Some(0));
+        assert_eq!(shortened_percent(&[("", "")]), None);
+        // Jedna streszczona część z pięciu: średnia 85%, ale ostrzeżenie musi być.
+        let short: String = src.chars().take(src.chars().count() / 4).collect();
+        let p = [(&*src, &*src), (&*src, &*src), (&*src, &*short), (&*src, &*src), (&*src, &*src)];
+        assert!(shortened_percent(&p).is_some_and(|n| (80..=90).contains(&n)));
+        let long = src.repeat(3);
+        assert_eq!(shortened_percent(&[(&src, &short), (&src, &long)]), Some(99));
     }
 
     #[test]

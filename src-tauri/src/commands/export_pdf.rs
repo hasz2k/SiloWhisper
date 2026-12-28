@@ -48,81 +48,99 @@ async fn export_pdf_inner(
     Ok(path_buf.display().to_string())
 }
 
-fn generate_pdf(content: &str, font_data: &[u8], out_path: &PathBuf) -> Result<()> {
-    let mut doc = PdfDocument::new("Transkrypcja");
+const PAGE_WIDTH_MM: f32 = 210.0;
+const PAGE_HEIGHT_MM: f32 = 297.0;
+const FONT_SIZE: f32 = 11.0;
+const LINE_HEIGHT: f32 = 5.5;
+const PARAGRAPH_GAP: f32 = LINE_HEIGHT * 0.3;
+const MARGIN_LEFT: f32 = 20.0;
+const MARGIN_TOP: f32 = 270.0;
+const MARGIN_BOTTOM: f32 = 20.0;
+const MAX_WIDTH_MM: f32 = 170.0;
+/// Linia, od której zaczynają się statystyki na końcu tekstu (`src/lib/statsText.ts`).
+const STATS_SEPARATOR: &str = "---";
 
-    // 1. Wczytaj czcionkę jako ParsedFont (API 0.12)
-    let mut font_warnings = Vec::new();
-    let font = ParsedFont::from_bytes(font_data, 0, &mut font_warnings)
-    .ok_or_else(|| anyhow!("Nie można sparsować czcionki"))?;
+/// Rozkłada tekst na strony: dla każdej linii jej wysokość na stronie i treść.
+/// Statystyki na końcu (od ostatniej linii „---”) zostają w całości na jednej stronie, jeśli się na niej mieszczą.
+fn paginate(content: &str) -> Vec<Vec<(f32, String)>> {
+    let paragraphs: Vec<Vec<String>> = content.split('\n').map(|p| wrap_text(p, FONT_SIZE, MAX_WIDTH_MM)).collect();
+    let stats_start = content.split('\n').collect::<Vec<_>>().iter().rposition(|p| *p == STATS_SEPARATOR);
 
-    // 2. Dodaj czcionkę do dokumentu – zwraca FontId
-    let font_id = doc.add_font(&font);
-
-    // 3. Zbuduj strony z automatyczną paginacją
-    let mut pages: Vec<PdfPage> = Vec::new();
-    let mut ops: Vec<Op> = Vec::new();
-
-    let page_width_mm = 210.0;
-    let page_height_mm = 297.0;
-    let font_size = 11.0;
-    let line_height = 5.5;
-    let margin_left = 20.0;
-    let margin_top = 270.0;
-    let margin_bottom = 20.0;
-    let max_width_mm = 170.0;
-
-    let mut y = margin_top;
-
-    for paragraph in content.split('\n') {
-        for line in wrap_text(paragraph, font_size, max_width_mm) {
+    let mut pages = Vec::new();
+    let mut page: Vec<(f32, String)> = Vec::new();
+    let mut y = MARGIN_TOP;
+    for (i, lines) in paragraphs.iter().enumerate() {
+        if stats_start == Some(i) && !page.is_empty() {
+            let height = height_to_last_line(&paragraphs[i..]);
+            if y - height < MARGIN_BOTTOM && MARGIN_TOP - height >= MARGIN_BOTTOM {
+                pages.push(std::mem::take(&mut page));
+                y = MARGIN_TOP;
+            }
+        }
+        for line in lines {
             // Jeśli zabraknie miejsca na obecnej stronie, zapisz ją i zacznij nową
-            if y < margin_bottom {
-                pages.push(PdfPage::new(
-                    Mm(page_width_mm),
-                                        Mm(page_height_mm),
-                                        std::mem::take(&mut ops),
-                ));
-                y = margin_top;
-
+            if y < MARGIN_BOTTOM {
+                pages.push(std::mem::take(&mut page));
+                y = MARGIN_TOP;
                 // Pomijamy puste linie tuż po przejściu na nową stronę
                 if line.is_empty() {
                     continue;
                 }
             }
-
             if !line.is_empty() {
-                ops.push(Op::StartTextSection);
-                ops.push(Op::SetTextCursor {
-                    pos: Point {
-                        x: Mm(margin_left).into(),
-                         y: Mm(y).into(),
-                    },
-                });
-                ops.push(Op::SetFont {
-                    font: PdfFontHandle::External(font_id.clone()),
-                         size: Pt(font_size),
-                });
-                ops.push(Op::ShowText {
-                    items: vec![TextItem::Text(line)],
-                });
-                ops.push(Op::EndTextSection);
+                page.push((y, line.clone()));
             }
-
-            y -= line_height;
+            y -= LINE_HEIGHT;
         }
-        y -= line_height * 0.3;
+        y -= PARAGRAPH_GAP;
     }
-
-    // Dodaj ostatnią stronę (lub pustą stronę, jeśli dokument nie miał tekstu)
-    if !ops.is_empty() || pages.is_empty() {
-        pages.push(PdfPage::new(Mm(page_width_mm), Mm(page_height_mm), ops));
+    // Ostatnia strona (lub pusta, jeśli dokument nie miał tekstu)
+    if !page.is_empty() || pages.is_empty() {
+        pages.push(page);
     }
+    pages
+}
 
-    // 4. Przypisz wszystkie wygenerowane strony do dokumentu
+/// Odległość od pierwszej do ostatniej niepustej linii akapitów.
+fn height_to_last_line(paragraphs: &[Vec<String>]) -> f32 {
+    let (mut offset, mut last) = (0.0, 0.0);
+    for lines in paragraphs {
+        for line in lines {
+            if !line.is_empty() {
+                last = offset;
+            }
+            offset += LINE_HEIGHT;
+        }
+        offset += PARAGRAPH_GAP;
+    }
+    last
+}
+
+fn generate_pdf(content: &str, font_data: &[u8], out_path: &PathBuf) -> Result<()> {
+    let mut doc = PdfDocument::new("Transkrypcja");
+
+    let mut font_warnings = Vec::new();
+    let font = ParsedFont::from_bytes(font_data, 0, &mut font_warnings)
+        .ok_or_else(|| anyhow!("Nie można sparsować czcionki"))?;
+    let font_id = doc.add_font(&font);
+
+    let pages = paginate(content)
+        .into_iter()
+        .map(|lines| {
+            let ops = lines.into_iter().flat_map(|(y, line)| {
+                [
+                    Op::StartTextSection,
+                    Op::SetTextCursor { pos: Point { x: Mm(MARGIN_LEFT).into(), y: Mm(y).into() } },
+                    Op::SetFont { font: PdfFontHandle::External(font_id.clone()), size: Pt(FONT_SIZE) },
+                    Op::ShowText { items: vec![TextItem::Text(line)] },
+                    Op::EndTextSection,
+                ]
+            });
+            PdfPage::new(Mm(PAGE_WIDTH_MM), Mm(PAGE_HEIGHT_MM), ops.collect())
+        })
+        .collect();
     doc.with_pages(pages);
 
-    // 5. Zapisz
     let file = File::create(out_path)?;
     let mut writer = BufWriter::new(file);
     let mut warnings = Vec::new();
@@ -160,4 +178,59 @@ fn wrap_text(text: &str, size: f32, max_width_mm: f32) -> Vec<String> {
     }
 
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STATS: &str = "---\nStatystyki\n\nCzas: 1:00\nMowa: 0:50\n\nSłowa: budżet (3)\n";
+
+    fn doc(lines: usize) -> String {
+        format!("{}\n\n{STATS}", vec!["tekst"; lines].join("\n"))
+    }
+
+    fn page_of(pages: &[Vec<(f32, String)>], text: &str) -> usize {
+        pages.iter().position(|p| p.iter().any(|(_, l)| l == text)).unwrap()
+    }
+
+    /// Litery języków z listy nagrania (`src/lib/languages.ts`): czcionka PDF ma każdą z nich.
+    #[test]
+    fn pdf_font_covers_every_listed_language() {
+        let font_path = concat!(env!("CARGO_MANIFEST_DIR"), "/resources/fonts/Inter-Regular.ttf");
+        let font = ParsedFont::from_bytes(&std::fs::read(font_path).unwrap(), 0, &mut Vec::new()).unwrap();
+        let letters = "ąćęłńóśźż äöüßẞ áéíñú¿¡ àâæçèêëîïôœùûÿ«» ìò ãõ ĳ ěščřžýůďťň ľĺŕ ґєіїабвгджзийклмнопрстуфхцчшщьюя ășț őű åøæ ğış";
+        for c in letters.chars().filter(|c| !c.is_whitespace()).flat_map(|c| c.to_uppercase().chain([c])) {
+            assert!(font.lookup_glyph_index(c as u32).is_some_and(|g| g != 0), "{c}");
+        }
+        assert!(font.lookup_glyph_index('İ' as u32).is_some_and(|g| g != 0));
+    }
+
+    #[test]
+    fn stats_stay_on_one_page_wherever_the_text_ends() {
+        for lines in 1..120 {
+            let pages = paginate(&doc(lines));
+            assert_eq!(page_of(&pages, "---"), page_of(&pages, "Słowa: budżet (3)"), "{lines} linii");
+            assert!(pages.iter().all(|p| !p.is_empty()), "{lines} linii: pusta strona");
+            assert!(pages.iter().flatten().all(|(y, _)| (MARGIN_BOTTOM..=MARGIN_TOP).contains(y)));
+            assert_eq!(pages.iter().flatten().filter(|(_, l)| l == "tekst").count(), lines);
+        }
+    }
+
+    #[test]
+    fn short_text_keeps_stats_on_the_same_page() {
+        assert_eq!(paginate(&doc(5)).len(), 1);
+    }
+
+    #[test]
+    fn stats_longer_than_a_page_follow_the_text() {
+        let pages = paginate(&format!("tekst\n\n---\n{}", vec!["mówca"; 100].join("\n")));
+        assert_eq!(page_of(&pages, "tekst"), page_of(&pages, "---"));
+        assert_eq!(pages.iter().flatten().filter(|(_, l)| l == "mówca").count(), 100);
+    }
+
+    #[test]
+    fn empty_text_gives_one_page() {
+        assert_eq!(paginate("").len(), 1);
+    }
 }

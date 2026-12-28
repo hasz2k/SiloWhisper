@@ -20,6 +20,8 @@ const SIDECAR_NAME: &str = "ai-transkrypt-apple-speech";
 pub enum Engine {
     Whisper,
     Apple,
+    /// Parakeet v3 na procesorze (zob. `parakeet`).
+    Parakeet,
 }
 
 /// Silnik Apple tylko na Macu, gdy użytkownik go wybrał, język to EN/DE i silnik działa.

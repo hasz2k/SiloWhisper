@@ -67,8 +67,10 @@ main() {
   step "moduł mówców" bash scripts/build-diarize.sh
   step "silnik macOS" bash scripts/build-apple-speech.sh
 
-  # Numer rośnie z każdym commitem i jest wyższy niż wydane 0.5.0, żeby beta nie proponowała „aktualizacji” do niego.
-  local version="0.5.1-$(git rev-list --count HEAD)"
+  # Jak w build-linux-beta.sh: wersja z package.json + numer commita, wyższa niż ostatnie wydanie,
+  # więc beta nie proponuje „aktualizacji” do starszej wersji.
+  local version
+  version="$(node -p "require('./package.json').version")-alpha.$(git rev-list --count HEAD)"
   local built="src-tauri/target/release/bundle/macos/SiloWhisper Beta.app"
   local app="/Applications/SiloWhisper Beta.app"
   # Bez paczek aktualizacji, więc klucz podpisu nie jest potrzebny na Macu.
@@ -120,7 +122,7 @@ main </dev/null
 REMOTE
 
 if [ -n "$DMG_DIR" ]; then
-  out="$DMG_DIR/SiloWhisper-Beta-0.5.1-$(git rev-list --count HEAD)-mac.dmg"
+  out="$DMG_DIR/SiloWhisper-Beta-$(node -p "require('./package.json').version")-alpha.$(git rev-list --count HEAD)-mac.dmg"
   scp -q -o BatchMode=yes mac-builder:Library/Caches/silowhisper-beta.dmg "$out"
   echo "OK: $out"
 fi

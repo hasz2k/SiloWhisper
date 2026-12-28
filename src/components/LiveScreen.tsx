@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { LiveCaption, LiveFallback, LiveTranslation } from "../lib/tauri";
+import { listLlmModels, type LiveCaption, type LiveFallback, type LiveTranslation, type WhisperModelInfo } from "../lib/tauri";
 import { formatDecimal } from "../i18n";
+import { languageName } from "../lib/languages";
 import { useLanguage } from "../LanguageContext";
 import { Notice, Segmented, Switch } from "./controls";
 import { Icon } from "./Icon";
@@ -37,11 +38,14 @@ type Props = {
   loadingModel: string;
   /** Wybrany model słabo tłumaczy na polski. */
   weakPolish: boolean;
+  onSelectLlm: (id: string) => void;
   lowMemory: string | null;
   /** Nagranie po zatrzymaniu czeka w kolejce transkrypcji. */
   waitingInQueue: boolean;
   onOpenQueue: () => void;
 };
+
+const BIELIK_ID = "bielik-4.5b";
 
 export type CaptionLine = { key: number; original: string | null; text: string; pending: boolean };
 
@@ -97,6 +101,24 @@ export function LiveScreen(p: Props) {
   });
   const [showOriginal, setShowOriginal] = useState(() => stored(ORIGINAL_STORAGE_KEY) !== "0");
 
+  // Bielika polecamy tylko tam, gdzie się zmieści. Gdy jest już pobrany, ostrzeżenie dostaje przycisk, który go wybiera.
+  const weakPolish = p.weakPolish && !p.recording && p.translateTo === "pl";
+  const [bielik, setBielik] = useState<WhisperModelInfo | undefined>();
+  useEffect(() => {
+    if (!weakPolish) return;
+    let alive = true;
+    listLlmModels()
+      .then((models) => models.find((m) => m.id === BIELIK_ID))
+      .catch(() => undefined)
+      .then((found) => {
+        if (alive) setBielik(found);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [weakPolish]);
+  const showWeakPolish = weakPolish && bielik !== undefined && bielik.fit !== "insufficient";
+
   const lines = captionLines(p.captions, p.translations, p.sessionTranslateTo);
 
   // Zawsze widać najnowszy tekst.
@@ -109,13 +131,7 @@ export function LiveScreen(p: Props) {
   const lastTr = p.translations[p.translations.length - 1];
   const sec = (ms: number) => formatDecimal(ms / 1000, lang);
   const lagging = last !== undefined && last.processMs > last.audioMs;
-  const spoken = (code: string) => {
-    try {
-      return new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code;
-    } catch {
-      return code;
-    }
-  };
+  const spoken = (code: string) => languageName(code, lang);
 
   return (
     <>
@@ -157,12 +173,25 @@ export function LiveScreen(p: Props) {
 
       {p.capture.mode === "mix" && !p.recording && <Notice>{t("mixHint")}</Notice>}
       {p.lowMemory && !p.recording && <Notice kind="warn">{p.lowMemory}</Notice>}
-      {p.weakPolish && !p.recording && p.translateTo === "pl" && <Notice kind="warn">{t("weakPolishModel")}</Notice>}
+      {showWeakPolish && (
+        <Notice
+          kind="warn"
+          action={
+            bielik?.installed && (
+              <button type="button" className="btn btn--sm" disabled={p.busy} onClick={() => p.onSelectLlm(BIELIK_ID)}>
+                {t("useBielik")}
+              </button>
+            )
+          }
+        >
+          {t("weakPolishModel")}
+        </Notice>
+      )}
       {p.recording && !p.active && <Notice>{t("liveNotActive")}</Notice>}
       {p.loadingModel && <Notice>{t("liveTranslateLoading").replace("{model}", () => p.loadingModel)}</Notice>}
       {p.fallback && (
         <Notice>
-          {t(p.fallback.ollamaOff ? "liveFallbackOllamaOff" : "liveFallbackMissing")
+          {t(p.fallback.lowMemory ? "liveFallbackMemory" : p.fallback.ollamaOff ? "liveFallbackOllamaOff" : "liveFallbackMissing")
             .replace("{used}", () => p.fallback!.used)
             .replace("{wanted}", () => p.fallback!.wanted)}
         </Notice>

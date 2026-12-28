@@ -7,8 +7,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OUT="${1:-$HOME/Aplikacje}"
 mkdir -p "$OUT"
-# Wyższy numer niż wydane 0.5.0, żeby beta nie proponowała „aktualizacji” do starszej wersji.
-version="0.5.1-$(git rev-list --count HEAD)"
+# Wersja z package.json + numer commita (np. 0.5.2-alpha.180): wyższa niż ostatnie wydanie,
+# więc beta nie proponuje „aktualizacji” do starszej wersji.
+version="$(node -p "require('./package.json').version")-alpha.$(git rev-list --count HEAD)"
 target="$PWD/src-tauri/target/release"
 rm -rf "$target"/bundle/appimage/*Beta*
 # linuxdeploy (AppImage) szuka bibliotek llama-server w systemie, a one są w resources/llama-libs.

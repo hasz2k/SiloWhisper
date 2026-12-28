@@ -14,6 +14,8 @@ export type QueueItem = {
   error?: string;
   text?: string;
   segments?: TranscriptSegment[];
+  /** Język nagrania: wybrany albo wykryty. */
+  language?: string;
 };
 
 type Props = {
