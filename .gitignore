@@ -113,3 +113,14 @@ src-tauri/resources/vcruntime/
 !src-tauri/resources/vad/*.bin
 src-tauri/binaries/ai-transkrypt-diarize-*
 sidecars/apple-speech/.build/
+
+# Dokumenty robocze: osobne prywatne repozytorium
+docs/HANDOFF.md
+docs/PLAN.md
+docs/PROMOTION.md
+docs/WORKFLOW.md
+docs/DESIGN.md
+docs/apple-speech-proba.md
+docs/design/
+docs/superpowers/
+docs/promo/

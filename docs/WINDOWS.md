@@ -1,7 +1,5 @@
 # Windows: co jest potrzebne
 
-Stan (2026-12-05): aplikacja działa na Windows 10 Pro 22H2 z kartą RX 5500 XT. Instalator `ai-transkrypt_0.4.0_x64-setup.exe` jest zbudowany.
-
 ## Programy
 | Program | Po co | Instalacja |
 |---|---|---|
@@ -24,7 +22,6 @@ Ustaw też krótki folder budowania (raz, potem otwórz nowy terminal): `setx CA
 ```powershell
 git clone https://github.com/hasz2k/SiloWhisper.git C:\dev\SiloWhisper
 cd C:\dev\SiloWhisper
-git switch feat/v0.4.5
 npm ci
 powershell -ExecutionPolicy Bypass -File scripts\fetch-llama.ps1
 powershell -ExecutionPolicy Bypass -File scripts\build-diarize.ps1
@@ -43,14 +40,4 @@ cargo clean --release -p whisper-rs-sys --manifest-path src-tauri\Cargo.toml   #
 ```
 Bez tych flag `src-tauri/build.rs` przerywa kompilację release.
 
-## Do zrobienia na Windowsie
-- [x] Aplikacja się buduje i otwiera.
-- [x] Pobieranie modelu Whisper i transkrypcja na GPU (pierwsza trwa kilka minut, bo sterownik przygotowuje shadery).
-- [x] Asystent AI: llama-server startuje i działa.
-- [x] Instalator NSIS: `npm run tauri build`, razem z bibliotekami Visual C++.
-- [x] Nagrywanie dźwięku systemowego: `capture_windows.rs` (WASAPI).
-- [ ] Nagrywanie z mikrofonu: kod jest, brak testu.
-- [x] Pamięć RAM i VRAM w `system.rs`.
-- [x] System, sesja, GPU i dźwięk w `diagnostics.rs`.
-- [ ] Windows 11: brak testu.
-- Instalator bez podpisu pokazuje ostrzeżenie SmartScreen (opisane w README).
+Instalator bez podpisu pokazuje ostrzeżenie SmartScreen (opisane w README).
