@@ -1,5 +1,6 @@
+import type { NoteContent } from "../lib/useNote";
 import { useLanguage } from "../LanguageContext";
-import type { TranscriptSegment } from "../lib/tauri";
+import type { HistoryEntry, TranscriptSegment } from "../lib/tauri";
 import type { TranslationKey } from "../i18n";
 import { formatClock } from "../lib/time";
 import { Icon, type IconName } from "./Icon";
@@ -16,6 +17,12 @@ export type QueueItem = {
   segments?: TranscriptSegment[];
   /** Język nagrania: wybrany albo wykryty. */
   language?: string;
+  /** Nazwy mówców, wynik sprzed poprawek i wpis w Historii. */
+  speakerNames?: Record<number, string>;
+  original?: HistoryEntry["original"];
+  historyId?: number | null;
+  /** Notatka nagrania spoza Historii; zapisana jest w bazie, przy wpisie. */
+  note?: NoteContent;
 };
 
 type Props = {

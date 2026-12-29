@@ -8,6 +8,7 @@ import {
   copyToClipboard,
   exportTxt,
   LlmBackendStatus,
+  MAX_QUESTION_CHARS,
   ProStatus,
   SummaryChunkPayload,
   SummaryProgressPayload,
@@ -57,6 +58,8 @@ type Props = {
   onProUsed?: () => void;
   /** „Mam klucz”: otwórz okno licencji. */
   onHaveKey?: () => void;
+  /** „Do notatki”: dopisz wynik (Markdown) i nazwę modelu. Brak, gdy notatki nie ma. */
+  onToNote?: (markdown: string, model: string | null) => void;
 };
 
 export function AiSummaryPanel({
@@ -72,6 +75,7 @@ export function AiSummaryPanel({
   proStatus = null,
   onProUsed,
   onHaveKey,
+  onToNote,
 }: Props) {
   const { t } = useLanguage();
 
@@ -81,12 +85,15 @@ export function AiSummaryPanel({
   // Wersja darmowa: wynik dotyczy tylko początku tekstu (pokazuje ProUpsell, zadanie 5).
   const [previewed, setPreviewed] = useState(false);
   // „Redakcja”: ile procent tekstu zostało, gdy model go skrócił.
-  const [shortened, setShortened] = useState<number | null>(null);
+  const [lengthPercent, setLengthPercent] = useState<number | null>(null);
   const [backendLabel, setBackendLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [progress, setProgress] = useState<SummaryProgressPayload | null>(null);
   const [showManager, setShowManager] = useState(false);
+  // „Własne pytanie”: treść pola i pytanie, na które odpowiada bieżący wynik.
+  const [question, setQuestion] = useState("");
+  const [askedQuestion, setAskedQuestion] = useState<string | null>(null);
 
   // Zdarzenia przychodzą asynchronicznie — ref + run_id, żeby listener nie łapał
   // fragmentów ze starych (anulowanych) zadań.
@@ -94,7 +101,13 @@ export function AiSummaryPanel({
   const outputRef = useRef<HTMLDivElement>(null);
   // Auto-przewijanie aktywne, dopóki użytkownik sam nie przewinie w górę.
   const stickToBottomRef = useRef(true);
-  const renderedOutput = useMemo(() => renderMarkdown(output), [output]);
+  // Wynik z pytaniem na górze: tak trafia też do notatki, schowka i pliku.
+  const questionLabel = t("aiQuestionLabel");
+  const fullOutput = useMemo(
+    () => (askedQuestion && output ? `**${questionLabel}:** ${askedQuestion}\n\n${output}` : output),
+    [askedQuestion, output, questionLabel]
+  );
+  const renderedOutput = useMemo(() => renderMarkdown(fullOutput), [fullOutput]);
   const taskIdRef = useRef(0);
 
   const isRunning = status === "running";
@@ -141,19 +154,26 @@ export function AiSummaryPanel({
     if (runningRef.current) return;
     setOutput("");
     setPreviewed(false);
-    setShortened(null);
+    setLengthPercent(null);
     setBackendLabel(null);
+    setAskedQuestion(null);
     setStatus("idle");
     setError(null);
   }, [text]);
 
+  const trimmedQuestion = question.trim();
+  const needsQuestion = mode === "question" && !trimmedQuestion;
+
   async function handleRun() {
+    if (needsQuestion) return;
+    const asked = mode === "question" ? trimmedQuestion : null;
     const taskId = ++taskIdRef.current;
+    setAskedQuestion(asked);
     runningRef.current = true;
     setStatus("running");
     setOutput("");
     setPreviewed(false);
-    setShortened(null);
+    setLengthPercent(null);
     setBackendLabel(null);
     setError(null);
     setCopied(false);
@@ -163,12 +183,12 @@ export function AiSummaryPanel({
     // Model mógł się zmienić (np. Ollama wyłączona) — odśwież etykietę.
     onRefreshBackend();
     try {
-      const result = await summarizeTranscript(taskId, text, mode, language, activeLlmId, llmDevice);
+      const result = await summarizeTranscript(taskId, text, mode, language, activeLlmId, llmDevice, asked ?? undefined);
       if (taskIdRef.current !== taskId) return;
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
       setOutput(result.text);
       setPreviewed(result.preview);
-      setShortened(result.shortened_percent);
+      setLengthPercent(result.cleanup_percent);
       setStatus("done");
       onProUsed?.();
     } catch (e: any) {
@@ -209,7 +229,7 @@ export function AiSummaryPanel({
 
   async function handleCopy() {
     try {
-      await copyToClipboard(withAiLabel(output, aiTexts, backendLabel));
+      await copyToClipboard(withAiLabel(fullOutput, aiTexts, backendLabel));
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (e: any) {
@@ -219,7 +239,7 @@ export function AiSummaryPanel({
 
   async function handleExport() {
     try {
-      await exportTxt(withAiLabel(output, aiTexts, backendLabel), `${baseName}-${mode}.txt`);
+      await exportTxt(withAiLabel(fullOutput, aiTexts, backendLabel), `${baseName}-${mode}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -249,11 +269,18 @@ export function AiSummaryPanel({
             { value: "summary", label: t("aiModeSummary") },
             { value: "action_items", label: t("aiModeActionItems") },
             { value: "cleanup", label: t("aiModeCleanup") },
+            { value: "question", label: t("aiModeQuestion") },
           ]}
         />
         <span className="toolbar__space" />
         {output && !isRunning && (
           <>
+            {onToNote && (
+              <button type="button" className="btn btn--ghost" disabled={disabled} onClick={() => onToNote(fullOutput, backendLabel)}>
+                <Icon name="note" size={16} />
+                {t("noteFromAi")}
+              </button>
+            )}
             <button type="button" className="btn btn--ghost" onClick={handleCopy}>
               <Icon name={copied ? "check" : "copy"} size={16} />
               {t(copied ? "aiCopied" : "aiCopy")}
@@ -268,7 +295,7 @@ export function AiSummaryPanel({
           {t("aiModelsButton")}
         </button>
         {!isRunning ? (
-          <button type="button" className="btn btn--accent" disabled={disabled || !text || !hasBackend} onClick={handleRun}>
+          <button type="button" className="btn btn--accent" disabled={disabled || !text || !hasBackend || needsQuestion} onClick={handleRun}>
             {t("aiRun")}
           </button>
         ) : (
@@ -277,6 +304,27 @@ export function AiSummaryPanel({
           </button>
         )}
       </div>
+
+      {mode === "question" && (
+        <input
+          type="text"
+          className="input"
+          aria-label={t("aiModeQuestion")}
+          placeholder={t("aiQuestionPlaceholder")}
+          maxLength={MAX_QUESTION_CHARS}
+          value={question}
+          disabled={disabled || isRunning}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter uruchamia pytanie; podczas pisania polskich znaków przez IME nie.
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && text && hasBackend && !disabled) {
+              e.preventDefault();
+              handleRun();
+            }
+          }}
+          autoFocus
+        />
+      )}
 
       {!isRunning && proStatus?.limits && !proStatus.pro && (
         <div className="hint">{proHint(t, proStatus.summarize_left, "proPreviewSummary")}</div>
@@ -321,8 +369,8 @@ export function AiSummaryPanel({
         </div>
       )}
 
-      {shortened !== null && !isRunning && output && (
-        <Notice kind="warn">{t("cleanupShortened").replace("{n}", String(shortened))}</Notice>
+      {lengthPercent !== null && !isRunning && output && (
+        <Notice kind="warn">{t(lengthPercent < 100 ? "cleanupShortened" : "cleanupLengthened").replace("{n}", String(lengthPercent))}</Notice>
       )}
 
       {previewed && !isRunning && output && (

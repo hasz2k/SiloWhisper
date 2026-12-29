@@ -11,9 +11,11 @@ type Props = {
   onEnabledChange: (v: boolean) => void;
   /** Rodzic wczytuje wpis i przechodzi do transkrypcji. */
   onOpen: (id: number) => void;
+  /** Usunięto wpis (null: wszystkie), razem z notatką. */
+  onDeleted: (id: number | null) => void;
 };
 
-export function HistoryPanel({ enabled, onEnabledChange, onOpen }: Props) {
+export function HistoryPanel({ enabled, onEnabledChange, onOpen, onDeleted }: Props) {
   const { t, lang } = useLanguage();
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<HistorySummary[]>([]);
@@ -56,6 +58,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen }: Props) {
     try {
       requestId.current++; // wynik trwającego wyszukiwania mógłby przywrócić usunięty wpis
       await historyDelete(id);
+      onDeleted(id);
       setItems((prev) => prev.filter((it) => it.id !== id));
       setConfirmDeleteId(null);
     } catch (e: any) {
@@ -74,6 +77,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen }: Props) {
     try {
       requestId.current++; // odrzuć wynik wyszukiwania, które jeszcze trwa
       await historyClear();
+      onDeleted(null);
       setItems([]);
       setConfirmClear(false);
     } catch (e: any) {

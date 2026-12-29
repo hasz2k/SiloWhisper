@@ -5,10 +5,11 @@
 use crate::commands::transcribe::TranscriptSegment;
 use anyhow::{anyhow, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 3;
 const SNIPPET_CHARS: usize = 160;
 const DEFAULT_LIMIT: u32 = 200;
 const MAX_LIMIT: u32 = 1000;
@@ -44,6 +45,24 @@ pub struct HistoryEntry {
     pub model_id: String,
     pub text: String,
     pub segments: Vec<TranscriptSegment>,
+    /// Nazwy mówców wpisane przez użytkownika, po numerze mówcy.
+    pub speaker_names: BTreeMap<u32, String>,
+    /// Wynik rozpoznawania sprzed poprawek; brak, gdy użytkownik nic nie poprawił.
+    pub original: Option<Original>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Original {
+    pub text: String,
+    pub segments: Vec<TranscriptSegment>,
+}
+
+/// Poprawiona transkrypcja istniejącego wpisu.
+#[derive(serde::Deserialize)]
+pub struct HistoryUpdate {
+    pub text: String,
+    pub segments: Vec<TranscriptSegment>,
+    pub speaker_names: BTreeMap<u32, String>,
 }
 
 /// Małe litery i polskie znaki zamienione na łacińskie (ą→a, ł→l, ż→z…), do indeksu i zapytań.
@@ -124,10 +143,15 @@ fn migrate(conn: &Connection) -> Result<()> {
             "Baza historii pochodzi z nowszej wersji aplikacji (schemat {version}). Zaktualizuj SiloWhisper."
         ));
     }
+    if version == SCHEMA_VERSION {
+        return Ok(());
+    }
+    // Dwa polecenia mogą otworzyć bazę naraz: wersję czytamy ponownie już z blokadą zapisu.
+    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
+    let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version < 1 {
-        conn.execute_batch(
-            "BEGIN;
-             CREATE TABLE IF NOT EXISTS transcripts (
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS transcripts (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  created_at INTEGER NOT NULL,
                  file_name TEXT NOT NULL,
@@ -140,10 +164,28 @@ fn migrate(conn: &Connection) -> Result<()> {
              CREATE VIRTUAL TABLE IF NOT EXISTS transcripts_fts USING fts5(
                  file_name, text, tokenize = 'unicode61 remove_diacritics 2'
              );
-             PRAGMA user_version = 1;
-             COMMIT;",
+             PRAGMA user_version = 1;",
         )?;
     }
+    if version < 2 {
+        tx.execute_batch(
+            "ALTER TABLE transcripts ADD COLUMN original_text TEXT;
+             ALTER TABLE transcripts ADD COLUMN original_segments_json TEXT;
+             ALTER TABLE transcripts ADD COLUMN speaker_names_json TEXT NOT NULL DEFAULT '{}';
+             CREATE TABLE notes (
+                 transcript_id INTEGER PRIMARY KEY,
+                 markdown TEXT NOT NULL,
+                 ai_model TEXT,
+                 updated_at INTEGER NOT NULL
+             );
+             PRAGMA user_version = 2;",
+        )?;
+    }
+    if version < 3 {
+        // Notatka jest w formacie edytora (JSON): Markdown gubił część treści.
+        tx.execute_batch("ALTER TABLE notes RENAME COLUMN markdown TO content; PRAGMA user_version = 3;")?;
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -188,6 +230,41 @@ pub fn add_entry(conn: &mut Connection, entry: &HistoryEntryInput, created_at: i
     )?;
     tx.commit()?;
     Ok(id)
+}
+
+/// Zapisuje poprawki. Przy pierwszej zmianie tekstu odkłada oryginał, a powrót do niego go czyści.
+/// Zwraca `false`, gdy wpisu nie ma (np. usunięty w trakcie edycji): niczego wtedy nie tworzy.
+pub fn update_entry(conn: &mut Connection, id: i64, u: &HistoryUpdate) -> Result<bool> {
+    let segments_json = serde_json::to_string(&u.segments)?;
+    let names_json = serde_json::to_string(&u.speaker_names)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let row: Option<(String, String)> = tx
+        .query_row(
+            "SELECT COALESCE(original_text, text), COALESCE(original_segments_json, segments_json)
+             FROM transcripts WHERE id = ?1",
+            params![id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((original_text, original_json)) = row else { return Ok(false) };
+    // Zapis starszej wersji mógł mieć inny układ pól, więc porównujemy segmenty po ponownym zapisaniu.
+    let normalized = serde_json::from_str::<Vec<TranscriptSegment>>(&original_json)
+        .ok()
+        .and_then(|s| serde_json::to_string(&s).ok());
+    let original = if original_text == u.text && normalized.as_ref() == Some(&segments_json) {
+        None
+    } else {
+        Some((original_text, original_json))
+    };
+    let (original_text, original_json) = original.unzip();
+    tx.execute(
+        "UPDATE transcripts SET text = ?2, segments_json = ?3, speaker_names_json = ?4,
+             original_text = ?5, original_segments_json = ?6 WHERE id = ?1",
+        params![id, u.text, segments_json, names_json, original_text, original_json],
+    )?;
+    tx.execute("UPDATE transcripts_fts SET text = ?2 WHERE rowid = ?1", params![id, fold_text(&u.text)])?;
+    tx.commit()?;
+    Ok(true)
 }
 
 /// Lista wpisów od najnowszych. Z `query` tylko te, które pasują (wszystkie słowa, także początki słów).
@@ -237,30 +314,70 @@ pub fn list_entries(conn: &Connection, query: Option<&str>, limit: u32) -> Resul
 }
 
 pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<HistoryEntry>> {
-    let row = conn
+    // Uszkodzone segmenty nie blokują odczytu tekstu.
+    let segments = |json: String| serde_json::from_str(&json).unwrap_or_default();
+    let entry = conn
         .query_row(
-            "SELECT id, created_at, file_name, language, model_id, text, segments_json
+            "SELECT id, created_at, file_name, language, model_id, text, segments_json,
+                 speaker_names_json, original_text, original_segments_json
              FROM transcripts WHERE id = ?1",
             params![id],
             |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                    r.get::<_, String>(4)?,
-                    r.get::<_, String>(5)?,
-                    r.get::<_, String>(6)?,
-                ))
+                let original_text: Option<String> = r.get(8)?;
+                let original_json: Option<String> = r.get(9)?;
+                Ok(HistoryEntry {
+                    id: r.get(0)?,
+                    created_at: r.get(1)?,
+                    file_name: r.get(2)?,
+                    language: r.get(3)?,
+                    model_id: r.get(4)?,
+                    text: r.get(5)?,
+                    segments: segments(r.get(6)?),
+                    speaker_names: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(),
+                    original: original_text
+                        .zip(original_json)
+                        .map(|(text, json)| Original { text, segments: segments(json) }),
+                })
             },
         )
         .optional()?;
-    let Some((id, created_at, file_name, language, model_id, text, segments_json)) = row else {
-        return Ok(None);
+    Ok(entry)
+}
+
+/// Notatka przy nagraniu.
+#[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq, Clone)]
+pub struct Note {
+    /// Dokument edytora (JSON) jako tekst.
+    pub content: String,
+    /// Modele AI, których tekst trafił do notatki; brak, gdy pisał tylko użytkownik.
+    pub ai_model: Option<String>,
+}
+
+pub fn get_note(conn: &Connection, id: i64) -> Result<Option<Note>> {
+    Ok(conn
+        .query_row("SELECT content, ai_model FROM notes WHERE transcript_id = ?1", params![id], |r| {
+            Ok(Note { content: r.get(0)?, ai_model: r.get(1)? })
+        })
+        .optional()?)
+}
+
+/// Zapisuje notatkę, a pustą (`None`) usuwa. Zwraca `false`, gdy wpisu już nie ma: spóźniony zapis niczego nie tworzy.
+pub fn save_note(conn: &mut Connection, id: i64, note: Option<&Note>, now: i64) -> Result<bool> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let exists: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM transcripts WHERE id = ?1)", params![id], |r| r.get(0))?;
+    if !exists {
+        return Ok(false);
+    }
+    match note {
+        Some(n) => tx.execute(
+            "INSERT INTO notes (transcript_id, content, ai_model, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (transcript_id) DO UPDATE SET content = ?2, ai_model = ?3, updated_at = ?4",
+            params![id, n.content, n.ai_model, now],
+        )?,
+        None => tx.execute("DELETE FROM notes WHERE transcript_id = ?1", params![id])?,
     };
-    // Uszkodzone segmenty nie blokują odczytu tekstu.
-    let segments = serde_json::from_str(&segments_json).unwrap_or_default();
-    Ok(Some(HistoryEntry { id, created_at, file_name, language, model_id, text, segments }))
+    tx.commit()?;
+    Ok(true)
 }
 
 /// Usuwa jeden wpis. Zwraca `true`, gdy wpis istniał.
@@ -268,6 +385,7 @@ pub fn delete_entry(conn: &mut Connection, id: i64) -> Result<bool> {
     let tx = conn.transaction()?;
     let n = tx.execute("DELETE FROM transcripts WHERE id = ?1", params![id])?;
     tx.execute("DELETE FROM transcripts_fts WHERE rowid = ?1", params![id])?;
+    tx.execute("DELETE FROM notes WHERE transcript_id = ?1", params![id])?;
     tx.commit()?;
     Ok(n > 0)
 }
@@ -277,6 +395,7 @@ pub fn clear_all(conn: &mut Connection) -> Result<()> {
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM transcripts", [])?;
     tx.execute("DELETE FROM transcripts_fts", [])?;
+    tx.execute("DELETE FROM notes", [])?;
     tx.commit()?;
     conn.execute_batch("VACUUM")?;
     Ok(())
@@ -313,6 +432,21 @@ pub async fn history_list(
 #[tauri::command]
 pub async fn history_get(app: AppHandle, id: i64) -> Result<HistoryEntry, String> {
     with_db(app, move |conn| get_entry(conn, id)?.ok_or_else(|| anyhow!("Nie ma takiego wpisu w historii"))).await
+}
+
+#[tauri::command]
+pub async fn history_update(app: AppHandle, id: i64, update: HistoryUpdate) -> Result<bool, String> {
+    with_db(app, move |conn| update_entry(conn, id, &update)).await
+}
+
+#[tauri::command]
+pub async fn note_get(app: AppHandle, id: i64) -> Result<Option<Note>, String> {
+    with_db(app, move |conn| get_note(conn, id)).await
+}
+
+#[tauri::command]
+pub async fn note_save(app: AppHandle, id: i64, note: Option<Note>) -> Result<bool, String> {
+    with_db(app, move |conn| save_note(conn, id, note.as_ref(), now_ms())).await
 }
 
 #[tauri::command]
@@ -405,6 +539,128 @@ mod db_tests {
         assert!(migrate(&c).is_err());
     }
 
+    fn update(text: &str) -> HistoryUpdate {
+        HistoryUpdate { text: text.into(), segments: input("", text).segments, speaker_names: BTreeMap::new() }
+    }
+
+    #[test]
+    fn upgrade_keeps_entries() {
+        let c = Connection::open_in_memory().unwrap();
+        // Baza z wersji 0.4.5–0.5.2.
+        c.execute_batch(
+            "CREATE TABLE transcripts (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT, created_at INTEGER NOT NULL, file_name TEXT NOT NULL,
+                 language TEXT NOT NULL, model_id TEXT NOT NULL, duration_ms INTEGER NOT NULL,
+                 text TEXT NOT NULL, segments_json TEXT NOT NULL);
+             CREATE VIRTUAL TABLE transcripts_fts USING fts5(file_name, text, tokenize = 'unicode61 remove_diacritics 2');
+             INSERT INTO transcripts VALUES (7, 1, 'a.mp3', 'pl', 'small', 500, 'Żółć',
+                 '[{\"start_ms\":0,\"end_ms\":500,\"text\":\"Żółć\"}]');
+             INSERT INTO transcripts_fts (rowid, file_name, text) VALUES (7, 'a.mp3', 'zolc');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+        migrate(&c).unwrap();
+        migrate(&c).unwrap();
+        let e = get_entry(&c, 7).unwrap().unwrap();
+        assert_eq!((e.text.as_str(), e.segments.len()), ("Żółć", 1));
+        assert!(e.original.is_none() && e.speaker_names.is_empty());
+        assert_eq!(list_entries(&c, Some("zolc"), 5).unwrap().len(), 1);
+    }
+
+    /// Kopia prawdziwej bazy: `SILOWHISPER_HISTORY_COPY=plik cargo test real_copy -- --ignored`.
+    #[test]
+    #[ignore]
+    fn real_copy_upgrades_without_changes() {
+        let path = PathBuf::from(std::env::var("SILOWHISPER_HISTORY_COPY").unwrap());
+        let rows = |c: &Connection| -> Vec<(i64, String, String)> {
+            let mut stmt = c.prepare("SELECT id, text, segments_json FROM transcripts ORDER BY id").unwrap();
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap();
+            rows.map(|r| r.unwrap()).collect()
+        };
+        let before = rows(&Connection::open(&path).unwrap());
+        let mut c = open_db(&path).unwrap();
+        assert_eq!(rows(&c), before);
+        for (id, text, _) in &before {
+            // Zapis bez zmian, jak po zmianie nazwy mówcy, nie może udawać poprawki.
+            let e = get_entry(&c, *id).unwrap().unwrap();
+            let u = HistoryUpdate { text: text.clone(), segments: e.segments, speaker_names: BTreeMap::new() };
+            assert!(update_entry(&mut c, *id, &u).unwrap());
+            assert!(get_entry(&c, *id).unwrap().unwrap().original.is_none(), "wpis {id}");
+        }
+        println!("wpisów: {}", before.len());
+    }
+
+    #[test]
+    fn update_changes_text_search_and_keeps_original() {
+        let mut c = mem();
+        let id = add_entry(&mut c, &input("a.mp3", "faktura Kowalskiego"), 1).unwrap();
+        assert!(update_entry(&mut c, id, &update("faktura Nowaka")).unwrap());
+        assert!(update_entry(&mut c, id, &update("rachunek Nowaka")).unwrap());
+        let e = get_entry(&c, id).unwrap().unwrap();
+        assert_eq!(e.text, "rachunek Nowaka");
+        assert_eq!(e.original.unwrap().text, "faktura Kowalskiego"); // pierwszy tekst, nie przedostatni
+        assert_eq!(list_entries(&c, Some("rachunek"), 5).unwrap().len(), 1);
+        assert!(list_entries(&c, Some("kowalskiego"), 5).unwrap().is_empty());
+        assert_eq!(list_entries(&c, Some("a mp3"), 5).unwrap().len(), 1); // nazwa pliku nadal w indeksie
+    }
+
+    #[test]
+    fn back_to_original_clears_it() {
+        let mut c = mem();
+        let id = add_entry(&mut c, &input("a.mp3", "pierwszy"), 1).unwrap();
+        update_entry(&mut c, id, &update("drugi")).unwrap();
+        update_entry(&mut c, id, &update("pierwszy")).unwrap();
+        assert!(get_entry(&c, id).unwrap().unwrap().original.is_none());
+    }
+
+    #[test]
+    fn names_alone_are_not_an_edit() {
+        let mut c = mem();
+        let id = add_entry(&mut c, &input("a.mp3", "tekst"), 1).unwrap();
+        let mut u = update("tekst");
+        u.speaker_names.insert(1, "Łucja".into());
+        update_entry(&mut c, id, &u).unwrap();
+        let e = get_entry(&c, id).unwrap().unwrap();
+        assert!(e.original.is_none());
+        assert_eq!(e.speaker_names[&1], "Łucja");
+    }
+
+    #[test]
+    fn update_after_delete_returns_false() {
+        let mut c = mem();
+        let id = add_entry(&mut c, &input("a.mp3", "tekst"), 1).unwrap();
+        delete_entry(&mut c, id).unwrap();
+        assert!(!update_entry(&mut c, id, &update("inny")).unwrap());
+        assert!(list_entries(&c, None, 5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn delete_removes_note() {
+        let mut c = mem();
+        let id = add_entry(&mut c, &input("a.mp3", "tekst"), 1).unwrap();
+        c.execute("INSERT INTO notes VALUES (?1, 'x', NULL, 1)", params![id]).unwrap();
+        delete_entry(&mut c, id).unwrap();
+        assert_eq!(c.query_row("SELECT count(*) FROM notes", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[test]
+    fn new_database_opened_by_many_at_once() {
+        let dir = std::env::temp_dir().join(format!("silowhisper-hist-race-{}", std::process::id()));
+        for n in 0..20 {
+            let path = dir.join(format!("{n}.sqlite3"));
+            let threads: Vec<_> = (0..8)
+                .map(|_| {
+                    let path = path.clone();
+                    std::thread::spawn(move || open_db(&path).map(|_| ()).map_err(|e| format!("{e:#}")))
+                })
+                .collect();
+            for t in threads {
+                assert_eq!(t.join().unwrap(), Ok(()));
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn open_db_creates_file() {
         let dir = std::env::temp_dir().join(format!("silowhisper-hist-{}", std::process::id()));
@@ -416,6 +672,40 @@ mod db_tests {
         assert_eq!(list_entries(&c, None, 10).unwrap().len(), 1);
         drop(c);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn note_is_saved_replaced_and_removed_with_its_entry() {
+        let mut c = mem();
+        let id = add_entry(&mut c, &input("a.wav", "tekst"), 1).unwrap();
+        let other = add_entry(&mut c, &input("b.wav", "tekst"), 2).unwrap();
+        let note = |text: &str, ai: Option<&str>| Note { content: text.into(), ai_model: ai.map(Into::into) };
+        assert_eq!(get_note(&c, id).unwrap(), None);
+        assert!(save_note(&mut c, id, Some(&note("zażółć", None)), 5).unwrap());
+        assert!(save_note(&mut c, id, Some(&note("nowa", Some("Bielik"))), 6).unwrap());
+        assert!(save_note(&mut c, other, Some(&note("druga", None)), 7).unwrap());
+        assert_eq!(get_note(&c, id).unwrap(), Some(note("nowa", Some("Bielik"))));
+        assert!(save_note(&mut c, id, None, 8).unwrap());
+        assert_eq!(get_note(&c, id).unwrap(), None);
+        // Spóźniony zapis po usunięciu wpisu nie przywraca notatki.
+        assert!(delete_entry(&mut c, other).unwrap());
+        assert!(!save_note(&mut c, other, Some(&note("spóźniona", None)), 9).unwrap());
+        assert_eq!(get_note(&c, other).unwrap(), None);
+    }
+
+    #[test]
+    fn beta_schema_2_keeps_entries_and_gets_the_new_note_column() {
+        let mut c = mem();
+        c.execute_batch(
+            "INSERT INTO transcripts (created_at, file_name, language, model_id, duration_ms, text, segments_json)
+                 VALUES (1, 'a.wav', 'pl', 'small', 0, 'tekst', '[]');
+             ALTER TABLE notes RENAME COLUMN content TO markdown;
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+        migrate(&c).unwrap();
+        assert_eq!(list_entries(&c, None, 10).unwrap().len(), 1);
+        assert!(save_note(&mut c, 1, Some(&Note { content: "{}".into(), ai_model: None }), 1).unwrap());
     }
 }
 

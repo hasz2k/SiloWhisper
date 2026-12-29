@@ -423,6 +423,18 @@ pub async fn cancel_summary(state: State<'_, SummarizeState>) -> Result<(), Stri
 fn system_prompt_for_mode(mode: &str, language: &str) -> &'static str {
     let is_pl = language == "pl";
     match (mode, is_pl) {
+        ("question", true) => {
+            "Jesteś asystentem odpowiadającym na pytania o transkrypcję nagrania. \
+             Odpowiedz na pytanie użytkownika podane na końcu wiadomości wyłącznie na podstawie transkrypcji. \
+             Jeśli transkrypcja nie zawiera odpowiedzi, napisz to wprost. Nie wymyślaj faktów. \
+             Odpowiadaj zwięźle, w Markdown, z poprawną polską odmianą i nazwami własnymi."
+        }
+        ("question", false) => {
+            "You are an assistant answering questions about a recording transcript. \
+             Answer the user's question given at the end of the message using only the transcript. \
+             If the transcript does not contain the answer, say so plainly. Do not invent facts. \
+             Answer concisely in Markdown. Write in the same language as the question."
+        }
         ("action_items", true) => {
             "Jesteś precyzyjnym asystentem analizującym transkrypcje spotkań i wykładów. \
              Wyciągnij z podanego tekstu kluczowe decyzje, wnioski, terminy oraz konkretną listę zadań do wykonania w formie czytelnych punktów Markdown. \
@@ -580,8 +592,8 @@ pub fn preview_text(text: &str, max_chars: usize) -> Option<String> {
 pub struct SummaryResult {
     pub text: String,
     pub preview: bool,
-    /// Tylko „Redakcja”: model skrócił tekst i tyle procent z niego zostało.
-    pub shortened_percent: Option<usize>,
+    /// Tylko „Redakcja”: długość wyniku w procentach oryginału, gdy model wyraźnie skrócił (< 100) albo wydłużył (> 100) tekst.
+    pub cleanup_percent: Option<usize>,
 }
 
 #[tauri::command]
@@ -594,10 +606,16 @@ pub async fn summarize_transcript(
     language: String,
     preferred_llm_id: Option<String>,
     device: Option<String>,
+    question: Option<String>,
 ) -> Result<SummaryResult, String> {
     if text.trim().is_empty() {
         return Err("Brak tekstu transkrypcji do przetworzenia.".to_string());
     }
+    let question = if mode == "question" {
+        Some(clean_question(question.as_deref()).ok_or_else(|| "Wpisz pytanie do nagrania.".to_string())?)
+    } else {
+        None
+    };
 
     let pro = license::current(&app).is_some();
     let usage = Usage::open(&app).ok();
@@ -609,14 +627,14 @@ pub async fn summarize_transcript(
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
     let (started, source) = (std::time::Instant::now(), text.clone());
-    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device).await;
+    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device, question).await;
     // Bez treści nagrania i odpowiedzi: same liczby, także w zwykłym wydaniu.
     let outcome = match &result {
-        Ok((label, out, short)) => format!(
-            "{label}, wynik {} znaków ({}%), skrócenie: {}",
+        Ok((label, out, warned)) => format!(
+            "{label}, wynik {} znaków ({}%), ostrzeżenie o długości: {}",
             out.chars().count(),
             kept_percent(&source, out),
-            short.map_or("nie".to_string(), |p| format!("tak, zostało {p}%"))
+            warned.map_or("nie".to_string(), |p| format!("tak, {p}%"))
         ),
         Err(_) => "błąd albo anulowano".to_string(),
     };
@@ -624,14 +642,14 @@ pub async fn summarize_transcript(
         &run.app,
         &format!("asystent: {mode}, tekst {} znaków, {} s, {outcome}", source.chars().count(), started.elapsed().as_secs()),
     );
-    let (_, summary, shortened_percent) = result.map_err(|e| e.to_string())?;
+    let (_, summary, cleanup_percent) = result.map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
     if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
         if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Summarize)) {
             eprintln!("[usage] nie zapisano licznika: {e}");
         }
     }
-    Ok(SummaryResult { text: summary, preview, shortened_percent })
+    Ok(SummaryResult { text: summary, preview, cleanup_percent })
 }
 
 /// llama-server z bibliotekami z paczki, jeszcze bez argumentów.
@@ -819,6 +837,8 @@ fn ctx_for(prompt_tokens: usize, output_tokens: usize) -> usize {
 
 /// „Redakcja” ma zachować całą treść. Poniżej tego udziału znaków uznajemy, że model streścił część.
 const CLEANUP_MIN_KEPT_PERCENT: usize = 75;
+/// Powyżej tego udziału uznajemy, że model dopisał treść (Bielik 4.5B na krótkich tekstach: 157% i 399%, zwykle do 107%).
+const CLEANUP_MAX_KEPT_PERCENT: usize = 130;
 
 /// Ile procent znaków (bez odstępów, które redakcja zmienia) zostało z oryginału.
 fn kept_percent(source: &str, output: &str) -> usize {
@@ -829,15 +849,21 @@ fn kept_percent(source: &str, output: &str) -> usize {
     }
 }
 
-/// Udział zachowanego tekstu w całości, gdy choć jedna część (oryginał, wynik) została wyraźnie skrócona.
-/// Części osobno, bo w średniej długiego nagrania jedna streszczona część by zniknęła.
-fn shortened_percent(parts: &[(&str, &str)]) -> Option<usize> {
-    if parts.iter().all(|(src, out)| kept_percent(src, out) >= CLEANUP_MIN_KEPT_PERCENT) {
-        return None;
-    }
+/// Długość wyniku w procentach oryginału, gdy choć jedna część (oryginał, wynik) została wyraźnie skrócona albo wydłużona.
+/// Części osobno, bo w średniej długiego nagrania jedna zmieniona część by zniknęła. Utrata treści ma pierwszeństwo.
+fn cleanup_percent(parts: &[(&str, &str)]) -> Option<usize> {
+    let shortened = parts.iter().any(|(src, out)| kept_percent(src, out) < CLEANUP_MIN_KEPT_PERCENT);
+    let lengthened = parts.iter().any(|(src, out)| kept_percent(src, out) > CLEANUP_MAX_KEPT_PERCENT);
     let (src, out): (Vec<&str>, Vec<&str>) = parts.iter().copied().unzip();
-    // Rozwlekłe pozostałe części mogłyby dać 100% lub więcej mimo utraconej treści.
-    Some(kept_percent(&src.concat(), &out.concat()).min(99))
+    let total = kept_percent(&src.concat(), &out.concat());
+    // Pozostałe części mogą wyrównać średnią; kierunek zmiany musi zostać czytelny.
+    if shortened {
+        Some(total.min(99))
+    } else if lengthened {
+        Some(total.max(101))
+    } else {
+        None
+    }
 }
 
 /// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań.
@@ -891,6 +917,38 @@ fn chunk_prompt(mode: &str, is_pl: bool, idx: usize, total: usize) -> String {
              information, facts and proper nouns from this part. Write in the same language as the transcript."
         ),
     }
+}
+
+/// „Własne pytanie”, długi tekst: z każdej części tylko to, co dotyczy pytania.
+fn question_chunk_prompt(question: &str, is_pl: bool, idx: usize, total: usize) -> String {
+    if is_pl {
+        format!(
+            "Poniżej fragment {idx}/{total} dłuższej transkrypcji. Wypisz w punktach Markdown wszystkie informacje \
+             z tego fragmentu, które pomogą odpowiedzieć na pytanie: „{question}”. Jeśli nic go nie dotyczy, \
+             napisz tylko „brak”. Nie odpowiadaj jeszcze na pytanie i nie wymyślaj faktów."
+        )
+    } else {
+        format!(
+            "Below is part {idx}/{total} of a longer transcript. List as Markdown bullets all information from this \
+             part that helps answer the question: \"{question}\". If nothing is relevant, write only \"none\". \
+             Do not answer the question yet and do not invent facts. Write in the same language as the transcript."
+        )
+    }
+}
+
+/// „Własne pytanie”: pytanie idzie na koniec wiadomości, po transkrypcji albo notatkach.
+fn with_question(user: &str, question: &str, is_pl: bool) -> String {
+    let label = if is_pl { "Pytanie" } else { "Question" };
+    format!("{user}\n\n---\n{label}: {question}")
+}
+
+/// Najdłuższe pytanie (znaki); dłuższe jest ucinane.
+pub const MAX_QUESTION_CHARS: usize = 500;
+
+/// Pytanie bez białych znaków na brzegach, ucięte do `MAX_QUESTION_CHARS`; `None`, gdy puste.
+fn clean_question(question: Option<&str>) -> Option<String> {
+    let q = question?.trim();
+    (!q.is_empty()).then(|| q.chars().take(MAX_QUESTION_CHARS).collect::<String>().trim_end().to_string())
 }
 
 /// Prompt dla rundy pośredniej: kilka notatek → jedne krótsze notatki.
@@ -951,6 +1009,7 @@ async fn summarize_inner(
     language: String,
     preferred_llm_id: Option<String>,
     device: Option<String>,
+    question: Option<String>,
 ) -> Result<(String, String, Option<usize>)> {
     let mut sidecar_child: Option<CommandChild> = None;
 
@@ -971,20 +1030,20 @@ async fn summarize_inner(
         None => return Err(no_backend_error(&run.app)),
     };
 
-    let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text).await;
+    let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text, question.as_deref()).await;
 
     if let Some(child) = sidecar_child.take() {
         let _ = child.kill();
     }
 
     run.emit_chunk("", true, &backend_label);
-    let (output, shortened) = result?;
+    let (output, warned) = result?;
     if output.trim().is_empty() {
         return Err(anyhow!(
             "Model {backend_label} zwrócił pustą odpowiedź. Spróbuj ponownie lub wybierz inny model."
         ));
     }
-    Ok((backend_label, output, shortened))
+    Ok((backend_label, output, warned))
 }
 
 /// Krótki tekst: jedno żądanie. Długi: części → (notatki → łączenie) lub
@@ -996,22 +1055,28 @@ async fn run_pipeline(
     mode: &str,
     language: &str,
     text: &str,
+    question: Option<&str>,
 ) -> Result<(String, Option<usize>)> {
     let is_pl = language == "pl";
     let system = system_prompt_for_mode(mode, language);
+    // Ostatnie żądanie (cały tekst albo notatki) dostaje pytanie na końcu.
+    let final_user = |user: &str| match question {
+        Some(q) => with_question(user, q, is_pl),
+        None => user.to_string(),
+    };
 
     let chunks = split_into_chunks(text, CHUNK_TOKENS * CHARS_PER_TOKEN);
     let total = chunks.len();
 
     if total <= 1 {
         let reserve = output_reserve(mode, text);
-        let out = chat(run, backend, backend_label, system, text, reserve, true).await?;
-        let shortened = if mode == "cleanup" { shortened_percent(&[(text, &out)]) } else { None };
-        return Ok((out, shortened));
+        let out = chat(run, backend, backend_label, system, &final_user(text), reserve, true).await?;
+        let warned = if mode == "cleanup" { cleanup_percent(&[(text, &out)]) } else { None };
+        return Ok((out, warned));
     }
 
     if mode == "cleanup" {
-        // Redakcja ma nie skracać tekstu: każda część trafia do wyniku, a skrócenie zgłaszamy.
+        // Redakcja ma nie skracać tekstu: każda część trafia do wyniku, a wyraźną zmianę długości zgłaszamy.
         let mut out = String::new();
         let mut parts = Vec::with_capacity(total);
         for (i, chunk) in chunks.iter().enumerate() {
@@ -1027,14 +1092,17 @@ async fn run_pipeline(
         }
         let pairs: Vec<(&str, &str)> =
             chunks.iter().map(String::as_str).zip(parts.iter().map(String::as_str)).collect();
-        let shortened = shortened_percent(&pairs);
-        return Ok((out, shortened));
+        let warned = cleanup_percent(&pairs);
+        return Ok((out, warned));
     }
 
     let mut notes = Vec::with_capacity(total);
     for (i, chunk) in chunks.iter().enumerate() {
         run.emit_progress("chunk", i + 1, total);
-        let prompt = chunk_prompt(mode, is_pl, i + 1, total);
+        let prompt = match question {
+            Some(q) => question_chunk_prompt(q, is_pl, i + 1, total),
+            None => chunk_prompt(mode, is_pl, i + 1, total),
+        };
         let note =
             chat(run, backend, backend_label, &prompt, chunk, OUTPUT_RESERVE_TOKENS, false).await?;
         notes.push(format!("### {} {}/{}\n{}", if is_pl { "Fragment" } else { "Part" }, i + 1, total, note.trim()));
@@ -1077,7 +1145,7 @@ async fn run_pipeline(
 
     run.emit_progress("combine", total, total);
     let combined = format!("{}{}", combine_intro(is_pl, notes.len()), notes.join(NOTES_SEPARATOR));
-    let out = chat(run, backend, backend_label, system, &combined, OUTPUT_RESERVE_TOKENS, true).await?;
+    let out = chat(run, backend, backend_label, system, &final_user(&combined), OUTPUT_RESERVE_TOKENS, true).await?;
     Ok((out, None))
 }
 
@@ -1275,6 +1343,26 @@ mod pipeline_tests {
     }
 
     #[test]
+    fn question_mode_puts_the_question_into_prompts() {
+        let q = "Jakie terminy padły?";
+        assert!(question_chunk_prompt(q, true, 1, 3).contains(q));
+        assert!(question_chunk_prompt(q, false, 2, 3).contains("Write in the same language as the transcript."));
+        assert!(with_question("tekst", q, true).ends_with(&format!("Pytanie: {q}")));
+        assert!(with_question("text", "When?", false).ends_with("Question: When?"));
+        assert_ne!(system_prompt_for_mode("question", "pl"), system_prompt_for_mode("summary", "pl"));
+        assert_ne!(system_prompt_for_mode("question", "en"), system_prompt_for_mode("summary", "en"));
+    }
+
+    #[test]
+    fn question_is_trimmed_and_limited() {
+        assert_eq!(clean_question(None), None);
+        assert_eq!(clean_question(Some("   ")), None);
+        assert_eq!(clean_question(Some("  Kto mówił?  ")).as_deref(), Some("Kto mówił?"));
+        let long = "ż".repeat(MAX_QUESTION_CHARS + 50);
+        assert_eq!(clean_question(Some(&long)).unwrap().chars().count(), MAX_QUESTION_CHARS);
+    }
+
+    #[test]
     fn languages_other_than_polish_get_english_prompts() {
         for mode in ["summary", "action_items", "cleanup"] {
             assert_eq!(system_prompt_for_mode(mode, "de"), system_prompt_for_mode(mode, "en"), "{mode}");
@@ -1414,19 +1502,24 @@ mod pipeline_tests {
     }
 
     #[test]
-    fn cleanup_warns_only_when_text_was_shortened() {
+    fn cleanup_warns_when_the_length_changed_a_lot() {
         let src = "to jest zdanie testowe ".repeat(100);
         // Interpunkcja, akapity i usunięte pojedyncze słowa nie są skróceniem.
-        assert_eq!(shortened_percent(&[(&src, &src.replace("testowe ", "testowe.\n\n"))]), None);
-        assert_eq!(shortened_percent(&[(&src, &src.replace("to ", ""))]), None);
-        assert_eq!(shortened_percent(&[(&src, "to jest zdanie")]), Some(0));
-        assert_eq!(shortened_percent(&[("", "")]), None);
+        assert_eq!(cleanup_percent(&[(&src, &src.replace("testowe ", "testowe.\n\n"))]), None);
+        assert_eq!(cleanup_percent(&[(&src, &src.replace("to ", ""))]), None);
+        assert_eq!(cleanup_percent(&[(&src, "to jest zdanie")]), Some(0));
+        assert_eq!(cleanup_percent(&[("", "")]), None);
         // Jedna streszczona część z pięciu: średnia 85%, ale ostrzeżenie musi być.
         let short: String = src.chars().take(src.chars().count() / 4).collect();
         let p = [(&*src, &*src), (&*src, &*src), (&*src, &*short), (&*src, &*src), (&*src, &*src)];
-        assert!(shortened_percent(&p).is_some_and(|n| (80..=90).contains(&n)));
+        assert!(cleanup_percent(&p).is_some_and(|n| (80..=90).contains(&n)));
         let long = src.repeat(3);
-        assert_eq!(shortened_percent(&[(&src, &short), (&src, &long)]), Some(99));
+        assert_eq!(cleanup_percent(&[(&src, &short), (&src, &long)]), Some(99), "utrata treści ma pierwszeństwo");
+        // Dopisana treść: prawdziwe wyniki 157% i 399%; zwykłe 107% bez ostrzeżenia.
+        assert_eq!(cleanup_percent(&[(&src, &src.repeat(4))]), Some(400));
+        assert_eq!(cleanup_percent(&[(&src, &format!("{src}{}", &src[..src.len() / 14]))]), None);
+        let p = [(&*src, &*src), (&*src, &*src), (&*src, &*src), (&*src, &*src), (&*src, &*src), (&*src, &*src), (&*src, &*long)];
+        assert_eq!(cleanup_percent(&p), Some(128), "jedna wydłużona część w długim tekście");
     }
 
     #[test]
