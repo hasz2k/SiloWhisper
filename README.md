@@ -110,7 +110,7 @@ No. Transcription (whisper.cpp) and the AI assistant (llama.cpp or your local Ol
 The interface is in English, Polish and German. For the recording you choose one of 17 languages or Auto: Polish, English, German, Spanish, French, Italian, Portuguese, Dutch, Czech, Slovak, Ukrainian, Romanian, Hungarian, Swedish, Danish, Norwegian and Turkish.
 
 **Does it work on Windows 11, Apple Silicon and Linux?**
-Linux (x86_64) and macOS 13+ on Apple Silicon are supported. Windows 10 and 11 (x64) are supported; so far it has been tested on Windows 10, and Windows 11 tests are pending.
+Linux (x86_64) and macOS 13+ on Apple Silicon are supported. Windows 10 and 11 (x64) are supported.
 
 **Is it free?**
 Transcription, recording, live captions and export are free, without a limit. Speaker recognition and the AI assistant can be tried for free; using them without a limit requires [Pro](#free-version-and-pro), a one-time payment. The code is open under AGPL-3.0.
@@ -178,7 +178,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT. Windows 11 has not been tested yet.
+Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT.
 
 **What the package needs:**
 - **Windows 10 or Windows 11, 64-bit (x64).** Windows on ARM is not supported.
@@ -475,7 +475,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT. Windows 11 nie był jeszcze testowany.
+Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT.
 
 **Czego wymaga paczka:**
 - **Windows 10 lub Windows 11, 64-bitowy (x64).** Windows na procesorach ARM nie jest obsługiwany.
@@ -733,7 +733,7 @@ Nein. Die Transkription (whisper.cpp) und der KI-Assistent (llama.cpp oder dein 
 Die Oberfläche gibt es auf Deutsch, Englisch und Polnisch. Für die Aufnahme wählst du eine von 17 Sprachen oder die automatische Erkennung: Deutsch, Englisch, Polnisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Tschechisch, Slowakisch, Ukrainisch, Rumänisch, Ungarisch, Schwedisch, Dänisch, Norwegisch und Türkisch.
 
 **Läuft es unter Windows 11, Apple Silicon und Linux?**
-Linux (x86_64) und macOS ab Version 13 auf Apple Silicon werden unterstützt. Windows 10 und 11 (x64) werden unterstützt; getestet wurde bisher unter Windows 10, Tests unter Windows 11 stehen noch aus.
+Linux (x86_64) und macOS ab Version 13 auf Apple Silicon werden unterstützt. Windows 10 und 11 (x64) werden unterstützt.
 
 **Ist es kostenlos?**
 Transkription, Aufnahme, Live-Untertitel und Export sind kostenlos und unbegrenzt. Sprechererkennung und KI-Assistent kannst du kostenlos ausprobieren; für die unbegrenzte Nutzung brauchst du [Pro](#kostenlose-version-und-pro), eine einmalige Zahlung. Der Code steht unter AGPL-3.0.
@@ -801,7 +801,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT. Windows 11 wurde noch nicht getestet.
+Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT.
 
 **Was das Paket benötigt:**
 - **Windows 10 oder Windows 11, 64 Bit (x64).** Windows on ARM wird nicht unterstützt.
