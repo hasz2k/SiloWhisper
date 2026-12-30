@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { NoteBlock } from "./note";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 
 /**
@@ -210,6 +211,26 @@ export async function exportDocx(
   return invoke<string>("export_docx", { content, defaultName });
 }
 
+export async function exportNotePdf(blocks: NoteBlock[], defaultName: string): Promise<string> {
+  return invoke<string>("export_note_pdf", { blocks, defaultName });
+}
+
+export async function exportNoteDocx(blocks: NoteBlock[], defaultName: string): Promise<string> {
+  return invoke<string>("export_note_docx", { blocks, defaultName });
+}
+
+/** Notatka zapisana przy wpisie: dokument edytora (JSON) i modele AI, których tekst w niej jest. */
+export type SavedNote = { content: string; ai_model: string | null };
+
+export async function noteGet(id: number): Promise<SavedNote | null> {
+  return invoke<SavedNote | null>("note_get", { id });
+}
+
+/** Zapisuje notatkę, null ją usuwa. Zwraca false, gdy wpisu już nie ma. */
+export async function noteSave(id: number, note: SavedNote | null): Promise<boolean> {
+  return invoke<boolean>("note_save", { id, note });
+}
+
 export type HistorySummary = {
   id: number;
   /** Milisekundy od 1970-01-01 (UTC). */
@@ -229,6 +250,10 @@ export type HistoryEntry = {
   model_id: string;
   text: string;
   segments: TranscriptSegment[];
+  /** Nazwy mówców wpisane przez użytkownika, po numerze mówcy. */
+  speaker_names: Record<number, string>;
+  /** Wynik rozpoznawania sprzed poprawek; null, gdy nic nie poprawiono. */
+  original: { text: string; segments: TranscriptSegment[] } | null;
 };
 
 /** Pliki i foldery -> lista plików audio/wideo (foldery bez podfolderów, bez powtórzeń). */
@@ -252,6 +277,14 @@ export async function historyList(query?: string, limit?: number): Promise<Histo
 
 export async function historyGet(id: number): Promise<HistoryEntry> {
   return invoke<HistoryEntry>("history_get", { id });
+}
+
+/** Zapisuje poprawki; false, gdy wpisu już nie ma. */
+export async function historyUpdate(
+  id: number,
+  update: Pick<HistoryEntry, "text" | "segments" | "speaker_names">
+): Promise<boolean> {
+  return invoke<boolean>("history_update", { id, update });
 }
 
 export async function historyDelete(id: number): Promise<boolean> {
@@ -356,7 +389,10 @@ export async function getDiagnosticLogs(): Promise<string> {
 
 export type ModelKind = "whisper" | "llm";
 
-export type SummaryMode = "summary" | "action_items" | "cleanup";
+export type SummaryMode = "summary" | "action_items" | "cleanup" | "question";
+
+/** Najdłuższe własne pytanie do asystenta (jak MAX_QUESTION_CHARS w summarize.rs). */
+export const MAX_QUESTION_CHARS = 500;
 
 export type LlmBackendStatus = {
   ollama_running: boolean;
@@ -438,17 +474,19 @@ export async function summarizeTranscript(
   mode: SummaryMode,
   language: string,
   preferredLlmId?: string,
-  device?: string
+  device?: string,
+  /** Tylko tryb „question”: pytanie użytkownika. */
+  question?: string
 ): Promise<SummaryResult> {
-  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device });
+  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device, question });
 }
 
 /** Wynik asystenta; `preview`: wersja darmowa przetworzyła tylko początek tekstu. */
 export interface SummaryResult {
   text: string;
   preview: boolean;
-  /** Tylko „Redakcja”: model skrócił tekst i tyle procent z niego zostało. */
-  shortened_percent: number | null;
+  /** Tylko „Redakcja”: długość wyniku w % oryginału, gdy model wyraźnie skrócił (< 100) albo wydłużył (> 100) tekst. */
+  cleanup_percent: number | null;
 }
 
 export async function cancelSummary(): Promise<void> {

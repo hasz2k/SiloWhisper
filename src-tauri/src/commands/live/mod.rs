@@ -319,8 +319,8 @@ fn run_loop(
                         forced.clone()
                     };
                     // Przy automatycznym języku: kawałek w obcym, pojedynczym języku to zwykle muzyka albo szum.
-                    if !text.is_empty() && forced.is_empty() && !tracker.detected(&lang) {
-                        log_line(&format!("pominięty kawałek w języku „{lang}” (inny niż reszta nagrania)"));
+                    if !text.is_empty() && forced.is_empty() && !tracker.detected(&lang, sure) {
+                        log_line(&format!("pominięty kawałek w języku „{lang}” (inny niż reszta nagrania albo niepewny)"));
                         continue;
                     }
                     if !text.is_empty() {

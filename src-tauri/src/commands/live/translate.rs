@@ -217,6 +217,22 @@ fn has_foreign_script(text: &str) -> bool {
     })
 }
 
+/// Słowa sklejone znakiem zamiast spacji: Qwen po ponowieniu dał „jest+zly+ze+twoje+…” (2026-12-26).
+fn has_joined_words(source: &str, text: &str) -> bool {
+    ['+', '_'].into_iter().any(|sep| {
+        let joints = |s: &str| {
+            s.split(sep).collect::<Vec<_>>().windows(2)
+                .filter(|w| w[0].ends_with(char::is_alphabetic) && w[1].starts_with(char::is_alphabetic)).count()
+        };
+        joints(text) >= 2 && joints(text) > joints(source)
+    })
+}
+
+/// Odpowiedź, której nie wolno pokazać jako tłumaczenia.
+fn is_broken(source: &str, text: &str) -> bool {
+    has_foreign_script(text) || has_joined_words(source, text)
+}
+
 /// Wczytywanie modelu z wolnego dysku trwa nawet minuty (pendrive, 2026-12-19).
 const LOAD_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -374,16 +390,16 @@ async fn translate_loop(
             log_unfinished(ids.len(), &mut queue, rx, target);
             return Ok(());
         };
-        if has_foreign_script(&translated) {
-            super::log_line(&format!("tłumacz: obce znaki, ponawiam: {}", super::for_log(&translated)));
+        if is_broken(&text, &translated) {
+            super::log_line(&format!("tłumacz: zepsuta odpowiedź, ponawiam: {}", super::for_log(&translated)));
             match ask(&client, endpoint, &strict, target_name, &text, stop).await? {
                 None => {
                     log_unfinished(ids.len(), &mut queue, rx, target);
                     return Ok(());
                 }
                 // Drugi raz źle: zostaje oryginał na ekranie.
-                Some(second) if has_foreign_script(&second) => {
-                    super::log_line(&format!("tłumacz: znowu obce znaki, zostaje oryginał: {}", super::for_log(&second)));
+                Some(second) if is_broken(&text, &second) => {
+                    super::log_line(&format!("tłumacz: znowu zepsuta odpowiedź, zostaje oryginał: {}", super::for_log(&second)));
                     continue;
                 }
                 Some(second) => translated = second,
@@ -525,6 +541,21 @@ mod tests {
         for good in ["Zażółć gęślą jaźń… „tak” — nie?", "Größe, Übung, Straße", "50 °C × 2 → 100 €", "kąt α = 30°", ""] {
             assert!(!has_foreign_script(good), "{good}");
         }
+    }
+
+    #[test]
+    fn detects_words_joined_with_plus() {
+        assert!(has_joined_words("It is bad that your", "jest+zly+ze+twoje"));
+        assert!(has_joined_words("It is bad that your", "To jest+zly+ze twoje"));
+        for (src, good) in [("I use C++ and Notepad++.", "Używam C++ i Notepad++."), ("a+b+c is the sum", "a+b+c to suma"), ("Press Ctrl+C now", "Naciśnij Ctrl+C"), ("2+2+2", "2+2+2"), ("Yes.", "Tak.")] {
+            assert!(!has_joined_words(src, good), "{good}");
+        }
+    }
+
+    #[test]
+    fn joined_words_after_a_retry_keep_the_original() {
+        let (got, requests) = translate_with_fake(vec!["牢你", "jest+zly+ze+twoje"], &["It is bad that your."]);
+        assert_eq!((got.len(), requests), (0, 2));
     }
 
     /// Serwer HTTP z przygotowanymi odpowiedziami; zwraca adres i licznik zapytań.

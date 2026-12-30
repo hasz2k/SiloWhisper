@@ -7,12 +7,32 @@ use commands::capture::CaptureState;
 use commands::summarize::SummarizeState;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use tauri::Manager;
 
 /// Budowa do Microsoft Store: zmienna `SILOWHISPER_STORE` ustawiona przy kompilacji (`build.rs` przebudowuje przy jej zmianie).
 pub const STORE_BUILD: bool = option_env!("SILOWHISPER_STORE").is_some();
 
 pub struct AppState {
     pub cancel_flag: Arc<AtomicBool>,
+}
+
+#[cfg(target_os = "macos")]
+const MAC_QUIT_ID: &str = "quit-by-closing";
+
+/// Domyślne menu, ale „Zakończ” (Cmd+Q) zamyka okno: systemowe kończy program z pominięciem zapisu poprawek i notatki.
+#[cfg(target_os = "macos")]
+fn mac_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+    let menu = Menu::default(app)?;
+    if let Some(first) = menu.items()?.first().and_then(|item| item.as_submenu().cloned()) {
+        // Ostatnia pozycja menu programu to systemowe „Quit”.
+        if let Some(last) = first.items()?.len().checked_sub(1) {
+            first.remove_at(last)?;
+        }
+        let label = format!("Quit {}", app.package_info().name);
+        first.append(&MenuItem::with_id(app, MAC_QUIT_ID, label, true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,7 +43,22 @@ pub fn run() {
     let builder = tauri::Builder::default();
     // Wersja z Microsoft Store (MSIX, `scripts/build-windows-msix.ps1`): aktualizuje ją Sklep, własny updater jest wyłączony.
     let builder = if STORE_BUILD { builder } else { builder.plugin(tauri_plugin_updater::Builder::new().build()) };
-    builder
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(mac_menu).on_menu_event(|app, event| {
+        if event.id() != MAC_QUIT_ID {
+            return;
+        }
+        match app.get_webview_window("main") {
+            Some(window) => {
+                // Pytanie o niezapisaną notatkę musi być widać.
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                let _ = window.close();
+            }
+            None => app.exit(0),
+        }
+    });
+    let app = builder
         .manage(AppState {
             cancel_flag: Arc::new(AtomicBool::new(false)),
         })
@@ -47,6 +82,11 @@ pub fn run() {
             commands::history::history_add,
             commands::history::history_list,
             commands::history::history_get,
+            commands::history::history_update,
+            commands::history::note_get,
+            commands::history::note_save,
+            commands::note_export::export_note_pdf,
+            commands::note_export::export_note_docx,
             commands::history::history_delete,
             commands::history::history_clear,
             commands::queue::expand_media_paths,
@@ -79,6 +119,24 @@ pub fn run() {
             commands::devices::list_compute_devices,
             commands::devices::check_device_memory,
         ])
-        .run(context)
+        .build(context)
         .expect("error while running tauri application");
+    let mut restarting = false;
+    app.run(move |handle, event| match event {
+        // Restart po aktualizacji: Tauri uruchamia nową kopię dopiero po `Exit`.
+        tauri::RunEvent::ExitRequested { code, .. } => restarting = code == Some(tauri::RESTART_EXIT_CODE),
+        tauri::RunEvent::Exit => {
+            commands::live::stop_session(&handle.state::<commands::live::LiveState>());
+            // Zwykłe wyjście z wczytanym modelem kończy się na Macu awarią w sprzątaniu Metala (2026-12-26).
+            // Procesy pomocnicze zakończyła już wtyczka shell, a dane są zapisane.
+            if cfg!(target_os = "macos") && !restarting {
+                handle.cleanup_before_exit();
+                #[cfg(unix)]
+                unsafe {
+                    libc::_exit(0)
+                }
+            }
+        }
+        _ => {}
+    });
 }

@@ -9,13 +9,17 @@ const RELEASES_URL = "https://github.com/hasz2k/SiloWhisper/releases/latest";
 type Props = {
   /** Transkrypcja albo nagrywanie w toku: instalacja zablokowana. */
   busy: boolean;
+  /** Instalacja kończy program: `install` rusza dopiero po zapisie zmian i ewentualnym pytaniu o notatkę. */
+  onBeforeInstall: (install: () => void) => void;
+  /** Zapis tego, co zmieniło się w trakcie pobierania. */
+  onSave: () => Promise<boolean>;
 };
 
 /**
  * Sprawdza aktualizacje przy starcie (GitHub Releases, latest.json podpisany kluczem aktualizacji).
  * Bez internetu albo przy braku nowej wersji nic nie pokazuje.
  */
-export function UpdateBanner({ busy }: Props) {
+export function UpdateBanner({ busy, onBeforeInstall, onSave }: Props) {
   const { t } = useLanguage();
   const [update, setUpdate] = useState<Update | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -46,13 +50,16 @@ export function UpdateBanner({ busy }: Props) {
     let total = 0;
     let done = 0;
     try {
-      await update.downloadAndInstall((event) => {
+      await update.download((event) => {
         if (event.event === "Started") total = event.data.contentLength ?? 0;
         if (event.event === "Progress") {
           done += event.data.chunkLength;
           if (total > 0) setPercent(Math.min(100, Math.round((done * 100) / total)));
         }
       });
+      // Na Windowsie program kończy się już w trakcie instalacji.
+      if (!(await onSave())) throw new Error(t("saveError"));
+      await update.install();
       await relaunch();
     } catch (e: any) {
       setPercent(null);
@@ -67,7 +74,7 @@ export function UpdateBanner({ busy }: Props) {
         <span>{t("updateDownloading").replace("{p}", String(percent))}</span>
       ) : (
         <>
-          <button className="btn btn--sm btn--accent" onClick={install} disabled={busy} title={busy ? t("updateBusy") : undefined}>
+          <button className="btn btn--sm btn--accent" onClick={() => onBeforeInstall(() => void install())} disabled={busy} title={busy ? t("updateBusy") : undefined}>
             {t("updateInstall")}
           </button>
           <button

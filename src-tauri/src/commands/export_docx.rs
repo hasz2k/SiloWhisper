@@ -17,7 +17,7 @@ const DOCUMENT_RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="
 
 /// Domyślna czcionka Calibri 11 pt i odstęp po akapicie, żeby dokument wyglądał jak zwykły plik Worda.
 const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pl-PL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>"#;
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pl-PL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style></w:styles>"#;
 
 #[tauri::command]
 pub async fn export_docx(
@@ -50,7 +50,7 @@ async fn export_docx_inner(app: AppHandle, content: String, default_name: String
 }
 
 /// Zamienia znaki specjalne XML na encje i usuwa znaki sterujące, których XML 1.0 nie dopuszcza.
-fn xml_escape(text: &str) -> String {
+pub(crate) fn xml_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -79,9 +79,11 @@ fn build_document_xml(content: &str) -> String {
             body.push_str("</w:t></w:r></w:p>");
         }
     }
-    if body.is_empty() {
-        body.push_str("<w:p/>");
-    }
+    document_xml(&body)
+}
+
+/// Dokument A4 z gotowych akapitów.
+fn document_xml(body: &str) -> String {
     format!(
         concat!(
             r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
@@ -91,22 +93,39 @@ fn build_document_xml(content: &str) -> String {
             r#"<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>"#,
             "</w:body></w:document>"
         ),
-        body
+        if body.is_empty() { "<w:p/>" } else { body }
     )
 }
 
 /// Buduje plik DOCX (archiwum ZIP z minimalnym zestawem części Office Open XML), format A4.
 pub fn build_docx(content: &str) -> Result<Vec<u8>> {
+    write_parts(&build_document_xml(content), None)
+}
+
+/// Dokument z gotowych akapitów (`<w:p>`) i, gdy są listy, z ich numeracją (`word/numbering.xml`).
+pub(crate) fn build_docx_parts(body: &str, numbering: Option<&str>) -> Result<Vec<u8>> {
+    write_parts(&document_xml(body), numbering)
+}
+
+fn write_parts(document: &str, numbering: Option<&str>) -> Result<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    let document = build_document_xml(content);
-    let parts: [(&str, &str); 5] = [
-        ("[Content_Types].xml", CONTENT_TYPES),
+    let mut types = CONTENT_TYPES.to_string();
+    let mut rels = DOCUMENT_RELS.to_string();
+    if numbering.is_some() {
+        types = types.replace("</Types>", r#"<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>"#);
+        rels = rels.replace("</Relationships>", r#"<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>"#);
+    }
+    let mut parts: Vec<(&str, &str)> = vec![
+        ("[Content_Types].xml", &types),
         ("_rels/.rels", ROOT_RELS),
-        ("word/_rels/document.xml.rels", DOCUMENT_RELS),
+        ("word/_rels/document.xml.rels", &rels),
         ("word/styles.xml", STYLES),
-        ("word/document.xml", &document),
+        ("word/document.xml", document),
     ];
+    if let Some(numbering) = numbering {
+        parts.push(("word/numbering.xml", numbering));
+    }
     for (name, data) in parts {
         zip.start_file(name, options)
             .map_err(|e| anyhow!("Błąd tworzenia DOCX ({name}): {e}"))?;

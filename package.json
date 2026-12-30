@@ -1,7 +1,7 @@
 {
   "name": "ai-transkrypt",
   "private": true,
-  "version": "0.5.2",
+  "version": "0.5.3",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:i18n": "node scripts/check-i18n.ts",
+    "test:note": "node scripts/check-note.ts",
+    "test:edit": "node scripts/check-edit-transcript.ts && node scripts/check-autosave.ts",
     "test:languages": "node scripts/check-languages.ts",
     "test:ai-label": "node scripts/check-ai-label.ts",
     "test:meeting-stats": "node scripts/check-meeting-stats.ts && node scripts/check-stats-text.ts"
@@ -21,6 +23,10 @@
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
+    "@tiptap/core": "~3.35.3",
+    "@tiptap/pm": "~3.35.3",
+    "@tiptap/react": "~3.35.3",
+    "@tiptap/starter-kit": "~3.35.3",
     "dompurify": "^3.5.0",
     "marked": "^18.3.0",
     "react": "^19.1.0",

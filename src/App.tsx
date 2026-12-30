@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { LicensePanel } from "./components/LicensePanel";
@@ -6,7 +6,7 @@ import { ProUpsell } from "./components/ProUpsell";
 import { DropZone } from "./components/DropZone";
 import { speakerColor, TranscriptionView } from "./components/TranscriptionView";
 import { type ExportFormat, ExportMenu } from "./components/ExportButtons";
-import { Notice, Switch } from "./components/controls";
+import { Modal, Notice, Switch } from "./components/controls";
 import { Icon } from "./components/Icon";
 import { LiveScreen } from "./components/LiveScreen";
 import { type CaptureChoice, type CaptureMode, CaptureSource, RecordButton, RecordTimer } from "./components/RecordControls";
@@ -17,6 +17,7 @@ import { SettingsPanel } from "./components/SettingsPanel";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { QueueList, QueueItem } from "./components/QueueList";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
+import { NotePanel } from "./components/NotePanel";
 import { MeetingStatsPanel } from "./components/MeetingStatsPanel";
 import { meetingStats } from "./lib/meetingStats";
 import { withStatsText } from "./lib/statsText";
@@ -64,11 +65,14 @@ import {
   activeLlmLabel,
   AudioSource,
   LlmBackendStatus,
-  TranscriptSegment,
   WhisperModelInfo,
 } from "./lib/tauri";
 import { buildSpeakerText, speakerIds, trackSpeakers } from "./lib/speakers";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useTranscript } from "./lib/useTranscript";
+import { loadNote, useNote } from "./lib/useNote";
+import { markdownToNote, type NoteNode } from "./lib/note";
 import { useLanguage } from "./LanguageContext";
 
 type Status = "idle" | "transcribing" | "done" | "error" | "cancelled";
@@ -117,8 +121,29 @@ export default function App() {
   const nextQueueId = useRef(1);
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
-  const [text, setText] = useState("");
-  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
+  const transcript = useTranscript((doc) => {
+    const { text, segments, speakerNames, original, historyId } = doc;
+    // Ten sam wpis może być otwarty z Historii i stać w kolejce: obie wersje muszą być takie same.
+    setQueue((q) =>
+      q.map((i) =>
+        i.id === doc.queueId || (historyId !== null && i.historyId === historyId) ? { ...i, text, segments, speakerNames, original } : i
+      )
+    );
+  });
+  const { text, segments, speakerNames } = transcript;
+  const note = useNote(({ doc, aiModel, historyId, queueId }) => {
+    closing.current.refused = false;
+    // Notatka z Historii jest w bazie. Bez wpisu żyje tylko w kolejce.
+    if (queueId !== null && historyId === null) patchQueueItem(queueId, { note: doc ? { doc, aiModel } : undefined });
+  });
+  /** Dopisuje bloki w otwartym edytorze notatki; null, gdy edytora nie ma. */
+  const insertIntoNote = useRef<((blocks: NoteNode[]) => void) | null>(null);
+  const setInsertIntoNote = useCallback((insert: ((blocks: NoteNode[]) => void) | null) => {
+    insertIntoNote.current = insert;
+  }, []);
+  /** Czynność, która skasuje notatkę spoza Historii: czeka na potwierdzenie. */
+  const [confirmNoteLoss, setConfirmNoteLoss] = useState<(() => void) | null>(null);
+  const closing = useRef({ flush: async () => true, refused: false, fail: () => {}, unsavedNote: false });
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<string>(() => (lang === "en" ? "" : lang));
   /** Język pokazanego tekstu (wybrany albo wykryty); puste = nieznany, np. starszy wpis z „auto”. */
@@ -178,8 +203,6 @@ export default function App() {
   };
   /** Wersja darmowa: mówcy rozpoznani tylko do tej chwili (ms) w bieżącym wyniku. */
   const [speakersLimitMs, setSpeakersLimitMs] = useState<number | null>(null);
-  /** Nazwy mówców nadane przez użytkownika (klucz: numer mówcy). */
-  const [speakerNames, setSpeakerNames] = useState<Record<number, string>>({});
   /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
   const [historyName, setHistoryName] = useState<string | null>(null);
   /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
@@ -295,6 +318,8 @@ export default function App() {
   /** Pliki modelu Parakeet; null = jeszcze sprawdzamy. */
   const [parakeetModels, setParakeetModels] = useState<WhisperModelInfo[] | null>(null);
   const parakeetReady = parakeetModels !== null && parakeetModels.length > 0 && parakeetModels.every((m) => m.installed);
+  /** Wybrany Parakeet bez pobranego modelu: komunikat i nieczynny przycisk (nie przed odczytaniem listy modeli). */
+  const parakeetMissing = parakeetInUse && parakeetModels !== null && !parakeetReady;
   const [parakeetDownload, setParakeetDownload] = useState<number | null>(null);
   async function refreshParakeet() {
     setParakeetModels(await listParakeetModels().catch(() => []));
@@ -482,11 +507,6 @@ export default function App() {
     };
   }, []);
 
-  // Nowy wynik (transkrypcja, kolejka, historia): nazwy mówców od nowa.
-  useEffect(() => {
-    setSpeakerNames({});
-  }, [segments]);
-
   useEffect(() => {
     licenseStatus()
       .then(setLicense)
@@ -497,6 +517,13 @@ export default function App() {
   useEffect(refreshProStatus, [license]);
 
   const speakers = useMemo(() => speakerIds(segments), [segments]);
+  /** Bez fragmentów wyczyszczonych w edytorze. */
+  const spokenSegments = useMemo(() => segments.filter((s) => s.text.trim()), [segments]);
+  /** Mówcy do wyboru w edytorze, także ci, którym użytkownik zabrał ostatni fragment. */
+  const speakerChoices = useMemo(
+    () => speakerIds([...segments, ...(transcript.original?.segments ?? [])]),
+    [segments, transcript.original]
+  );
   const tracks = useMemo(() => trackSpeakers(segments), [segments]);
   function defaultSpeakerName(id: number): string {
     if (id === tracks.me) return t("speakerMe");
@@ -513,6 +540,35 @@ export default function App() {
     const max = speakers.length > 0 ? speakers[speakers.length - 1] : -1;
     return Array.from({ length: max + 1 }, (_, id) => speakerName(id));
   }
+
+  // Zamknięcie okna czeka na zapis poprawek. Gdy się nie uda, okno zostaje, a drugie zamknięcie wychodzi bez zapisu.
+  closing.current.flush = saveAll;
+  closing.current.unsavedNote = queue.some(hasUnsavedNote);
+  closing.current.fail = () => {
+    setError(t("editCloseError"));
+    setView("transcribe");
+  };
+  // Udany zapis po odmowie: następny błąd ma znowu zatrzymać okno.
+  useEffect(() => {
+    if (transcript.save?.state === "saved" || note.save?.state === "saved") closing.current.refused = false;
+  }, [transcript.save, note.save]);
+  useEffect(() => {
+    const unlisten = getCurrentWindow().onCloseRequested(async (event) => {
+      const c = closing.current;
+      const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000));
+      if (!(await Promise.race([c.flush(), timeout])) && !c.refused) {
+        c.refused = true;
+        event.preventDefault();
+        c.fail();
+      } else if (c.unsavedNote) {
+        event.preventDefault();
+        setConfirmNoteLoss(() => () => void getCurrentWindow().destroy());
+      }
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, []);
 
   async function handleStartCapture(withLive: boolean) {
     setError(null);
@@ -623,39 +679,84 @@ export default function App() {
     setQueue((q) => q.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   }
 
-  function showQueueItem(id: number) {
+  /** Zapisuje poprawki i notatkę. false: coś się nie zapisało. */
+  async function saveAll(): Promise<boolean> {
+    const saved = await Promise.all([transcript.flush(), note.flush()]);
+    return saved.every(Boolean);
+  }
+
+  /** Notatka, której nie ma w Historii: zniknie razem z pozycją w kolejce. */
+  function hasUnsavedNote(item: QueueItem): boolean {
+    return !!item.note && item.historyId == null;
+  }
+
+  /** Zapis poprawek przed zmianą nagrania. false: nie udał się, więc zostajemy przy otwartym. */
+  async function saveBeforeLeaving(): Promise<boolean> {
+    if (await saveAll()) return true;
+    setError(t("saveError"));
+    setView("transcribe");
+    return false;
+  }
+
+  async function showQueueItem(id: number) {
     if (locked) return; // zmiana stanu na „gotowe” odblokowałaby program w trakcie pracy
     const item = queue.find((i) => i.id === id);
     if (!item || item.status !== "done") return;
+    const task = currentTaskId.current;
+    if (!(await saveBeforeLeaving())) return;
+    let itemNote = item.note;
+    try {
+      if (item.historyId != null) itemNote = await loadNote(item.historyId);
+    } catch (e: any) {
+      setError(`${t("noteLoadError")}: ${e?.message ?? String(e)}`);
+      return;
+    }
+    // W tym czasie mogła ruszyć transkrypcja.
+    if (currentTaskId.current !== task) return;
+    note.load({ ...itemNote, historyId: item.historyId ?? null, queueId: id });
     setSelectedId(id);
     setHistoryName(null);
     setViewKey((k) => k + 1);
-    setText(item.text ?? "");
-    setSegments(item.segments ?? []);
+    transcript.load({
+      text: item.text,
+      segments: item.segments,
+      speakerNames: item.speakerNames ?? {},
+      original: item.original ?? null,
+      historyId: item.historyId ?? null,
+      queueId: id,
+    });
     setTextLanguage(item.language ?? "");
     setSpeakersLimitMs(null);
     setStatus("done");
     setError(null);
   }
 
-  function removeQueueItem(id: number) {
+  function removeQueueItem(id: number, confirmed = false) {
+    if (!confirmed && queue.some((i) => i.id === id && hasUnsavedNote(i))) {
+      setConfirmNoteLoss(() => () => removeQueueItem(id, true));
+      return;
+    }
     setQueue((q) => q.filter((i) => i.id !== id));
     if (id === selectedId) {
       setSelectedId(null);
-      setText("");
-      setSegments([]);
+      transcript.clear();
+      note.clear();
       setTextLanguage("");
       setSpeakersLimitMs(null);
       setStatus("idle");
     }
   }
 
-  function clearAll() {
+  function clearAll(confirmed = false) {
+    if (!confirmed && queue.some(hasUnsavedNote)) {
+      setConfirmNoteLoss(() => () => clearAll(true));
+      return;
+    }
     setQueue([]);
     setSelectedId(null);
     setHistoryName(null);
-    setText("");
-    setSegments([]);
+    transcript.clear();
+    note.clear();
     setTextLanguage("");
     setSpeakersLimitMs(null);
     setStatus("idle");
@@ -688,14 +789,22 @@ export default function App() {
   }
 
   async function openHistoryEntry(id: number) {
+    if (!(await saveBeforeLeaving())) return;
     try {
       const entry = await historyGet(id);
+      const entryNote = await loadNote(id);
       currentTaskId.current++;
       setSelectedId(null);
       setHistoryName(entry.file_name);
       setViewKey((k) => k + 1);
-      setText(entry.text);
-      setSegments(entry.segments);
+      transcript.load({
+        text: entry.text,
+        segments: entry.segments,
+        speakerNames: entry.speaker_names,
+        original: entry.original,
+        historyId: id,
+      });
+      note.load({ ...entryNote, historyId: id });
       setTextLanguage(entry.language === "auto" ? "" : entry.language);
       setSpeakersLimitMs(null);
       setProgress(0);
@@ -706,6 +815,24 @@ export default function App() {
       setError(e?.message ?? String(e));
       setView("transcribe");
     }
+  }
+
+  /** Aktualizacja zamyka program: te same zasady co przy zamykaniu okna. */
+  async function beforeInstall(install: () => void) {
+    if (!(await saveBeforeLeaving())) return;
+    if (queue.some(hasUnsavedNote)) setConfirmNoteLoss(() => install);
+    else install();
+  }
+
+  /** Wpis usunięty z Historii (null: wszystkie): znika też jego notatka, także ta w kolejce. */
+  function historyDeleted(id: number | null) {
+    note.forget(id);
+    setQueue((q) => q.map((i) => (i.historyId != null && (id === null || i.historyId === id) ? { ...i, historyId: null, note: undefined } : i)));
+  }
+
+  function addToNote(markdown: string, model: string | null) {
+    note.append(markdownToNote(markdown), model, insertIntoNote.current);
+    document.getElementById("note")?.scrollIntoView({ block: "nearest" });
   }
 
   function changeLiveTranslate(value: string) {
@@ -817,16 +944,22 @@ export default function App() {
     return selectedItem ? [selectedItem] : [];
   }
 
+  const starting = useRef(false);
   async function handleTranscribe() {
     const pending = pendingItems();
     if (pending.length === 0) return;
+    // Zapis chwilę trwa: drugie kliknięcie nie może uruchomić drugiej transkrypcji.
+    if (starting.current) return;
+    starting.current = true;
+    const ready = await saveBeforeLeaving().finally(() => (starting.current = false));
+    if (!ready) return;
 
     const taskId = ++currentTaskId.current;
 
     setStatus("transcribing");
     setProgress(0);
-    setText("");
-    setSegments([]);
+    transcript.clear();
+    note.clear();
     setTextLanguage("");
     setSpeakersLimitMs(null);
     setSelectedId(null);
@@ -865,28 +998,45 @@ export default function App() {
         // Anulowanie albo wyczyszczenie kolejki: handleCancel / clearAll już zaktualizowały stan.
         if (currentTaskId.current !== taskId) return;
 
-        patchQueueItem(item.id, { status: "done", text: result.text, segments: result.segments, language: result.language });
+        // Ponowna transkrypcja: notatka spoza Historii zostaje, a zapisana jest przy starym wpisie.
+        const keptNote = item.historyId == null ? item.note : undefined;
+        patchQueueItem(item.id, {
+          note: keptNote,
+          status: "done",
+          text: result.text,
+          segments: result.segments,
+          language: result.language,
+          speakerNames: {},
+          original: null,
+          historyId: null,
+        });
         anyDone = true;
         setProgress(100);
         setSelectedId(item.id);
         setViewKey((k) => k + 1);
-        setText(result.text);
-        setSegments(result.segments);
+        transcript.load({ text: result.text, segments: result.segments, queueId: item.id });
+        note.load({ ...keptNote, queueId: item.id });
         setTextLanguage(result.language ?? "");
         setSpeakersLimitMs(result.speakers_limit_ms ?? null);
         refreshProStatus();
         if (historyEnabled && result.text.trim()) {
-          historyAdd({
+          await historyAdd({
             file_name: item.name,
             language: result.language || "auto",
             model_id: parakeetInUse ? "parakeet-v3" : appleInUse ? "macos" : activeModelId,
             text: result.text,
             segments: result.segments,
+          }).then((historyId) => {
+            patchQueueItem(item.id, { historyId });
+            transcript.attachHistory(item.id, historyId);
+            note.attachHistory(item.id, historyId);
           }).catch((e: any) => {
             // Błąd zapisu historii nie psuje transkrypcji: tylko komunikat.
             setError(`${t("historySaveError")}: ${e?.message ?? String(e)}`);
           });
         }
+        // Anulowanie w trakcie zapisu do Historii: następny plik nie może ruszyć.
+        if (currentTaskId.current !== taskId) return;
         if (!firstTranscriptionDone) {
           setFirstTranscriptionDone(true);
           try {
@@ -899,7 +1049,8 @@ export default function App() {
         if (currentTaskId.current !== taskId) return;
         lastError = e?.message ?? String(e);
         // Błąd jednego pliku nie zatrzymuje kolejki.
-        patchQueueItem(item.id, { status: "error", error: lastError ?? undefined });
+        // Nieudana ponowna transkrypcja nie zabiera poprzedniego tekstu ani notatki.
+        patchQueueItem(item.id, item.text !== undefined ? { status: "done" } : { status: "error", error: lastError ?? undefined });
       }
     }
 
@@ -915,7 +1066,7 @@ export default function App() {
   async function handleCancel() {
     currentTaskId.current++;
     // Przerwany plik i wszystkie dalsze zostają w kolejce; „Transkrybuj” wznawia.
-    setQueue((q) => q.map((i) => (i.status === "running" ? { ...i, status: "cancelled" } : i)));
+    setQueue((q) => q.map((i) => (i.status === "running" ? { ...i, status: i.text !== undefined ? "done" : "cancelled" } : i)));
     setQueuePos(null);
     setStatus("cancelled");
     setProgress(0);
@@ -929,7 +1080,7 @@ export default function App() {
   /** Tekst do PDF i DOCX: transkrypcja i, gdy włączone, statystyki (tylko po zakończeniu, jak panel). */
   function documentText(): string {
     if (!exportStats || status !== "done") return displayText;
-    return withStatsText(displayText, meetingStats(segments), translations[lang], speakerName);
+    return withStatsText(displayText, meetingStats(spokenSegments), translations[lang], speakerName);
   }
 
   async function handleExport(format: ExportFormat) {
@@ -949,9 +1100,29 @@ export default function App() {
     return <div className="loading">{t("modelChecking")}</div>;
   }
 
+  const noteLossModal = confirmNoteLoss && (
+    <Modal title={t("noteLossTitle")} onClose={() => setConfirmNoteLoss(null)}>
+      <p>{t("noteLossText")}</p>
+      <div className="note__confirm">
+        <button
+          type="button"
+          className="btn btn--danger"
+          onClick={() => {
+            setConfirmNoteLoss(null);
+            confirmNoteLoss();
+          }}
+        >
+          {t("noteLossConfirm")}
+        </button>
+      </div>
+    </Modal>
+  );
+
   // Bez modelu Whisper można pracować tylko z wybranym silnikiem macOS.
   if ((!modelReady && !appleChosen) || !setupDone) {
     return (
+      <>
+      {noteLossModal}
       <SetupWizard
       appleAvailable={appleAvailable}
       onFinish={(whisperId, llmId, chosenEngine) => {
@@ -967,6 +1138,7 @@ export default function App() {
         refreshModels();
       }}
       />
+      </>
     );
   }
 
@@ -1002,7 +1174,11 @@ export default function App() {
     <div className="app">
       <Sidebar
         view={view}
-        onView={setView}
+        onView={async (next) => {
+          // Lista i wyszukiwanie w Historii mają już widzieć poprawki.
+          if (next === "history") await saveAll();
+          setView(next);
+        }}
         locked={locked}
         recording={isRecording}
         canLive={canRecord && canLive}
@@ -1014,7 +1190,7 @@ export default function App() {
       />
 
       <main className="page" ref={pageRef}>
-        <UpdateBanner busy={locked} />
+        <UpdateBanner busy={locked} onBeforeInstall={beforeInstall} onSave={saveAll} />
 
         {/* Ukryty, a nie odmontowany: wynik asystenta AI i trwająca praca zostają przy zmianie ekranu. */}
         <div className="page__view" hidden={view !== "transcribe"}>
@@ -1087,7 +1263,7 @@ export default function App() {
             <Switch label={t("vadLabel")} title={t("vadHint")} checked={vadEnabled} onChange={toggleVad} disabled={locked} />
             <div className="toolbar__end">
               {(queue.length > 0 || historyName) && !locked && (
-                <button type="button" className="btn btn--ghost" onClick={clearAll}>{t("clear")}</button>
+                <button type="button" className="btn btn--ghost" onClick={() => clearAll()}>{t("clear")}</button>
               )}
               {isBusy ? (
                 <button type="button" className="btn" onClick={handleCancel}>
@@ -1095,7 +1271,7 @@ export default function App() {
                   {t("cancel")}
                 </button>
               ) : (
-                <button type="button" className="btn btn--primary" disabled={pending === 0 || locked} onClick={handleTranscribe}>
+                <button type="button" className="btn btn--primary" disabled={pending === 0 || locked || parakeetMissing} onClick={handleTranscribe}>
                   <Icon name="play" />
                   {t("transcribe")}
                   {pending > 1 && ` (${pending})`}
@@ -1105,7 +1281,7 @@ export default function App() {
           </section>
 
           {diarizeDownload !== null && <Notice>{t("diarizeDownloading").replace("{p}", String(diarizeDownload))}</Notice>}
-          {parakeetInUse && parakeetModels !== null && !parakeetReady && <Notice kind="error">{t("parakeetMissing")}</Notice>}
+          {parakeetMissing && <Notice kind="error">{t("parakeetMissing")}</Notice>}
           {engine === "parakeet" && !parakeetInUse && <Notice>{t("parakeetLangNote")}</Notice>}
           {parakeetInUse && vocabulary.trim() && <Notice kind="warn">{t("parakeetNoVocabulary")}</Notice>}
           {lowMemory && !appleInUse && !parakeetInUse && <Notice kind="warn">{lowMemoryText(lowMemory)}</Notice>}
@@ -1133,7 +1309,7 @@ export default function App() {
             items={queue}
             selectedId={selectedId}
             onSelect={showQueueItem}
-            onRemove={removeQueueItem}
+            onRemove={(id) => removeQueueItem(id)}
             disabled={locked}
             progress={progress}
             stageLabel={
@@ -1144,12 +1320,31 @@ export default function App() {
             onCancel={handleCancel}
           />
 
-          {displayText ? (
+          {displayText || segments.length > 0 ? (
             <TranscriptionView
               name={selectedItem?.name ?? historyName ?? t("transcriptTitle")}
               text={displayText}
               segments={segments}
               speakerName={speakers.length > 0 ? speakerName : undefined}
+              editing={{
+                locked,
+                speakers: speakerChoices,
+                original: transcript.original?.segments ?? [],
+                revision: transcript.revision,
+                epoch: transcript.epoch,
+                changed: transcript.checkpoint.segments !== transcript.segments,
+                onBegin: transcript.begin,
+                onCancel: () => transcript.cancel(transcript.checkpoint),
+                onDiscard: transcript.discard,
+                edited: transcript.original !== null,
+                canUndo: transcript.canUndo,
+                save: transcript.save,
+                inHistory: transcript.historyId !== null,
+                onEdit: transcript.edit,
+                onUndo: transcript.undo,
+                onRestore: transcript.restore,
+                onRetry: () => void transcript.flush(),
+              }}
               onError={setError}
               actions={
                 <>
@@ -1179,7 +1374,7 @@ export default function App() {
                         placeholder={defaultSpeakerName(id)}
                         aria-label={defaultSpeakerName(id)}
                         maxLength={40}
-                        onChange={(e) => setSpeakerNames((names) => ({ ...names, [id]: e.target.value }))}
+                        onChange={(e) => transcript.rename(id, e.target.value)}
                       />
                     </label>
                   ))}
@@ -1193,7 +1388,7 @@ export default function App() {
                 </div>
               )}
               {status === "done" && (
-                <MeetingStatsPanel segments={segments} speakerName={speakers.length > 0 ? speakerName : undefined} />
+                <MeetingStatsPanel segments={spokenSegments} speakerName={speakers.length > 0 ? speakerName : undefined} />
               )}
             </TranscriptionView>
           ) : (
@@ -1215,9 +1410,29 @@ export default function App() {
               proStatus={proStatus}
               onProUsed={refreshProStatus}
               onHaveKey={() => setShowLicense(true)}
+              onToNote={note.closed || note.unreadable ? undefined : addToNote}
+            />
+          )}
+
+          {(text || note.doc) && status === "done" && !note.closed && (
+            <NotePanel
+              doc={note.doc}
+              aiModel={note.aiModel}
+              epoch={note.epoch}
+              locked={locked}
+              unreadable={!!note.unreadable}
+              onUnreadable={note.markUnreadable}
+              inHistory={note.historyId !== null}
+              save={note.save}
+              baseName={exportBaseName()}
+              onChange={note.edit}
+              onReady={setInsertIntoNote}
+              onRetry={() => void note.flush()}
             />
           )}
         </div>
+
+        {noteLossModal}
 
         {view === "live" && (
           <div className="page__view page__view--fill">
@@ -1252,7 +1467,7 @@ export default function App() {
 
         {view === "history" && (
           <div className="page__view">
-            <HistoryPanel enabled={historyEnabled} onEnabledChange={updateHistoryEnabled} onOpen={openHistoryEntry} />
+            <HistoryPanel enabled={historyEnabled} onEnabledChange={updateHistoryEnabled} onOpen={openHistoryEntry} onDeleted={historyDeleted} />
           </div>
         )}
 

@@ -70,6 +70,11 @@ pub fn strip_repeat(prev: &str, next: &str) -> String {
 /// Co który kawałek rozpoznawać język na nowo, gdy jest już ustalony. Rozpoznawanie podwaja czas kawałka.
 const REDETECT_EVERY: u32 = 4;
 
+/// Języki nagrania z listy w programie (`src/lib/languages.ts`; zgodność sprawdza `scripts/check-languages.ts`).
+const LISTED: [&str; 17] = ["pl", "en", "de", "es", "fr", "it", "pt", "nl", "cs", "sk", "uk", "ro", "hu", "sv", "da", "no", "tr"];
+/// Pierwszy kawałek filmu Whisper uznał za walijski i zmyślił tekst (pewność 0,59; Windows, 2026-12-27). Zwykła mowa: od 0,83.
+const UNSURE_BELOW: f32 = 0.7;
+
 /// Język napisów na żywo. Ustala się po dwóch zgodnych rozpoznaniach z rzędu; potem Whisper dostaje go wprost,
 /// a nowe rozpoznanie jest co `REDETECT_EVERY` kawałków. Pojedynczy kawałek w innym języku jest odrzucany
 /// (Whisper „słyszy” w muzyce np. koreański), a drugi z rzędu w tym samym języku oznacza prawdziwą zmianę.
@@ -89,7 +94,8 @@ impl LangTracker {
     }
 
     /// Wynik rozpoznania (po `next` równym `None`). Zwraca, czy pokazać kawałek. Pusty kod: pokaż, nie zapamiętuj.
-    pub fn detected(&mut self, lang: &str) -> bool {
+    /// Zanim język się ustali, odrzuca niepewny kawałek w języku spoza listy.
+    pub fn detected(&mut self, lang: &str, sure: Option<f32>) -> bool {
         if lang.is_empty() {
             return true;
         }
@@ -100,7 +106,7 @@ impl LangTracker {
             self.since = 0;
             return true;
         }
-        self.settled.is_none()
+        self.settled.is_none() && (LISTED.contains(&lang) || sure.is_none_or(|p| p >= UNSURE_BELOW))
     }
 }
 
@@ -168,32 +174,42 @@ mod tests {
         let mut t = LangTracker::default();
         for _ in 0..2 {
             assert_eq!(t.next(), None);
-            assert!(t.detected("en"));
+            assert!(t.detected("en", None));
         }
         for _ in 0..3 {
             assert_eq!(t.next().as_deref(), Some("en"));
         }
         assert_eq!(t.next(), None, "co czwarty kawałek rozpoznaje na nowo");
-        assert!(t.detected("en"));
+        assert!(t.detected("en", None));
         assert_eq!(t.next().as_deref(), Some("en"));
+    }
+
+    #[test]
+    fn unsure_first_chunk_in_an_unlisted_language_is_hidden() {
+        let mut t = LangTracker::default();
+        assert!(!t.detected("cy", Some(0.59)), "zmyślony walijski");
+        assert!(t.detected("en", Some(0.59)), "język z listy zostaje, nawet niepewny");
+        assert!(LangTracker::default().detected("ru", Some(0.9)), "pewna mowa spoza listy zostaje");
+        let mut t = LangTracker::default();
+        assert!(!t.detected("cy", Some(0.6)) && t.detected("cy", Some(0.6)), "drugi z rzędu: prawdziwy język");
     }
 
     #[test]
     fn stray_language_is_rejected_but_a_real_switch_wins() {
         let mut t = LangTracker::default();
-        assert!(t.detected("ko"), "nic nie ustalone: przepuszcza");
-        assert!(t.detected("en") && t.detected("en"));
+        assert!(t.detected("ko", None), "nic nie ustalone: przepuszcza");
+        assert!(t.detected("en", None) && t.detected("en", None));
         for _ in 0..3 {
             t.next();
         }
         assert_eq!(t.next(), None);
-        assert!(!t.detected("ko"), "pojedynczy obcy kawałek");
+        assert!(!t.detected("ko", None), "pojedynczy obcy kawałek");
         assert_eq!(t.next(), None, "po obcym kawałku sprawdza od razu");
-        assert!(t.detected("en"));
-        assert!(!t.detected("de"));
-        assert!(t.detected("de"), "drugi z rzędu: prawdziwa zmiana");
+        assert!(t.detected("en", None));
+        assert!(!t.detected("de", None));
+        assert!(t.detected("de", None), "drugi z rzędu: prawdziwa zmiana");
         assert_eq!(t.next().as_deref(), Some("de"));
-        assert!(t.detected(""), "pusty kod przepuszcza");
+        assert!(t.detected("", None), "pusty kod przepuszcza");
     }
 
     #[test]

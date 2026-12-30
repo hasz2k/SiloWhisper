@@ -1,4 +1,4 @@
-import { TranscriptSegment } from "./tauri";
+import type { TranscriptSegment } from "./tauri";
 
 /** Numery mówców obecne w segmentach, rosnąco, bez powtórzeń. Pusta lista: brak diaryzacji. */
 export function speakerIds(segments: TranscriptSegment[]): number[] {

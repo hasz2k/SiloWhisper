@@ -8,13 +8,13 @@
 
 **[silowhisper.com](https://silowhisper.com)** · [Download](https://silowhisper.com/#install) · [Pricing](https://silowhisper.com/pricing/) · [Strona po polsku](https://silowhisper.com/pl/)
 
-[![Version](https://img.shields.io/badge/version-0.5.2-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
+[![Version](https://img.shields.io/badge/version-0.5.3-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
 
 [English](#-english) · [Polski](#-polski) · [Deutsch](#-deutsch)
 
-**🆕 0.5.2:** [Parakeet · 17 languages · meeting statistics](#whats-new-in-052) · [Nowości](#nowości-w-052) · [Neuigkeiten](#neu-in-052)
+**🆕 0.5.3:** [Transcript editor · notes · your own question](#whats-new-in-053) · [Nowości](#nowości-w-053) · [Neuigkeiten](#neu-in-053)
 
 ![SiloWhisper: live captions with translation](docs/img/live-captions.webp)
 
@@ -26,7 +26,7 @@
 
 ### Table of contents
 
-- [What's new in 0.5.2](#whats-new-in-052)
+- [What's new in 0.5.3](#whats-new-in-053)
 - [Why SiloWhisper?](#why-silowhisper)
 - [Free version and Pro](#free-version-and-pro)
 - [Features](#-features)
@@ -40,19 +40,17 @@
 - [Reporting bugs](#-reporting-bugs)
 - [License](#-license)
 
-### What's new in 0.5.2
+### What's new in 0.5.3
 
-| 🦜 Parakeet | 🌍 17 languages | 📊 Meeting statistics |
+| ✏️ Transcript editor | 📝 Notes | 💬 Ask your own question |
 |---|---|---|
-| A second speech engine that runs on the processor. It suits computers without a strong graphics card. One 640 MB download in Settings.<br><br>Whisper stays the default: in our two test conversations, Whisper Medium got more words right. | Choose the recording language from a longer list, or let the app detect it. Before, the list had Polish, English and German. | Who spoke for how long, pauses, longest turn and keywords. Counted from the transcript, without AI. You can add them to the PDF and DOCX export. |
+| Correct the text in the app instead of in Word. Split and join fragments, change the speaker, undo a change or restore the original. Your corrections go into the export too. | One note for each recording, with headings, lists, bold, italic and underline. You can add an answer from the AI assistant to it. Export to PDF, DOCX or TXT. | Type a question about the open recording and the AI assistant answers from the transcript. It uses the same free trial as the other assistant functions. |
 
 **Also in this version**
 
-- **Better caption translation.** The model translates questions instead of answering them, and it no longer adds its own notes.
-- **Memory check for AI models.** The automatic choice skips an AI model that does not fit in memory next to Whisper. On a Mac with 8 GB, such a pair could freeze the system.
-- **Fewer false speakers.** Similar voices are merged more often.
-- **Labels on AI answers.** Text from the assistant is marked as AI-generated in the window, in exports and when you copy it. The app also warns you when text cleanup shortened the text.
-- **No more crash on Intel graphics.** On Intel HD 630 under Linux, the app could close in the middle of a transcription.
+- **Corrections and notes are saved in History.** Open a recording from History and continue where you stopped. The editor and notes have no limit in the free version.
+- **Less invented text in live captions** at the start, when the language is detected automatically.
+- **A warning when text cleanup made the text much longer**, not only when it shortened it.
 
 ### Why SiloWhisper?
 
@@ -121,7 +119,7 @@ Transcription, recording, live captions and export are free, without a limit. Sp
 
 > Available for **Linux**, **macOS (Apple Silicon)** and, from **v0.4.0**, **Windows (x64)**.
 
-Download the latest release (**v0.5.2**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Download the latest release (**v0.5.3**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -140,27 +138,27 @@ Tested on CachyOS / Arch, Debian and Fedora.
 **Tarball (x86_64, any distro):**
 
 ```bash
-tar -xzf silowhisper-0.5.2-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.3-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.2_amd64.AppImage
-./SiloWhisper_0.5.2_amd64.AppImage
+chmod +x SiloWhisper_0.5.3_amd64.AppImage
+./SiloWhisper_0.5.3_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.2_amd64.deb
+sudo apt install ./SiloWhisper_0.5.3_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.2-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -168,7 +166,7 @@ sudo dnf install ./SiloWhisper-0.5.2-1.x86_64.rpm
 **Requirements:**
 - **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. The built-in AI assistant needs macOS 13.3 or later.
 
-Download `SiloWhisper_0.5.2_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
+Download `SiloWhisper_0.5.3_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -180,7 +178,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT.
+Tested on Windows 10 and Windows 11 (x64) with an AMD Radeon RX 5500 XT.
 
 **What the package needs:**
 - **Windows 10 or Windows 11, 64-bit (x64).** Windows on ARM is not supported.
@@ -195,7 +193,7 @@ Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT.
 
 **Installation:**
 
-1. Download `SiloWhisper_0.5.2_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Download `SiloWhisper_0.5.3_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
 3. Start **SiloWhisper** from the Start menu.
 
@@ -331,6 +329,10 @@ SiloWhisper follows an **Open Core** model: the core desktop app stays free and 
   - [x] 17 recording languages
   - [x] Meeting statistics in the window, PDF and DOCX
   - [x] Labels on AI-generated text
+- [x] **Phase 9 — v0.5.3: Transcript editor & notes**
+  - [x] Correct the transcript in the app, with corrections saved in History
+  - [x] One formatted note per recording, export to PDF, DOCX and TXT
+  - [x] Your own question to the AI assistant about a recording
 
 ### 🐛 Reporting bugs
 
@@ -350,7 +352,7 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 
 ### Spis treści
 
-- [Nowości w 0.5.2](#nowości-w-052)
+- [Nowości w 0.5.3](#nowości-w-053)
 - [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
 - [Wersja darmowa i Pro](#wersja-darmowa-i-pro)
 - [Funkcje](#-funkcje)
@@ -362,19 +364,17 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 - [Zgłaszanie błędów](#-zgłaszanie-błędów)
 - [Licencja](#-licencja)
 
-### Nowości w 0.5.2
+### Nowości w 0.5.3
 
-| 🦜 Parakeet | 🌍 17 języków | 📊 Statystyki spotkania |
+| ✏️ Edytor transkrypcji | 📝 Notatki | 💬 Własne pytanie |
 |---|---|---|
-| Drugi silnik mowy, który działa na procesorze. Nadaje się na komputery bez mocnej karty graficznej. Pobierasz go raz (640 MB) w Ustawieniach.<br><br>Domyślny zostaje Whisper: w naszych dwóch testowych rozmowach Whisper Medium trafniej rozpoznawał słowa. | Język nagrania wybierasz z dłuższej listy albo program wykrywa go sam. Wcześniej były tylko polski, angielski i niemiecki. | Kto ile mówił, przerwy, najdłuższa wypowiedź i słowa kluczowe. Program liczy je z tekstu, bez AI. Możesz je dołączyć do PDF i DOCX. |
+| Poprawiasz tekst w programie, a nie w Wordzie. Możesz dzielić i łączyć fragmenty, zmienić mówcę, cofnąć zmianę albo przywrócić oryginał. Poprawki trafiają też do eksportu. | Jedna notatka do każdego nagrania, z nagłówkami, listami, pogrubieniem, kursywą i podkreśleniem. Możesz do niej dodać odpowiedź asystenta AI. Eksport do PDF, DOCX i TXT. | Wpisujesz pytanie do otwartego nagrania, a asystent AI odpowiada na podstawie transkrypcji. Korzysta z tej samej darmowej próby co inne funkcje asystenta. |
 
 **Także w tej wersji**
 
-- **Lepsze tłumaczenie napisów.** Model tłumaczy pytania, zamiast na nie odpowiadać, i nie dopisuje własnych uwag.
-- **Kontrola pamięci dla modeli AI.** Automatyczny wybór pomija model AI, który nie zmieści się w pamięci obok Whispera. Na Macu z 8 GB taka para potrafiła zawiesić system.
-- **Mniej fałszywych mówców.** Podobne głosy są częściej łączone.
-- **Oznaczenia odpowiedzi AI.** Tekst asystenta jest oznaczony jako wygenerowany przez AI w oknie, w eksporcie i przy kopiowaniu. Program ostrzega też, gdy redakcja skróciła tekst.
-- **Koniec awarii na kartach Intel.** Na Intel HD 630 w Linuksie program potrafił się zamknąć w trakcie transkrypcji.
+- **Poprawki i notatki zapisują się w Historii.** Otwórz nagranie z Historii i pracuj dalej. Edytor i notatki nie mają limitu w darmowej wersji.
+- **Mniej zmyślonego tekstu na początku napisów na żywo**, gdy program sam wykrywa język.
+- **Ostrzeżenie, gdy redakcja mocno wydłużyła tekst**, a nie tylko gdy go skróciła.
 
 ### Dlaczego SiloWhisper?
 
@@ -416,7 +416,7 @@ Nagrania krótsze niż 3 minuty, krótkie teksty, błędy i przerwane zadania ni
 
 > Dostępne dla systemów **Linux**, **macOS (Apple Silicon)** oraz, od wersji **v0.4.0**, **Windows (x64)**.
 
-Pobierz najnowsze wydanie (**v0.5.2**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Pobierz najnowsze wydanie (**v0.5.3**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -435,27 +435,27 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 **Archiwum (x86_64, dowolna dystrybucja):**
 
 ```bash
-tar -xzf silowhisper-0.5.2-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.3-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.2_amd64.AppImage
-./SiloWhisper_0.5.2_amd64.AppImage
+chmod +x SiloWhisper_0.5.3_amd64.AppImage
+./SiloWhisper_0.5.3_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.2_amd64.deb
+sudo apt install ./SiloWhisper_0.5.3_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.2-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -463,7 +463,7 @@ sudo dnf install ./SiloWhisper-0.5.2-1.x86_64.rpm
 **Wymagania:**
 - **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. Wbudowany asystent AI wymaga macOS 13.3 lub nowszego.
 
-Pobierz plik `SiloWhisper_0.5.2_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
+Pobierz plik `SiloWhisper_0.5.3_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -475,7 +475,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT.
+Testowane na Windows 10 i Windows 11 (x64) z kartą AMD Radeon RX 5500 XT.
 
 **Czego wymaga paczka:**
 - **Windows 10 lub Windows 11, 64-bitowy (x64).** Windows na procesorach ARM nie jest obsługiwany.
@@ -490,7 +490,7 @@ Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT.
 
 **Instalacja:**
 
-1. Pobierz plik `SiloWhisper_0.5.2_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Pobierz plik `SiloWhisper_0.5.3_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
 3. Uruchom **SiloWhisper** z menu Start.
 
@@ -626,6 +626,10 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
   - [x] 17 języków nagrania
   - [x] Statystyki spotkania w oknie, PDF i DOCX
   - [x] Oznaczenia tekstu z AI
+- [x] **Faza 9 — v0.5.3: Edytor transkrypcji i notatki**
+  - [x] Poprawianie transkrypcji w programie, z zapisem w Historii
+  - [x] Notatka z formatowaniem do każdego nagrania, eksport do PDF, DOCX i TXT
+  - [x] Własne pytanie do asystenta AI o nagranie
 
 ### 🐛 Zgłaszanie błędów
 
@@ -645,7 +649,7 @@ Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/
 
 ### Inhaltsverzeichnis
 
-- [Neu in 0.5.2](#neu-in-052)
+- [Neu in 0.5.3](#neu-in-053)
 - [Warum SiloWhisper?](#warum-silowhisper)
 - [Kostenlose Version und Pro](#kostenlose-version-und-pro)
 - [Funktionen](#-funktionen)
@@ -659,19 +663,17 @@ Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/
 - [Fehler melden](#-fehler-melden)
 - [Lizenz](#-lizenz)
 
-### Neu in 0.5.2
+### Neu in 0.5.3
 
-| 🦜 Parakeet | 🌍 17 Sprachen | 📊 Besprechungsstatistik |
+| ✏️ Transkript-Editor | 📝 Notizen | 💬 Eigene Frage |
 |---|---|---|
-| Eine zweite Sprach-Engine, die auf dem Prozessor läuft. Gut für Computer ohne starke Grafikkarte. Einmal in den Einstellungen herunterladen (640 MB).<br><br>Whisper bleibt Standard: In unseren zwei Testgesprächen erkannte Whisper Medium mehr Wörter richtig. | Die Sprache der Aufnahme wählst du aus einer längeren Liste, oder die App erkennt sie selbst. Bisher waren es nur Polnisch, Englisch und Deutsch. | Wer wie lange sprach, Pausen, längster Beitrag und Schlüsselwörter. Ohne KI aus dem Transkript berechnet. Lässt sich in PDF und DOCX übernehmen. |
+| Korrigiere den Text in der App statt in Word. Teile und verbinde Abschnitte, ändere den Sprecher, mach eine Änderung rückgängig oder stelle das Original wieder her. Deine Korrekturen sind auch im Export. | Eine Notiz pro Aufnahme, mit Überschriften, Listen, Fett, Kursiv und Unterstrichen. Du kannst eine Antwort des KI-Assistenten hinzufügen. Export als PDF, DOCX oder TXT. | Stelle eine Frage zur geöffneten Aufnahme, und der KI-Assistent antwortet anhand des Transkripts. Es gilt dieselbe kostenlose Testphase wie für die anderen Funktionen des Assistenten. |
 
 **Außerdem in dieser Version**
 
-- **Bessere Übersetzung der Untertitel.** Das Modell übersetzt Fragen, statt sie zu beantworten, und fügt keine eigenen Anmerkungen mehr hinzu.
-- **Speicherprüfung für KI-Modelle.** Die automatische Auswahl überspringt ein KI-Modell, das neben Whisper nicht in den Speicher passt. Auf einem Mac mit 8 GB konnte ein solches Paar das System einfrieren.
-- **Weniger falsche Sprecher.** Ähnliche Stimmen werden häufiger zusammengefasst.
-- **Kennzeichnung von KI-Antworten.** Text des Assistenten ist im Fenster, im Export und beim Kopieren als KI-generiert gekennzeichnet. Die App warnt auch, wenn die Textbereinigung den Text gekürzt hat.
-- **Kein Absturz mehr auf Intel-Grafik.** Auf einer Intel HD 630 unter Linux konnte sich die App mitten in einer Transkription schließen.
+- **Korrekturen und Notizen werden im Verlauf gespeichert.** Öffne eine Aufnahme aus dem Verlauf und arbeite weiter. Editor und Notizen sind in der kostenlosen Version unbegrenzt.
+- **Weniger erfundener Text am Anfang der Live-Untertitel**, wenn die App die Sprache selbst erkennt.
+- **Eine Warnung, wenn die Textbereinigung den Text stark verlängert hat**, nicht nur bei einer Kürzung.
 
 ### Warum SiloWhisper?
 
@@ -740,7 +742,7 @@ Transkription, Aufnahme, Live-Untertitel und Export sind kostenlos und unbegrenz
 
 > Verfügbar für **Linux**, **macOS (Apple Silicon)** und seit **v0.4.0** für **Windows (x64)**.
 
-Lade die neueste Version (**v0.5.2**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+Lade die neueste Version (**v0.5.3**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 
 #### 🐧 Linux
 
@@ -759,27 +761,27 @@ Getestet unter CachyOS / Arch, Debian und Fedora.
 **Archiv (x86_64, jede Distribution):**
 
 ```bash
-tar -xzf silowhisper-0.5.2-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.5.3-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.2_amd64.AppImage
-./SiloWhisper_0.5.2_amd64.AppImage
+chmod +x SiloWhisper_0.5.3_amd64.AppImage
+./SiloWhisper_0.5.3_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.2_amd64.deb
+sudo apt install ./SiloWhisper_0.5.3_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.2-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -787,7 +789,7 @@ sudo dnf install ./SiloWhisper-0.5.2-1.x86_64.rpm
 **Voraussetzungen:**
 - **macOS 13.0 (Ventura)** oder neuer auf **Apple Silicon (`arm64`: M1 / M2 / M3 / M4)**. Der integrierte KI-Assistent benötigt macOS 13.3 oder neuer.
 
-Lade `SiloWhisper_0.5.2_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
+Lade `SiloWhisper_0.5.3_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -799,7 +801,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT.
+Getestet unter Windows 10 und Windows 11 (x64) mit einer AMD Radeon RX 5500 XT.
 
 **Was das Paket benötigt:**
 - **Windows 10 oder Windows 11, 64 Bit (x64).** Windows on ARM wird nicht unterstützt.
@@ -814,7 +816,7 @@ Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT.
 
 **Installation:**
 
-1. Lade `SiloWhisper_0.5.2_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+1. Lade `SiloWhisper_0.5.3_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 2. Starte die Datei. Windows zeigt **„Der Computer wurde durch Windows geschützt“** (SmartScreen), weil das Installationsprogramm nicht mit einem Zertifikat signiert ist. Klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 3. Starte **SiloWhisper** über das Startmenü.
 
@@ -950,6 +952,10 @@ SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt
   - [x] 17 Aufnahmesprachen
   - [x] Besprechungsstatistik im Fenster, in PDF und DOCX
   - [x] Kennzeichnung von KI-Text
+- [x] **Phase 9 (v0.5.3): Transkript-Editor und Notizen**
+  - [x] Transkript in der App korrigieren, gespeichert im Verlauf
+  - [x] Formatierte Notiz pro Aufnahme, Export als PDF, DOCX und TXT
+  - [x] Eigene Frage an den KI-Assistenten zur Aufnahme
 
 ### 🐛 Fehler melden
 

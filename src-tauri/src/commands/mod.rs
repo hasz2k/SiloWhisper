@@ -12,6 +12,7 @@ pub mod export_docx;
 pub mod export_pdf;
 pub mod history;
 pub mod model;
+pub mod note_export;
 pub mod parakeet;
 pub mod queue;
 pub mod summarize;
