@@ -423,6 +423,9 @@ export type SummaryMode = "summary" | "action_items" | "cleanup" | "question";
 /** Najdłuższe własne pytanie do asystenta (jak MAX_QUESTION_CHARS w summarize.rs). */
 export const MAX_QUESTION_CHARS = 500;
 
+/** Pytanie i odpowiedź z rozmowy o nagraniu. */
+export type Exchange = { question: string; answer: string };
+
 export type LlmBackendStatus = {
   ollama_running: boolean;
   ollama_model: string | null;
@@ -505,14 +508,18 @@ export async function summarizeTranscript(
   preferredLlmId?: string,
   device?: string,
   /** Tylko tryb „question”: pytanie użytkownika. */
-  question?: string
+  question?: string,
+  /** Tylko tryb „question”: wcześniejsze wymiany tej rozmowy. */
+  history?: Exchange[]
 ): Promise<SummaryResult> {
-  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device, question });
+  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device, question, history });
 }
 
 /** Wynik asystenta; `preview`: wersja darmowa przetworzyła tylko początek tekstu. */
 export interface SummaryResult {
   text: string;
+  /** Model, który odpowiedział. */
+  model: string;
   preview: boolean;
   /** Tylko „Redakcja”: długość wyniku w % oryginału, gdy model wyraźnie skrócił (< 100) albo wydłużył (> 100) tekst. */
   cleanup_percent: number | null;

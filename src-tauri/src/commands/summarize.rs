@@ -48,6 +48,8 @@ const SIDECAR_CTX_TOKENS: usize = 12_288;
 #[derive(Default)]
 pub struct SummarizeState {
     current: Mutex<Arc<AtomicBool>>,
+    /// Tekst nagrania, którego rozmowa ma pełny dostęp: dopytania o niego nie zużywają limitu.
+    conversation: Mutex<Option<String>>,
 }
 
 impl SummarizeState {
@@ -64,6 +66,23 @@ impl SummarizeState {
         let current = self.current.lock().unwrap_or_else(|e| e.into_inner());
         current.store(true, Ordering::SeqCst);
     }
+
+    /// Dopytanie w rozmowie, która już dostała pełny dostęp. Pierwsze pytanie zaczyna nową rozmowę.
+    fn continues_conversation(&self, text: &str, history: &[Exchange]) -> bool {
+        let open = self.conversation.lock().unwrap_or_else(|e| e.into_inner());
+        !history.is_empty() && open.as_deref() == Some(text)
+    }
+
+    fn open_conversation(&self, text: String) {
+        *self.conversation.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+    }
+}
+
+/// Wcześniejsze pytanie i odpowiedź z rozmowy o nagraniu.
+#[derive(Clone, Deserialize)]
+pub struct Exchange {
+    question: String,
+    answer: String,
 }
 
 /// Kontekst jednego uruchomienia: zdarzenia niosą `run_id`, więc UI odrzuca
@@ -591,6 +610,8 @@ pub fn preview_text(text: &str, max_chars: usize) -> Option<String> {
 #[derive(Serialize)]
 pub struct SummaryResult {
     pub text: String,
+    /// Model, który odpowiedział, do oznaczenia treści z AI.
+    pub model: String,
     pub preview: bool,
     /// Tylko „Redakcja”: długość wyniku w procentach oryginału, gdy model wyraźnie skrócił (< 100) albo wydłużył (> 100) tekst.
     pub cleanup_percent: Option<usize>,
@@ -607,6 +628,7 @@ pub async fn summarize_transcript(
     preferred_llm_id: Option<String>,
     device: Option<String>,
     question: Option<String>,
+    history: Option<Vec<Exchange>>,
 ) -> Result<SummaryResult, String> {
     if text.trim().is_empty() {
         return Err("Brak tekstu transkrypcji do przetworzenia.".to_string());
@@ -616,10 +638,17 @@ pub async fn summarize_transcript(
     } else {
         None
     };
+    let history = if question.is_some() { history.unwrap_or_default() } else { Vec::new() };
 
     let pro = license::current(&app).is_some();
     let usage = Usage::open(&app).ok();
-    let granted = grant(pro, FREE_LIMITS_ENABLED, remaining_in(usage.as_ref(), Feature::Summarize));
+    let continues = state.continues_conversation(&text, &history);
+    let granted = if continues {
+        Grant::Full
+    } else {
+        grant(pro, FREE_LIMITS_ENABLED, remaining_in(usage.as_ref(), Feature::Summarize))
+    };
+    let conversation = (question.is_some() && granted == Grant::Full).then(|| text.clone());
     let long = text.chars().count() > PREVIEW_CHARS;
     let (text, preview) = match (granted, preview_text(&text, PREVIEW_CHARS)) {
         (Grant::Preview, Some(short)) => (short, true),
@@ -627,7 +656,7 @@ pub async fn summarize_transcript(
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
     let (started, source) = (std::time::Instant::now(), text.clone());
-    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device, question).await;
+    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device, question, &history).await;
     // Bez treści nagrania i odpowiedzi: same liczby, także w zwykłym wydaniu.
     let outcome = match &result {
         Ok((label, out, warned)) => format!(
@@ -642,14 +671,17 @@ pub async fn summarize_transcript(
         &run.app,
         &format!("asystent: {mode}, tekst {} znaków, {} s, {outcome}", source.chars().count(), started.elapsed().as_secs()),
     );
-    let (_, summary, cleanup_percent) = result.map_err(|e| e.to_string())?;
+    let (model, summary, cleanup_percent) = result.map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
-    if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
+    if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long && !continues {
         if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Summarize)) {
             eprintln!("[usage] nie zapisano licznika: {e}");
         }
     }
-    Ok(SummaryResult { text: summary, preview, cleanup_percent })
+    if let Some(text) = conversation {
+        state.open_conversation(text);
+    }
+    Ok(SummaryResult { text: summary, model, preview, cleanup_percent })
 }
 
 /// llama-server z bibliotekami z paczki, jeszcze bez argumentów.
@@ -920,8 +952,8 @@ fn chunk_prompt(mode: &str, is_pl: bool, idx: usize, total: usize) -> String {
 }
 
 /// „Własne pytanie”, długi tekst: z każdej części tylko to, co dotyczy pytania.
-fn question_chunk_prompt(question: &str, is_pl: bool, idx: usize, total: usize) -> String {
-    if is_pl {
+fn question_chunk_prompt(question: &str, earlier: &str, is_pl: bool, idx: usize, total: usize) -> String {
+    let prompt = if is_pl {
         format!(
             "Poniżej fragment {idx}/{total} dłuższej transkrypcji. Wypisz w punktach Markdown wszystkie informacje \
              z tego fragmentu, które pomogą odpowiedzieć na pytanie: „{question}”. Jeśli nic go nie dotyczy, \
@@ -933,13 +965,41 @@ fn question_chunk_prompt(question: &str, is_pl: bool, idx: usize, total: usize) 
              part that helps answer the question: \"{question}\". If nothing is relevant, write only \"none\". \
              Do not answer the question yet and do not invent facts. Write in the same language as the transcript."
         )
-    }
+    };
+    if earlier.is_empty() { prompt } else { format!("{prompt}\n\n{earlier}") }
 }
 
-/// „Własne pytanie”: pytanie idzie na koniec wiadomości, po transkrypcji albo notatkach.
-fn with_question(user: &str, question: &str, is_pl: bool) -> String {
+/// Ile ostatnich wymian dostaje model i ile znaków z każdej odpowiedzi: razem z częścią transkrypcji
+/// i miejscem na odpowiedź muszą się zmieścić w `SIDECAR_CTX_TOKENS`.
+const HISTORY_EXCHANGES: usize = 3;
+const HISTORY_ANSWER_CHARS: usize = 1000;
+
+/// Ostatnie wymiany rozmowy jako tekst dla modelu; pusty, gdy to pierwsze pytanie.
+fn history_text(history: &[Exchange], is_pl: bool) -> String {
+    if history.is_empty() {
+        return String::new();
+    }
+    let (intro, q_label, a_label) = if is_pl {
+        ("Wcześniejsza rozmowa, tylko po to, żeby zrozumieć pytanie. Odpowiedzi mogą zawierać błędy: \
+          gdy różnią się od transkrypcji, ważniejsza jest transkrypcja.", "Pytanie", "Odpowiedź")
+    } else {
+        ("Earlier conversation, only to help you understand the question. The answers may contain mistakes: \
+          if they differ from the transcript, trust the transcript.", "Question", "Answer")
+    };
+    let mut out = intro.to_string();
+    for e in &history[history.len().saturating_sub(HISTORY_EXCHANGES)..] {
+        let question = clean_question(Some(&e.question)).unwrap_or_default();
+        let answer: String = e.answer.trim().chars().take(HISTORY_ANSWER_CHARS).collect();
+        out.push_str(&format!("\n{q_label}: {question}\n{a_label}: {answer}"));
+    }
+    out
+}
+
+/// „Własne pytanie”: pytanie idzie na koniec wiadomości, po transkrypcji albo notatkach i wcześniejszej rozmowie.
+fn with_question(user: &str, question: &str, earlier: &str, is_pl: bool) -> String {
     let label = if is_pl { "Pytanie" } else { "Question" };
-    format!("{user}\n\n---\n{label}: {question}")
+    let earlier = if earlier.is_empty() { String::new() } else { format!("{earlier}\n\n---\n") };
+    format!("{user}\n\n---\n{earlier}{label}: {question}")
 }
 
 /// Najdłuższe pytanie (znaki); dłuższe jest ucinane.
@@ -1010,6 +1070,7 @@ async fn summarize_inner(
     preferred_llm_id: Option<String>,
     device: Option<String>,
     question: Option<String>,
+    history: &[Exchange],
 ) -> Result<(String, String, Option<usize>)> {
     let mut sidecar_child: Option<CommandChild> = None;
 
@@ -1030,7 +1091,7 @@ async fn summarize_inner(
         None => return Err(no_backend_error(&run.app)),
     };
 
-    let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text, question.as_deref()).await;
+    let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text, question.as_deref(), history).await;
 
     if let Some(child) = sidecar_child.take() {
         let _ = child.kill();
@@ -1056,12 +1117,14 @@ async fn run_pipeline(
     language: &str,
     text: &str,
     question: Option<&str>,
+    history: &[Exchange],
 ) -> Result<(String, Option<usize>)> {
     let is_pl = language == "pl";
+    let earlier = history_text(history, is_pl);
     let system = system_prompt_for_mode(mode, language);
     // Ostatnie żądanie (cały tekst albo notatki) dostaje pytanie na końcu.
     let final_user = |user: &str| match question {
-        Some(q) => with_question(user, q, is_pl),
+        Some(q) => with_question(user, q, &earlier, is_pl),
         None => user.to_string(),
     };
 
@@ -1100,7 +1163,7 @@ async fn run_pipeline(
     for (i, chunk) in chunks.iter().enumerate() {
         run.emit_progress("chunk", i + 1, total);
         let prompt = match question {
-            Some(q) => question_chunk_prompt(q, is_pl, i + 1, total),
+            Some(q) => question_chunk_prompt(q, &earlier, is_pl, i + 1, total),
             None => chunk_prompt(mode, is_pl, i + 1, total),
         };
         let note =
@@ -1345,12 +1408,50 @@ mod pipeline_tests {
     #[test]
     fn question_mode_puts_the_question_into_prompts() {
         let q = "Jakie terminy padły?";
-        assert!(question_chunk_prompt(q, true, 1, 3).contains(q));
-        assert!(question_chunk_prompt(q, false, 2, 3).contains("Write in the same language as the transcript."));
-        assert!(with_question("tekst", q, true).ends_with(&format!("Pytanie: {q}")));
-        assert!(with_question("text", "When?", false).ends_with("Question: When?"));
+        assert!(question_chunk_prompt(q, "", true, 1, 3).contains(q));
+        assert!(question_chunk_prompt(q, "", false, 2, 3).contains("Write in the same language as the transcript."));
+        assert!(with_question("tekst", q, "", true).ends_with(&format!("Pytanie: {q}")));
+        assert!(with_question("text", "When?", "", false).ends_with("Question: When?"));
         assert_ne!(system_prompt_for_mode("question", "pl"), system_prompt_for_mode("summary", "pl"));
         assert_ne!(system_prompt_for_mode("question", "en"), system_prompt_for_mode("summary", "en"));
+    }
+
+    fn exchange(question: &str, answer: &str) -> Exchange {
+        Exchange { question: question.into(), answer: answer.into() }
+    }
+
+    #[test]
+    fn follow_up_sees_the_last_exchanges() {
+        assert_eq!(history_text(&[], true), "");
+        let all: Vec<Exchange> = (1..=4).map(|i| exchange(&format!("pytanie{i}"), &format!("odpowiedź{i}"))).collect();
+        let earlier = history_text(&all, true);
+        assert!(!earlier.contains("pytanie1") && earlier.contains("Pytanie: pytanie2\nOdpowiedź: odpowiedź2"));
+        assert!(earlier.ends_with("Odpowiedź: odpowiedź4"));
+        let user = with_question("tekst", "A kto?", &earlier, true);
+        assert!(user.starts_with("tekst") && user.contains("odpowiedź4") && user.ends_with("Pytanie: A kto?"));
+        assert!(question_chunk_prompt("A kto?", &earlier, true, 1, 3).contains("odpowiedź4"));
+    }
+
+    #[test]
+    fn longest_conversation_fits_the_model_context() {
+        let long = exchange(&"ż".repeat(9000), &"ż".repeat(9000));
+        let earlier = history_text(&vec![long; 9], true);
+        let question = "ż".repeat(MAX_QUESTION_CHARS);
+        let chunk = "ż".repeat(CHUNK_TOKENS * CHARS_PER_TOKEN);
+        let last = estimate_tokens(system_prompt_for_mode("question", "pl")) + estimate_tokens(&with_question(&chunk, &question, &earlier, true));
+        let part = estimate_tokens(&question_chunk_prompt(&question, &earlier, true, 1, 9)) + estimate_tokens(&chunk);
+        assert!(last.max(part) + OUTPUT_RESERVE_TOKENS <= SIDECAR_CTX_TOKENS);
+    }
+
+    #[test]
+    fn only_follow_ups_about_the_same_text_continue_a_conversation() {
+        let state = SummarizeState::default();
+        let history = [exchange("Kto?", "Anna")];
+        assert!(!state.continues_conversation("nagranie", &history));
+        state.open_conversation("nagranie".into());
+        assert!(state.continues_conversation("nagranie", &history));
+        assert!(!state.continues_conversation("nagranie", &[]));
+        assert!(!state.continues_conversation("inne nagranie", &history));
     }
 
     #[test]

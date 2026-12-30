@@ -576,6 +576,10 @@ button.queue__name:hover:not(:disabled) { color: var(--ptext); }
   color: var(--text);
   user-select: text;
 }
+.conversation { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.conversation > li + li { border-top: 1px solid var(--border); padding-top: 14px; }
+.conversation__question { font-weight: 650; margin: 0 0 6px; overflow-wrap: anywhere; }
+.conversation__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; user-select: none; }
 .ai-output__placeholder {
   color: var(--dim);
 }
