@@ -178,7 +178,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Tested on Windows 10 Pro 22H2 (x64) with an AMD Radeon RX 5500 XT.
+Tested on Windows 10 and Windows 11 (x64) with an AMD Radeon RX 5500 XT.
 
 **What the package needs:**
 - **Windows 10 or Windows 11, 64-bit (x64).** Windows on ARM is not supported.
@@ -475,7 +475,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Testowane na Windows 10 Pro 22H2 (x64) z kartą AMD Radeon RX 5500 XT.
+Testowane na Windows 10 i Windows 11 (x64) z kartą AMD Radeon RX 5500 XT.
 
 **Czego wymaga paczka:**
 - **Windows 10 lub Windows 11, 64-bitowy (x64).** Windows na procesorach ARM nie jest obsługiwany.
@@ -801,7 +801,7 @@ xattr -cr /Applications/SiloWhisper.app
 
 #### 🪟 Windows (x64)
 
-Getestet unter Windows 10 Pro 22H2 (x64) mit einer AMD Radeon RX 5500 XT.
+Getestet unter Windows 10 und Windows 11 (x64) mit einer AMD Radeon RX 5500 XT.
 
 **Was das Paket benötigt:**
 - **Windows 10 oder Windows 11, 64 Bit (x64).** Windows on ARM wird nicht unterstützt.
