@@ -62,7 +62,7 @@ fn close_wav(writer: &SharedWriter) -> Result<(), String> {
 }
 
 fn capture_path() -> PathBuf {
-    std::env::temp_dir().join("ai_transkrypt_capture.wav")
+    super::capture_file()
 }
 
 #[derive(Default)]
@@ -359,13 +359,13 @@ pub fn start_mixed_capture(
         return Err("Nagrywanie już trwa".to_string());
     }
 
-    let tmp = std::env::temp_dir();
+    let dir = crate::commands::recordings::dir();
     // Nazwa z czasem startu: gdy miksowanie się nie uda, następne nagranie nie skasuje surowych plików.
     let id = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis());
-    let mic_part = tmp.join(format!("silowhisper-mix-mic-{id}.wav"));
-    let sys_part = tmp.join(format!("silowhisper-mix-sys-{id}.wav"));
+    let mic_part = dir.join(format!("silowhisper-mix-mic-{id}.wav"));
+    let sys_part = dir.join(format!("silowhisper-mix-sys-{id}.wav"));
 
     // Najpierw mikrofon: jego otwarcie przełącza słuchawki Bluetooth w tryb zestawu słuchawkowego,
     // a domyślne wyjście może się wtedy zmienić. Wyjście wybrane przez użytkownika otwieramy po tym.

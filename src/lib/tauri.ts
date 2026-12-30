@@ -319,9 +319,38 @@ export async function listAudioSources(): Promise<AudioSource[]> {
   return invoke<AudioSource[]>("list_audio_sources");
 }
 
-/** Z `micId`: nagrywanie mieszane, `sourceId` to wtedy dźwięk systemowy. */
-export async function startSystemCapture(sourceId?: string, micId?: string): Promise<void> {
-  return invoke("start_system_capture", { sourceId, micId });
+/** Pobiera plik audio lub wideo spod bezpośredniego adresu; zwraca ścieżkę w folderze nagrań. */
+export async function downloadLink(url: string): Promise<string> {
+  return invoke<string>("download_link", { url });
+}
+
+export async function cancelLinkDownload(): Promise<void> {
+  return invoke("cancel_link_download");
+}
+
+/** Postęp `downloadLink`; `percent` null, gdy serwer nie podał rozmiaru. */
+export type LinkProgress = { bytes: number; percent: number | null };
+
+export type RecordingsInfo = { count: number; bytes: number };
+
+export async function recordingsInfo(): Promise<RecordingsInfo> {
+  return invoke<RecordingsInfo>("recordings_info");
+}
+
+export async function recordingsDelete(): Promise<void> {
+  return invoke("recordings_delete");
+}
+
+export async function recordingsOpen(): Promise<void> {
+  return invoke("recordings_open");
+}
+
+/**
+ * Z `micId`: nagrywanie mieszane, `sourceId` to wtedy dźwięk systemowy.
+ * Zwraca nazwę uratowanego pliku, jeśli poprzednie nagranie przerwała awaria.
+ */
+export async function startSystemCapture(sourceId?: string, micId?: string): Promise<string | null> {
+  return invoke<string | null>("start_system_capture", { sourceId, micId });
 }
 
 /** `fileStem`: nazwa pliku nagrania bez rozszerzenia (niepowtarzalna, np. z datą). */

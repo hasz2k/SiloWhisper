@@ -241,6 +241,8 @@ export default function App() {
   const [livePath, setLivePath] = useState<string | null>(null);
   /** Błąd nagrywania: widać go na ekranie transkrypcji i napisów, w odróżnieniu od błędów transkrypcji. */
   const [captureError, setCaptureError] = useState<string | null>(null);
+  /** Nazwa nagrania uratowanego po awarii; komunikat znika po zamknięciu. */
+  const [rescuedRecording, setRescuedRecording] = useState<string | null>(null);
   const [isStartingCapture, setIsStartingCapture] = useState(false);
 
   const [models, setModels] = useState<WhisperModelInfo[]>([]);
@@ -575,11 +577,10 @@ export default function App() {
     setCaptureError(null);
     setIsStartingCapture(true);
     try {
-      if (captureMode === "mix") {
-        await startSystemCapture(systemSourceId, micSourceId);
-      } else {
-        await startSystemCapture(captureMode === "mic" ? micSourceId : systemSourceId);
-      }
+      const rescued = await (captureMode === "mix"
+        ? startSystemCapture(systemSourceId, micSourceId)
+        : startSystemCapture(captureMode === "mic" ? micSourceId : systemSourceId));
+      if (rescued) setRescuedRecording(rescued);
       setIsRecording(true);
       setRecordStartedAt(Date.now());
       setLivePath(null);
@@ -1302,6 +1303,14 @@ export default function App() {
               {t(queue.length > 1 && queue.some((i) => i.status === "waiting" || i.status === "cancelled") ? "queueCancelled" : "cancelled")}
             </Notice>
           )}
+          {rescuedRecording && (
+            <Notice
+              kind="warn"
+              action={<button type="button" className="btn btn--sm" onClick={() => setRescuedRecording(null)}>{t("recordingRescuedClose")}</button>}
+            >
+              {t("recordingRescued").replace("{name}", () => rescuedRecording)}
+            </Notice>
+          )}
           {captureError && <Notice kind="error">{captureError}</Notice>}
           {error && <Notice kind="error">{error}</Notice>}
 
@@ -1502,6 +1511,7 @@ export default function App() {
               activeLlmId={activeLlmId}
               onSelectLlm={selectLlm}
               onRefreshLlm={() => refreshLlmBackend()}
+              busy={locked}
             />
           </div>
         )}

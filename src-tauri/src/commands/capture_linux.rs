@@ -262,12 +262,13 @@ pub fn start_mixed_capture(
     let restore_profile = prepare_bluetooth_mic(&mic, &sink);
     eprintln!("[capture] mieszane: mikrofon={mic} wyjście={sink} profil_do_przywrócenia={restore_profile:?}");
 
-    let tmp = std::env::temp_dir();
-    let pid = std::process::id();
-    let mic_part = tmp.join(format!("silowhisper-mix-mic-{pid}.wav"));
-    let sys_part = tmp.join(format!("silowhisper-mix-sys-{pid}.wav"));
-    let _ = std::fs::remove_file(&mic_part);
-    let _ = std::fs::remove_file(&sys_part);
+    let dir = crate::commands::recordings::dir();
+    // Nazwa z czasem startu: gdy miksowanie się nie uda, następne nagranie nie skasuje surowych plików.
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let mic_part = dir.join(format!("silowhisper-mix-mic-{id}.wav"));
+    let sys_part = dir.join(format!("silowhisper-mix-sys-{id}.wav"));
 
     // Najpierw mikrofon: jego otwarcie może jeszcze przełączyć profil słuchawek.
     let mut mic_child = match spawn_pw_record(&mic, false, &mic_part) {
@@ -308,7 +309,7 @@ pub fn start_mixed_capture(
 
     *recorder_guard = Some(sys_child);
     *lock(&state.output_path) =
-        Some(tmp.join("ai_transkrypt_capture.wav").to_string_lossy().into_owned());
+        Some(super::capture_file().to_string_lossy().into_owned());
     *lock(&state.mix) = Some(MixSession {
         mic: mic_child,
         mic_part,
@@ -418,7 +419,7 @@ pub fn start_system_capture(
         (selected, false)
     };
 
-    let temp_path = std::env::temp_dir().join("ai_transkrypt_capture.wav");
+    let temp_path = super::capture_file();
     let path_str = temp_path.to_string_lossy().to_string();
 
     let mut cmd = Command::new("pw-record");

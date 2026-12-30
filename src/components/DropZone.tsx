@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useLanguage } from "../LanguageContext";
 import { Icon } from "./Icon";
+import { LinkInput } from "./LinkInput";
 
 // Ta sama lista jest w src-tauri/src/commands/queue.rs (MEDIA_EXTENSIONS).
 const ACCEPTED = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".mkv"];
@@ -80,6 +81,7 @@ export function DropZone({ onPaths, disabled }: Props) {
           {t("queueAddFolder")}
         </button>
       </div>
+      <LinkInput onDownloaded={(path) => onPaths([path])} disabled={disabled} />
     </section>
   );
 }

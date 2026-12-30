@@ -65,6 +65,11 @@ pub fn run() {
         .manage(CaptureState::default())
         .manage(commands::live::LiveState::default())
         .manage(SummarizeState::default())
+        .manage(commands::link::LinkState::default())
+        .setup(|app| {
+            commands::recordings::init(app.handle());
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -102,6 +107,11 @@ pub fn run() {
             commands::license::license_remove,
             commands::model::download_model,
             commands::model::delete_model,
+            commands::link::download_link,
+            commands::link::cancel_link_download,
+            commands::recordings::recordings_info,
+            commands::recordings::recordings_delete,
+            commands::recordings::recordings_open,
             commands::capture::capture_supported,
             commands::capture::list_audio_sources,
             commands::capture::start_system_capture,

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 /// Format próbek z chunku `fmt `.
 #[derive(Clone, Copy, Debug)]
-struct Format {
+pub struct Format {
     channels: usize,
     rate: u32,
     bits: u16,
@@ -70,7 +70,7 @@ impl WavTail {
 }
 
 /// Szuka chunków `fmt ` i `data`. Zwraca format i pozycję pierwszego bajtu danych.
-fn parse_header(head: &[u8]) -> Option<(Format, u64)> {
+pub fn parse_header(head: &[u8]) -> Option<(Format, u64)> {
     if head.len() < 12 || &head[0..4] != b"RIFF" || &head[8..12] != b"WAVE" {
         return None;
     }

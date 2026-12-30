@@ -403,6 +403,10 @@ textarea.input { padding: 10px 12px; resize: vertical; }
 .dropzone__formats { font-size: 13px; color: var(--dim); }
 .dropzone__buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
 
+.link-input { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 460px; margin-top: 4px; }
+.link-input .input { flex: 1 1 200px; }
+.link-input .notice { flex-basis: 100%; text-align: left; }
+
 .record { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; }
 .record__header { display: flex; align-items: center; justify-content: space-between; }
 .record > .btn { align-self: flex-end; margin-top: auto; }

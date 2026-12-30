@@ -207,17 +207,22 @@ fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
         .or_else(|_| std::fs::copy(from, to).map(|_| ()).and_then(|()| std::fs::remove_file(from)))
 }
 
+/// Wolna nazwa `<base>.<ext>` w katalogu; dopisuje -2, -3…, gdy plik już jest.
+pub fn free_path(dir: &Path, base: &str, ext: &str) -> PathBuf {
+    let mut target = dir.join(format!("{base}.{ext}"));
+    let mut n = 2;
+    while target.exists() {
+        target = dir.join(format!("{base}-{n}.{ext}"));
+        n += 1;
+    }
+    target
+}
+
 /// Przenosi gotowe nagranie (z osobnymi ścieżkami, jeśli są) pod niepowtarzalną nazwę `<stem>.wav` w tym samym katalogu
 /// (dopisuje -2, -3…, gdy plik już jest). Zwraca nową ścieżkę.
 pub fn rename_recording(path: &Path, stem: &str) -> Result<PathBuf, String> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let base = sanitize_stem(stem);
-    let mut target = dir.join(format!("{base}.wav"));
-    let mut n = 2;
-    while target.exists() {
-        target = dir.join(format!("{base}-{n}.wav"));
-        n += 1;
-    }
+    let target = free_path(dir, &sanitize_stem(stem), "wav");
     move_file(path, &target).map_err(|e| {
         format!(
             "Nie można zapisać nagrania jako {}: {}. Nagranie zostało w {}",
@@ -236,6 +241,42 @@ pub fn rename_recording(path: &Path, stem: &str) -> Result<PathBuf, String> {
         }
     }
     Ok(target)
+}
+
+/// Nagranie, którego nikt nie zatrzymał (awaria, brak prądu), dostaje własną nazwę, zanim następne zajmie jego plik.
+/// `None`, gdy pliku nie ma albo nie ma w nim dźwięku. Błąd, gdy nie da się go przenieść: nowe nagranie by je skasowało.
+pub fn rescue_interrupted(recording: &Path) -> Result<Option<PathBuf>, String> {
+    let Ok(meta) = std::fs::metadata(recording) else { return Ok(None) };
+    let header = read_header(recording);
+    if meta.len() == 0 || header == Some(meta.len()) {
+        return Ok(None);
+    }
+    let saved = rename_recording(recording, "przerwane-nagranie")?;
+    if let Some(data_start) = header {
+        if let Err(e) = fix_wav_sizes(&saved, data_start, meta.len()) {
+            eprintln!("[capture] nie naprawiono nagłówka {}: {e}", saved.display());
+        }
+    }
+    Ok(Some(saved))
+}
+
+/// Pozycja pierwszego bajtu dźwięku; `None`, gdy nagłówek jest niepełny.
+fn read_header(path: &Path) -> Option<u64> {
+    use std::io::Read;
+    let mut head = Vec::new();
+    std::fs::File::open(path).ok()?.take(64 * 1024).read_to_end(&mut head).ok()?;
+    super::live::wav_tail::parse_header(&head).map(|(_, data_start)| data_start)
+}
+
+/// Długości w nagłówku WAV zapisuje dopiero zatrzymanie nagrywania; bez nich plik wygląda na pusty.
+fn fix_wav_sizes(path: &Path, data_start: u64, len: u64) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    let size = |n: u64| u32::try_from(n).unwrap_or(u32::MAX).to_le_bytes();
+    let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
+    file.seek(SeekFrom::Start(4))?;
+    file.write_all(&size(len - 8))?;
+    file.seek(SeekFrom::Start(data_start - 4))?;
+    file.write_all(&size(len - data_start))
 }
 
 #[cfg(test)]
@@ -386,6 +427,34 @@ mod tests {
         // Niepełny komplet: transkrypcja ma iść z samego nagrania.
         std::fs::remove_file(track_paths(&rec).0).unwrap();
         assert!(read_tracks(&rec).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn interrupted_recording_is_kept_and_readable() {
+        let dir = std::env::temp_dir().join(format!("silowhisper-rescue-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let rec = dir.join("rec.wav");
+        assert_eq!(rescue_interrupted(&rec), Ok(None));
+
+        // Sam nagłówek, bez dźwięku: nie ma czego ratować.
+        write_wav(&rec, &[]).unwrap();
+        assert_eq!(rescue_interrupted(&rec), Ok(None));
+
+        // Po zabitym pw-record obie długości w nagłówku są niezapisane.
+        for name in ["przerwane-nagranie.wav", "przerwane-nagranie-2.wav"] {
+            write_wav(&rec, &[5, -6, 7]).unwrap();
+            let mut bytes = std::fs::read(&rec).unwrap();
+            let data = read_header(&rec).unwrap() as usize;
+            bytes[4..8].copy_from_slice(&8u32.to_le_bytes());
+            bytes[data - 4..data].copy_from_slice(&0u32.to_le_bytes());
+            std::fs::write(&rec, &bytes).unwrap();
+
+            assert_eq!(rescue_interrupted(&rec), Ok(Some(dir.join(name))));
+            assert!(!rec.exists());
+            assert_eq!(read_samples(&dir.join(name)).unwrap(), vec![5, -6, 7]);
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
