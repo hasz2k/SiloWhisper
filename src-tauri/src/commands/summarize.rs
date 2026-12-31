@@ -37,6 +37,10 @@ const CHUNK_TOKENS: usize = 5_000;
 const OUTPUT_RESERVE_TOKENS: usize = 2_048;
 /// Dodatkowy limit dla modeli z Ollamy, które przed odpowiedzią „myślą” (te tokeny też się liczą).
 const THINKING_RESERVE_TOKENS: usize = 4_096;
+/// Zapas kontekstu na polecenie dla modelu.
+const PROMPT_RESERVE_TOKENS: usize = 512;
+/// Zapas kontekstu na pytanie i najdłuższą wcześniejszą rozmowę (`HISTORY_EXCHANGES`).
+const CONVERSATION_RESERVE_TOKENS: usize = 2_816;
 /// Górny limit num_ctx dla Ollamy (VRAM na KV cache).
 const MAX_CTX_TOKENS: usize = 16_384;
 /// Kontekst sidecara llama-server — mieści jedną część + odpowiedź.
@@ -867,6 +871,14 @@ fn ctx_for(prompt_tokens: usize, output_tokens: usize) -> usize {
     needed.div_ceil(1024).saturating_mul(1024).clamp(4096, MAX_CTX_TOKENS)
 }
 
+/// Najmniejszy num_ctx wspólny dla wszystkich żądań jednego uruchomienia, a przy pytaniach dla całej rozmowy.
+/// Inny num_ctx każe Ollamie wczytać model i przeczytać tekst od nowa (M1, 9 tys. znaków: 21 s zamiast 2 s).
+fn run_ctx(mode: &str, chunks: &[String], question: bool) -> usize {
+    let longest = chunks.iter().max_by_key(|c| c.chars().count()).map_or("", String::as_str);
+    let talk = if question { CONVERSATION_RESERVE_TOKENS } else { 0 };
+    ctx_for(estimate_tokens(longest) + PROMPT_RESERVE_TOKENS + talk, output_reserve(mode, longest))
+}
+
 /// „Redakcja” ma zachować całą treść. Poniżej tego udziału znaków uznajemy, że model streścił część.
 const CLEANUP_MIN_KEPT_PERCENT: usize = 75;
 /// Powyżej tego udziału uznajemy, że model dopisał treść (Bielik 4.5B na krótkich tekstach: 157% i 399%, zwykle do 107%).
@@ -898,14 +910,17 @@ fn cleanup_percent(parts: &[(&str, &str)]) -> Option<usize> {
     }
 }
 
-/// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań.
+/// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań. Reszta, która się mieści, zostaje w całości.
 fn split_into_chunks(text: &str, max_chars: usize) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut current = String::new();
     let mut current_len = 0usize;
+    // Znaki pozostałe do końca tekstu, razem ze spacją przed każdym słowem.
+    let mut rest: usize = text.split_whitespace().map(|w| w.chars().count() + 1).sum();
 
     for word in text.split_whitespace() {
         let word_len = word.chars().count();
+        rest -= word_len + 1;
         if current_len > 0 && current_len + 1 + word_len > max_chars {
             chunks.push(std::mem::take(&mut current));
             current_len = 0;
@@ -919,7 +934,7 @@ fn split_into_chunks(text: &str, max_chars: usize) -> Vec<String> {
 
         // Koniec zdania w ostatnich 15% części — dobry moment na cięcie.
         let ends_sentence = word.ends_with(['.', '!', '?', '…']);
-        if ends_sentence && current_len >= max_chars * 85 / 100 {
+        if ends_sentence && current_len >= max_chars * 85 / 100 && current_len + rest > max_chars {
             chunks.push(std::mem::take(&mut current));
             current_len = 0;
         }
@@ -1130,10 +1145,11 @@ async fn run_pipeline(
 
     let chunks = split_into_chunks(text, CHUNK_TOKENS * CHARS_PER_TOKEN);
     let total = chunks.len();
+    let min_ctx = run_ctx(mode, &chunks, question.is_some());
 
     if total <= 1 {
         let reserve = output_reserve(mode, text);
-        let out = chat(run, backend, backend_label, system, &final_user(text), reserve, true).await?;
+        let out = chat(run, backend, backend_label, system, &final_user(text), reserve, min_ctx, true).await?;
         let warned = if mode == "cleanup" { cleanup_percent(&[(text, &out)]) } else { None };
         return Ok((out, warned));
     }
@@ -1149,7 +1165,7 @@ async fn run_pipeline(
                 run.emit_chunk("\n\n", false, backend_label);
             }
             let reserve = output_reserve(mode, chunk);
-            let part = chat(run, backend, backend_label, system, chunk, reserve, true).await?;
+            let part = chat(run, backend, backend_label, system, chunk, reserve, min_ctx, true).await?;
             out.push_str(part.trim());
             parts.push(part);
         }
@@ -1167,7 +1183,7 @@ async fn run_pipeline(
             None => chunk_prompt(mode, is_pl, i + 1, total),
         };
         let note =
-            chat(run, backend, backend_label, &prompt, chunk, OUTPUT_RESERVE_TOKENS, false).await?;
+            chat(run, backend, backend_label, &prompt, chunk, OUTPUT_RESERVE_TOKENS, min_ctx, false).await?;
         notes.push(format!("### {} {}/{}\n{}", if is_pl { "Fragment" } else { "Part" }, i + 1, total, note.trim()));
     }
 
@@ -1192,6 +1208,7 @@ async fn run_pipeline(
                 merge_prompt,
                 &group.join(NOTES_SEPARATOR),
                 OUTPUT_RESERVE_TOKENS,
+                min_ctx,
                 false,
             )
             .await?;
@@ -1208,7 +1225,7 @@ async fn run_pipeline(
 
     run.emit_progress("combine", total, total);
     let combined = format!("{}{}", combine_intro(is_pl, notes.len()), notes.join(NOTES_SEPARATOR));
-    let out = chat(run, backend, backend_label, system, &final_user(&combined), OUTPUT_RESERVE_TOKENS, true).await?;
+    let out = chat(run, backend, backend_label, system, &final_user(&combined), OUTPUT_RESERVE_TOKENS, min_ctx, true).await?;
     Ok((out, None))
 }
 
@@ -1220,6 +1237,7 @@ async fn chat(
     system: &str,
     user: &str,
     output_tokens: usize,
+    min_ctx: usize,
     emit: bool,
 ) -> Result<String> {
     if run.is_cancelled() {
@@ -1232,7 +1250,7 @@ async fn chat(
         .read_timeout(Duration::from_secs(600))
         .build()?;
 
-    let num_ctx = ctx_for(estimate_tokens(system) + estimate_tokens(user), output_tokens);
+    let num_ctx = ctx_for(estimate_tokens(system) + estimate_tokens(user), output_tokens).max(min_ctx);
     let messages = json!([
         { "role": "system", "content": system },
         { "role": "user", "content": user }
@@ -1563,6 +1581,59 @@ mod pipeline_tests {
     #[test]
     fn short_text_is_one_chunk() {
         assert_eq!(split_into_chunks("Ala ma kota. Kot ma Alę.", 1000).len(), 1);
+    }
+
+    #[test]
+    fn text_that_fits_is_not_cut_early() {
+        let sentence = "To jest zdanie testowe o kocie w butach. ";
+        // 85–100% limitu: wcześniej osobna część na sam koniec tekstu.
+        let nearly_full = sentence.repeat(10_000 / 41);
+        assert!(nearly_full.trim().chars().count() > 9_900);
+        assert_eq!(split_into_chunks(&nearly_full, 10_000), [nearly_full.trim()]);
+        // Ostatnia część długiego tekstu też nie jest cięta, gdy się mieści.
+        let long = sentence.repeat(18_000 / 41);
+        let chunks = split_into_chunks(&long, 10_000);
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks.join(" "), long.trim());
+        // Co do znaku: tyle, ile limit, jest całością, znak więcej już nie.
+        let words = |n: usize| "aaaa ".repeat(18) + &"b".repeat(n);
+        assert_eq!(split_into_chunks(&words(10), 100).len(), 1);
+        assert_eq!(split_into_chunks(&words(11), 100).len(), 2);
+    }
+
+    #[test]
+    fn context_stays_the_same_for_the_whole_conversation() {
+        let long = exchange(&"ż".repeat(9000), &"ż".repeat(9000));
+        let question = "ż".repeat(MAX_QUESTION_CHARS);
+        for text in [&"ż".repeat(900), &"słowo. ".repeat(1_290), &"słowo. ".repeat(6_000)] {
+            let chunks = split_into_chunks(text, CHUNK_TOKENS * CHARS_PER_TOKEN);
+            let ctx = run_ctx("question", &chunks, true);
+            assert!(ctx <= SIDECAR_CTX_TOKENS);
+            for lang in ["pl", "en"] {
+                let is_pl = lang == "pl";
+                for history in [vec![], vec![long.clone(); 9]] {
+                    let earlier = history_text(&history, is_pl);
+                    for chunk in &chunks {
+                        let part = estimate_tokens(&question_chunk_prompt(&question, &earlier, is_pl, 1, 99)) + estimate_tokens(chunk);
+                        let last = estimate_tokens(system_prompt_for_mode("question", lang)) + estimate_tokens(&with_question(chunk, &question, &earlier, is_pl));
+                        assert!(ctx_for(part.max(last), OUTPUT_RESERVE_TOKENS) <= ctx, "{lang}, {} znaków", text.len());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn context_covers_every_mode() {
+        let chunk = "ż".repeat(CHUNK_TOKENS * CHARS_PER_TOKEN);
+        for mode in ["summary", "action_items", "cleanup"] {
+            for lang in ["pl", "en"] {
+                let prompt = estimate_tokens(system_prompt_for_mode(mode, lang)).max(estimate_tokens(&chunk_prompt(mode, lang == "pl", 1, 99)));
+                let ctx = run_ctx(mode, &[chunk.clone(), "koniec".into()], false);
+                assert!(ctx >= ctx_for(prompt + estimate_tokens(&chunk), output_reserve(mode, &chunk)), "{mode} {lang}");
+                assert!(ctx <= SIDECAR_CTX_TOKENS);
+            }
+        }
     }
 
     #[test]
