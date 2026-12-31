@@ -68,10 +68,26 @@ pub async fn start_system_capture(
     mic_id: Option<String>,
     state: State<'_, CaptureState>,
 ) -> Result<Option<String>, String> {
+    let rescued = rescue(&state)?;
+    match mic_id {
+        Some(mic) => platform::start_mixed_capture(source_id, mic, &state),
+        None => platform::start_system_capture(source_id, state),
+    }?;
+    Ok(rescued)
+}
+
+/// Ratuje nagranie przerwane awarią i zwraca jego nazwę. Wołane przy starcie okna,
+/// żeby użytkownik dowiedział się od razu, a nie dopiero przy następnym nagraniu.
+#[tauri::command]
+pub async fn rescue_interrupted_recording(state: State<'_, CaptureState>) -> Result<Option<String>, String> {
+    rescue(&state)
+}
+
+fn rescue(state: &CaptureState) -> Result<Option<String>, String> {
     let recording = capture_file();
     let mut rescued = None;
     // Gdy nagrywanie trwa, plik jest w użyciu, a start i tak skończy się błędem.
-    if live_files(&state).is_empty() {
+    if live_files(state).is_empty() {
         if let Some(saved) = super::capture_mix::rescue_interrupted(&recording)? {
             eprintln!("[capture] przerwane nagranie zachowane: {}", saved.display());
             rescued = saved.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -79,10 +95,6 @@ pub async fn start_system_capture(
         // Ścieżki po przerwanym nagraniu mieszanym nie mogą przykleić się do nowego nagrania.
         super::capture_mix::remove_tracks(&recording);
     }
-    match mic_id {
-        Some(mic) => platform::start_mixed_capture(source_id, mic, &state),
-        None => platform::start_system_capture(source_id, state),
-    }?;
     Ok(rescued)
 }
 

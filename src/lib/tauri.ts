@@ -368,6 +368,11 @@ export async function startSystemCapture(sourceId?: string, micId?: string): Pro
   return invoke<string | null>("start_system_capture", { sourceId, micId });
 }
 
+/** Ratuje nagranie przerwane awarią; zwraca nazwę zachowanego pliku albo null. */
+export async function rescueInterruptedRecording(): Promise<string | null> {
+  return invoke<string | null>("rescue_interrupted_recording");
+}
+
 /** `fileStem`: nazwa pliku nagrania bez rozszerzenia (niepowtarzalna, np. z datą). */
 export async function stopSystemCapture(fileStem?: string): Promise<string> {
   return invoke<string>("stop_system_capture", { fileStem });

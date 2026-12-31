@@ -118,6 +118,7 @@ pub fn run() {
             commands::capture::capture_supported,
             commands::capture::list_audio_sources,
             commands::capture::start_system_capture,
+            commands::capture::rescue_interrupted_recording,
             commands::capture::stop_system_capture,
             commands::capture::capture_mix_supported,
             commands::capture::live_supported,

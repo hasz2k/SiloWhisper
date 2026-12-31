@@ -54,6 +54,7 @@ import {
   captureMixSupported,
   listAudioSources,
   startSystemCapture,
+  rescueInterruptedRecording,
   stopSystemCapture,
   liveSupported,
   startLive,
@@ -190,6 +191,23 @@ export default function App() {
   const [numSpeakers, setNumSpeakers] = useState("");
   /** Postęp pobierania modeli diaryzacji (null = nie trwa). */
   const [diarizeDownload, setDiarizeDownload] = useState<number | null>(null);
+  // Zapamiętany przełącznik przeżywa usunięcie modeli (np. nowa beta): bez modeli wyłączamy go,
+  // żeby ponowne włączenie je pobrało, zamiast błędu przy każdej transkrypcji.
+  useEffect(() => {
+    if (!diarizeEnabled) return;
+    listDiarizationModels()
+      .then((models) => {
+        if (models.some((m) => !m.installed)) {
+          setDiarizeEnabled(false);
+          try {
+            localStorage.setItem(DIARIZE_ENABLED_STORAGE_KEY, "0");
+          } catch {
+            // brak localStorage: wystarczy stan w pamięci
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
   /** Etap pracy: transkrypcja albo rozpoznawanie mówców (do etykiety paska postępu). */
   const [stage, setStage] = useState<"transcribe" | "diarize">("transcribe");
   /** Licencja Pro (null = wersja darmowa). */
@@ -572,6 +590,15 @@ export default function App() {
     return () => {
       void unlisten.then((fn) => fn());
     };
+  }, []);
+
+  // Nagranie przerwane awarią ratujemy od razu po starcie, żeby komunikat nie czekał do następnego nagrania.
+  useEffect(() => {
+    rescueInterruptedRecording()
+      .then((name) => {
+        if (name) setRescuedRecording(name);
+      })
+      .catch((e) => console.warn("[rescue]", e));
   }, []);
 
   async function handleStartCapture(withLive: boolean) {
