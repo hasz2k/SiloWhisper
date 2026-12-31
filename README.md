@@ -58,6 +58,8 @@ SiloWhisper is an open-source desktop app for **offline transcription** and **me
 
 Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for hardware acceleration. You do not need CUDA, Python, PyTorch, a subscription or API keys. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
 
+**Guides:** [offline transcription](https://silowhisper.com/offline-transcription/) · [interviews](https://silowhisper.com/interview-transcription/) · [SRT subtitles](https://silowhisper.com/srt-subtitles/) · [lectures](https://silowhisper.com/lecture-transcription/) · [Parakeet](https://silowhisper.com/parakeet-transcription/) · [Otter.ai alternative](https://silowhisper.com/otter-alternative/) · [MacWhisper for Windows](https://silowhisper.com/macwhisper-for-windows/)
+
 ### Free version and Pro
 
 | | Free | Pro |
@@ -81,7 +83,7 @@ Recordings under 3 minutes, short texts, errors and cancelled tasks do not use u
 | 🦜 **Parakeet engine (optional)** | An alternative to Whisper for computers without a strong graphics card. **NVIDIA Parakeet TDT 0.6B v3** runs on the processor and knows 25 European languages. In our tests it made fewer mistakes than Whisper Small and ran faster on the processor. One 640 MB download, chosen in Settings. The vocabulary does not work with it, and live captions stay with Whisper. |
 | 🤖 **Offline AI assistant** | **Summary**, **Decisions & action items** and **Text cleanup** for any transcript, streamed live. Runs on a bundled **llama.cpp** (`llama-server`) with GGUF models (**Qwen 2.5** 3B / 7B, Polish **Bielik** 4.5B / 11B), or on your local **Ollama** if it is running. Export the result to **Markdown/TXT** or **PDF**. |
 | 💬 **Live captions (test)** | Captions from the microphone or the computer's sound, with optional translation into Polish, English or German by a local AI model. |
-| 🎞️ **Wide format support** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, decoded and resampled to 16 kHz mono in pure Rust. |
+| 🎞️ **Wide format support** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv`, decoded and resampled to 16 kHz mono in pure Rust. |
 | ⏱️ **Timestamps & multi-format export** | Timestamped transcript view and export to **TXT**, **SRT**, **VTT**, **DOCX** or **PDF** (full Unicode / Polish diacritics support). |
 | 🗣️ **Speaker recognition** | Labels who is speaking, fully offline. Two small models are downloaded the first time you turn it on. When you record microphone and system audio together, your voice and the other side are labeled separately. |
 | 📚 **History, queue & vocabulary** | Searchable transcript history stored on your computer, a queue for many files or a whole folder, and a vocabulary for names and terms. |
@@ -380,6 +382,8 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 
 Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
 
+**Poradniki:** [transkrypcja offline](https://silowhisper.com/pl/transkrypcja-offline/) · [wywiady](https://silowhisper.com/pl/transkrypcja-wywiadu/) · [napisy SRT](https://silowhisper.com/pl/napisy-srt/) · [wykłady](https://silowhisper.com/pl/transkrypcja-wykladow/) · [Parakeet po polsku](https://silowhisper.com/pl/parakeet-po-polsku/) · [alternatywa dla Otter.ai](https://silowhisper.com/pl/alternatywa-otter/) · [MacWhisper na Windows](https://silowhisper.com/pl/macwhisper-na-windows/)
+
 ### Wersja darmowa i Pro
 
 | | Darmowa | Pro |
@@ -403,7 +407,7 @@ Nagrania krótsze niż 3 minuty, krótkie teksty, błędy i przerwane zadania ni
 | 🦜 **Silnik Parakeet (opcja)** | Zamiast Whispera, dla komputerów bez mocnej karty graficznej. **NVIDIA Parakeet TDT 0.6B v3** działa na procesorze i zna 25 języków europejskich. W naszych testach mylił się mniej niż Whisper Small i działał szybciej na procesorze. Jedno pobranie (640 MB), wybór w Ustawieniach. Słownik z nim nie działa, a napisy na żywo nadal robi Whisper. |
 | 🤖 **Asystent AI offline** | **Streszczenie**, **Decyzje i zadania** oraz **Redakcja tekstu** dla każdej transkrypcji, z odpowiedzią na żywo. Działa na wbudowanym **llama.cpp** (`llama-server`) z modelami GGUF (**Qwen 2.5** 3B / 7B, polski **Bielik** 4.5B / 11B) albo na Twojej lokalnej **Ollamie**, jeśli jest uruchomiona. Wynik eksportujesz do **Markdown/TXT** lub **PDF**. |
 | 💬 **Napisy na żywo (test)** | Napisy z mikrofonu albo z dźwięku komputera, z opcjonalnym tłumaczeniem na polski, angielski lub niemiecki przez lokalny model AI. |
-| 🎞️ **Wiele formatów** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, dekodowanie i resampling do 16 kHz mono w czystym Ruście. |
+| 🎞️ **Wiele formatów** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv`, dekodowanie i resampling do 16 kHz mono w czystym Ruście. |
 | ⏱️ **Znaczniki czasu i eksport wieloformatowy** | Podgląd transkrypcji ze znacznikami czasu i eksport do **TXT**, **SRT**, **VTT**, **DOCX** lub **PDF** (z pełną obsługą polskich znaków). |
 | 🗣️ **Rozpoznawanie mówców** | Podpisuje, kto mówi, w pełni offline. Dwa małe modele pobierają się przy pierwszym włączeniu. Gdy nagrywasz mikrofon i dźwięk systemowy naraz, Twój głos i druga strona są podpisane osobno. |
 | 📚 **Historia, kolejka i słownik** | Historia transkrypcji z wyszukiwaniem, zapisana na Twoim komputerze, kolejka wielu plików lub całego folderu oraz słownik nazw i terminów. |
@@ -681,6 +685,8 @@ SiloWhisper ist eine Open-Source-Desktop-App für **Offline-Transkription** und 
 
 Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. SiloWhisper führt **whisper.cpp** (über `whisper-rs`) direkt auf deinem Rechner aus, sodass Interviews, Besprechungen und Vorlesungen auf deinem Computer bleiben. Die Hardwarebeschleunigung läuft nativ über **Vulkan** (mit CPU als Ausweichlösung) unter Linux und Windows und über **Metal** unter macOS. CUDA, Python, PyTorch, Abos oder API-Schlüssel sind nicht nötig. Ein optionaler **KI-Assistent** macht aus Transkripten Zusammenfassungen, Aufgabenlisten oder einen bereinigten Text, ebenfalls ohne dass etwas deinen Computer verlässt.
 
+**Anleitungen:** [Offline-Transkription](https://silowhisper.com/de/offline-transkription/) · [Interviews](https://silowhisper.com/de/interview-transkribieren/) · [SRT-Untertitel](https://silowhisper.com/de/srt-untertitel/) · [Vorlesungen](https://silowhisper.com/de/vorlesung-transkribieren/) · [Parakeet](https://silowhisper.com/de/parakeet-transkription/)
+
 ### Kostenlose Version und Pro
 
 | | Kostenlos | Pro |
@@ -704,7 +710,7 @@ Aufnahmen unter 3 Minuten, kurze Texte, Fehler und abgebrochene Aufgaben zählen
 | 🦜 **Parakeet-Engine (optional)** | Statt Whisper, für Computer ohne starke Grafikkarte. **NVIDIA Parakeet TDT 0.6B v3** läuft auf dem Prozessor und kennt 25 europäische Sprachen. In unseren Tests machte es weniger Fehler als Whisper Small und war auf dem Prozessor schneller. Ein Download (640 MB), Auswahl in den Einstellungen. Das Wörterbuch funktioniert damit nicht, Live-Untertitel macht weiterhin Whisper. |
 | 🤖 **Offline-KI-Assistent** | **Zusammenfassung**, **Entscheidungen und Aufgaben** sowie **Textbereinigung** für jedes Transkript, mit Live-Ausgabe. Läuft mit dem mitgelieferten **llama.cpp** (`llama-server`) und GGUF-Modellen (**Qwen 2.5** 3B / 7B, das polnische **Bielik** 4.5B / 11B) oder über dein lokales **Ollama**, falls es läuft. Das Ergebnis lässt sich als **Markdown/TXT** oder **PDF** exportieren. |
 | 💬 **Live-Untertitel (Test)** | Untertitel vom Mikrofon oder vom Ton des Computers, auf Wunsch mit Übersetzung ins Polnische, Englische oder Deutsche durch ein lokales KI-Modell. |
-| 🎞️ **Viele Formate** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, in reinem Rust dekodiert und auf 16 kHz mono umgerechnet. |
+| 🎞️ **Viele Formate** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv`, in reinem Rust dekodiert und auf 16 kHz mono umgerechnet. |
 | ⏱️ **Zeitstempel und Export in mehrere Formate** | Transkriptansicht mit Zeitstempeln und Export als **TXT**, **SRT**, **VTT**, **DOCX** oder **PDF** (volle Unicode-Unterstützung). |
 | 🗣️ **Sprechererkennung** | Kennzeichnet vollständig offline, wer spricht. Zwei kleine Modelle werden beim ersten Einschalten heruntergeladen. Wenn du Mikrofon und Systemton zusammen aufnimmst, werden deine Stimme und die Gegenseite getrennt gekennzeichnet. |
 | 📚 **Verlauf, Warteschlange und Wörterbuch** | Durchsuchbarer Transkriptverlauf auf deinem Computer, eine Warteschlange für viele Dateien oder einen ganzen Ordner und ein Wörterbuch für Namen und Fachbegriffe. |
