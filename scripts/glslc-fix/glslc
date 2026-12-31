@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Zastępuje `glslc` przy budowie na Archu/CachyOS (shaderc 2026.5): whisper.cpp włącza rte.glsl dwa razy
+# w shaderach set_rows_*_rte, a nowy optymalizator odrzuca powtórzony tryb zaokrąglania.
+# Po takim błędzie kompiluje jeszcze raz, bez powtórzonej linii.
+# shortcut: obejście dla whisper-rs 0.16, usunąć po poprawce w whisper.cpp.
+real="$(PATH="${PATH#"$(dirname "$(readlink -f "$0")")":}" command -v glslc)"
+log="$("$real" "$@" 2>&1)" && { [ -z "$log" ] || echo "$log"; exit 0; }
+case "$log" in
+  *"must not be specified multiple times"*) ;;
+  *) echo "$log" >&2; exit 1 ;;
+esac
+pre=() ; args=() ; skip=0
+for a in "$@"; do
+  if [ $skip = 1 ]; then skip=0; args+=("$a"); continue; fi
+  case "$a" in
+    -o) skip=1; args+=("$a") ;;
+    *.comp) pre+=("$a"); args+=("-") ;;
+    -D*) pre+=("$a") ;;
+    -O) args+=("$a") ;;
+    *) pre+=("$a"); args+=("$a") ;;
+  esac
+done
+set -o pipefail
+"$real" -E "${pre[@]}" | awk '/^[[:space:]]*spirv_execution_mode/ && seen[$0]++ { next } { print }' | "$real" "${args[@]}"
