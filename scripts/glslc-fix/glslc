@@ -3,7 +3,16 @@
 # w shaderach set_rows_*_rte, a nowy optymalizator odrzuca powtórzony tryb zaokrąglania.
 # Po takim błędzie kompiluje jeszcze raz, bez powtórzonej linii.
 # shortcut: obejście dla whisper-rs 0.16, usunąć po poprawce w whisper.cpp.
-real="$(PATH="${PATH#"$(dirname "$(readlink -f "$0")")":}" command -v glslc)"
+# Bezpiecznik: bez niego błąd w szukaniu prawdziwego glslc wywoływałby ten skrypt bez końca.
+[ -z "${GLSLC_FIX:-}" ] || { echo "glslc-fix: nie ma prawdziwego glslc w PATH" >&2; exit 1; }
+export GLSLC_FIX=1
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+real=""
+IFS=: read -ra dirs <<<"$PATH"
+for d in "${dirs[@]}"; do
+  if [ -x "$d/glslc" ] && [ "$(cd "$d" && pwd -P)" != "$here" ]; then real="$d/glslc"; break; fi
+done
+[ -n "$real" ] || { echo "glslc-fix: nie ma prawdziwego glslc w PATH" >&2; exit 1; }
 log="$("$real" "$@" 2>&1)" && { [ -z "$log" ] || echo "$log"; exit 0; }
 case "$log" in
   *"must not be specified multiple times"*) ;;
