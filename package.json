@@ -1,7 +1,7 @@
 {
   "name": "ai-transkrypt",
   "private": true,
-  "version": "0.5.3",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:i18n": "node scripts/check-i18n.ts",
+    "test:play": "node scripts/check-play-from.ts",
     "test:note": "node scripts/check-note.ts",
     "test:edit": "node scripts/check-edit-transcript.ts && node scripts/check-autosave.ts",
     "test:languages": "node scripts/check-languages.ts",

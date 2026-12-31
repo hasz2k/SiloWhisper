@@ -48,9 +48,18 @@ fn type_extension(content_type: &str) -> Option<&'static str> {
         "audio/wav" | "audio/x-wav" | "audio/wave" | "audio/vnd.wave" => "wav",
         "audio/flac" | "audio/x-flac" => "flac",
         "audio/ogg" | "application/ogg" => "ogg",
+        "audio/opus" => "opus",
+        "audio/aac" | "audio/x-aac" | "audio/aacp" => "aac",
+        "audio/aiff" | "audio/x-aiff" => "aiff",
+        "audio/x-caf" => "caf",
+        "audio/webm" | "video/webm" => "webm",
         "audio/mp4" | "audio/x-m4a" | "audio/m4a" => "m4a",
         "video/mp4" => "mp4",
+        "video/x-m4v" => "m4v",
+        "video/quicktime" => "mov",
+        "audio/3gpp" | "video/3gpp" => "3gp",
         "video/x-matroska" => "mkv",
+        "audio/x-matroska" => "mka",
         _ => return None,
     })
 }

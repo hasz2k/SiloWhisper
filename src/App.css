@@ -468,6 +468,13 @@ button.queue__name:hover:not(:disabled) { color: var(--ptext); }
 }
 .transcript__segment { display: flex; gap: 16px; margin-bottom: 10px; }
 .transcript__time { flex: 0 0 60px; padding-top: 3px; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+.transcript__time--play { align-self: flex-start; border: 0; padding: 3px 0 0; background: none; text-align: left; cursor: pointer; }
+.transcript__time--play:hover:not(:disabled) { color: var(--ptext); text-decoration: underline; }
+.transcript__words { cursor: pointer; }
+.transcript__segment--playing { margin-inline: -8px; padding: 2px 8px; border-radius: 8px; background: var(--soft); }
+.player { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.player__range { flex: 1 1 160px; min-width: 120px; accent-color: var(--primary); }
+.player__time { flex: 0 0 auto; padding-top: 0; }
 .transcript__segment--edit { padding: 2px 8px; margin: 0 -8px 6px; border-radius: 8px; cursor: text; }
 .transcript__segment--edit:hover { background: var(--raised); }
 .transcript__segment--active { margin-bottom: 14px; }

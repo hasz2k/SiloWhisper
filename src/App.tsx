@@ -205,6 +205,8 @@ export default function App() {
   const [speakersLimitMs, setSpeakersLimitMs] = useState<number | null>(null);
   /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
   const [historyName, setHistoryName] = useState<string | null>(null);
+  /** Plik nagrania otwartego z Historii. */
+  const [historyAudio, setHistoryAudio] = useState<string | null>(null);
   /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
   const [viewKey, setViewKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
@@ -797,6 +799,7 @@ export default function App() {
       currentTaskId.current++;
       setSelectedId(null);
       setHistoryName(entry.file_name);
+      setHistoryAudio(entry.audio_path);
       setViewKey((k) => k + 1);
       transcript.load({
         text: entry.text,
@@ -1027,6 +1030,7 @@ export default function App() {
             model_id: parakeetInUse ? "parakeet-v3" : appleInUse ? "macos" : activeModelId,
             text: result.text,
             segments: result.segments,
+            audio_path: item.path,
           }).then((historyId) => {
             patchQueueItem(item.id, { historyId });
             transcript.attachHistory(item.id, historyId);
@@ -1332,6 +1336,7 @@ export default function App() {
           {displayText || segments.length > 0 ? (
             <TranscriptionView
               name={selectedItem?.name ?? historyName ?? t("transcriptTitle")}
+              audio={selectedItem?.path ?? (historyName === null ? null : historyAudio)}
               text={displayText}
               segments={segments}
               speakerName={speakers.length > 0 ? speakerName : undefined}

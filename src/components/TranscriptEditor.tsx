@@ -3,6 +3,7 @@ import { useLanguage } from "../LanguageContext";
 import { mergeWithNext, setSegmentSpeaker, setSegmentText, splitSegment } from "../lib/editTranscript";
 import type { TranscriptSegment } from "../lib/tauri";
 import { formatClock } from "../lib/time";
+import { Icon } from "./Icon";
 import { speakerColor } from "./TranscriptionView";
 
 type Props = {
@@ -19,6 +20,8 @@ type Props = {
   onUndo: () => void;
   onDiscard: (key: string) => void;
   onEdit: (fn: (segs: TranscriptSegment[]) => TranscriptSegment[], key?: string | null) => void;
+  /** Odsłuch od podanej chwili; brak, gdy nie ma nagrania. */
+  onPlay?: (ms: number) => void;
 };
 
 /** Otwarty fragment, miejsce kursora (null: koniec) i numer otwarcia, żeby pisanie cofało się w całości. */
@@ -30,7 +33,7 @@ const COMMIT_DELAY_MS = 400;
 export const isUndo = (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z";
 
 /** Fragmenty transkrypcji do poprawiania. Kliknięty zamienia się w pole tekstowe. */
-export function TranscriptEditor({ segments, original, speakers, speakerName, revision, focus, canUndo, onUndo, onDiscard, onEdit }: Props) {
+export function TranscriptEditor({ segments, original, speakers, speakerName, revision, focus, canUndo, onUndo, onDiscard, onEdit, onPlay }: Props) {
   const { t } = useLanguage();
   const [active, setActive] = useState<Active | null>(focus === null ? null : { index: focus, caret: null, session: 0 });
   const session = useRef(0);
@@ -81,6 +84,7 @@ export function TranscriptEditor({ segments, original, speakers, speakerName, re
             actions={actions}
             canUndo={canUndo}
             onUndo={onUndo}
+            onPlay={onPlay}
           />
         ) : (
           <Row
@@ -145,6 +149,7 @@ type ActiveRowProps = {
   speakerName?: (id: number) => string;
   canUndo: boolean;
   onUndo: () => void;
+  onPlay?: (ms: number) => void;
   actions: {
     open: (index: number, caret: number | null) => void;
     close: () => void;
@@ -156,7 +161,7 @@ type ActiveRowProps = {
   };
 };
 
-function ActiveRow({ segment, index, last, active, speakers, speakerName, canUndo, onUndo, actions }: ActiveRowProps) {
+function ActiveRow({ segment, index, last, active, speakers, speakerName, canUndo, onUndo, onPlay, actions }: ActiveRowProps) {
   const { t } = useLanguage();
   const [draft, setDraft] = useState(segment.text.trim());
   const area = useRef<HTMLTextAreaElement>(null);
@@ -234,6 +239,12 @@ function ActiveRow({ segment, index, last, active, speakers, speakerName, canUnd
           onKeyDown={onKeyDown}
         />
         <div className="transcript__tools">
+          {onPlay && (
+            <button type="button" className="btn btn--ghost" onMouseDown={keepFocus} onClick={() => onPlay(segment.start_ms)}>
+              <Icon name="play" size={14} />
+              {t("playerFragment")}
+            </button>
+          )}
           {speakers.length > 0 && (
             <select
               className="input"

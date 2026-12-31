@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 const SNIPPET_CHARS: usize = 160;
 const DEFAULT_LIMIT: u32 = 200;
 const MAX_LIMIT: u32 = 1000;
@@ -21,6 +21,30 @@ pub struct HistoryEntryInput {
     pub model_id: String,
     pub text: String,
     pub segments: Vec<TranscriptSegment>,
+    /// Plik, z którego powstał tekst: do odsłuchu.
+    pub audio_path: Option<String>,
+}
+
+/// Kolejność listy.
+#[derive(serde::Deserialize, Clone, Copy, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Sort {
+    #[default]
+    Newest,
+    /// Ostatnio otwierane; nieotwarty wpis liczy się od zapisania.
+    Used,
+    /// Bez wielkości liter i polskich znaków, tak jak w indeksie.
+    Name,
+}
+
+impl Sort {
+    fn sql(self) -> &'static str {
+        match self {
+            Sort::Newest => "t.created_at DESC, t.id DESC",
+            Sort::Used => "COALESCE(t.opened_at, t.created_at) DESC, t.id DESC",
+            Sort::Name => "f.file_name, t.created_at DESC, t.id DESC",
+        }
+    }
 }
 
 #[derive(serde::Serialize, Debug, PartialEq)]
@@ -49,6 +73,8 @@ pub struct HistoryEntry {
     pub speaker_names: BTreeMap<u32, String>,
     /// Wynik rozpoznawania sprzed poprawek; brak, gdy użytkownik nic nie poprawił.
     pub original: Option<Original>,
+    /// Plik nagrania; brak, gdy wpis jest starszy niż 0.6 albo pliku już nie ma.
+    pub audio_path: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -185,6 +211,13 @@ fn migrate(conn: &Connection) -> Result<()> {
         // Notatka jest w formacie edytora (JSON): Markdown gubił część treści.
         tx.execute_batch("ALTER TABLE notes RENAME COLUMN markdown TO content; PRAGMA user_version = 3;")?;
     }
+    if version < 4 {
+        tx.execute_batch(
+            "ALTER TABLE transcripts ADD COLUMN opened_at INTEGER;
+             ALTER TABLE transcripts ADD COLUMN audio_path TEXT;
+             PRAGMA user_version = 4;",
+        )?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -211,8 +244,8 @@ pub fn add_entry(conn: &mut Connection, entry: &HistoryEntryInput, created_at: i
     let segments_json = serde_json::to_string(&entry.segments)?;
     let tx = conn.transaction()?;
     tx.execute(
-        "INSERT INTO transcripts (created_at, file_name, language, model_id, duration_ms, text, segments_json)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO transcripts (created_at, file_name, language, model_id, duration_ms, text, segments_json, audio_path)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             created_at,
             entry.file_name,
@@ -220,7 +253,8 @@ pub fn add_entry(conn: &mut Connection, entry: &HistoryEntryInput, created_at: i
             entry.model_id,
             duration_ms,
             entry.text,
-            segments_json
+            segments_json,
+            entry.audio_path
         ],
     )?;
     let id = tx.last_insert_rowid();
@@ -268,7 +302,7 @@ pub fn update_entry(conn: &mut Connection, id: i64, u: &HistoryUpdate) -> Result
 }
 
 /// Lista wpisów od najnowszych. Z `query` tylko te, które pasują (wszystkie słowa, także początki słów).
-pub fn list_entries(conn: &Connection, query: Option<&str>, limit: u32) -> Result<Vec<HistorySummary>> {
+pub fn list_entries(conn: &Connection, query: Option<&str>, sort: Sort, limit: u32) -> Result<Vec<HistorySummary>> {
     let limit = limit.clamp(1, MAX_LIMIT) as i64;
     let map = |r: &rusqlite::Row| -> rusqlite::Result<(HistorySummary, String)> {
         Ok((
@@ -284,22 +318,20 @@ pub fn list_entries(conn: &Connection, query: Option<&str>, limit: u32) -> Resul
             r.get(6)?,
         ))
     };
+    let select = "SELECT t.id, t.created_at, t.file_name, t.language, t.model_id, t.duration_ms, t.text FROM transcripts t";
+    let order = sort.sql();
     let rows: Vec<(HistorySummary, String)> = match query.and_then(build_fts_query) {
         Some(fts) => {
-            let mut stmt = conn.prepare(
-                "SELECT t.id, t.created_at, t.file_name, t.language, t.model_id, t.duration_ms, t.text
-                 FROM transcripts t JOIN transcripts_fts f ON f.rowid = t.id
-                 WHERE transcripts_fts MATCH ?1
-                 ORDER BY t.created_at DESC, t.id DESC LIMIT ?2",
-            )?;
+            let mut stmt = conn.prepare(&format!(
+                "{select} JOIN transcripts_fts f ON f.rowid = t.id WHERE transcripts_fts MATCH ?1 ORDER BY {order} LIMIT ?2"
+            ))?;
             let rows = stmt.query_map(params![fts, limit], map)?.collect::<rusqlite::Result<_>>()?;
             rows
         }
         None => {
-            let mut stmt = conn.prepare(
-                "SELECT id, created_at, file_name, language, model_id, duration_ms, text
-                 FROM transcripts ORDER BY created_at DESC, id DESC LIMIT ?1",
-            )?;
+            let mut stmt = conn.prepare(&format!(
+                "{select} LEFT JOIN transcripts_fts f ON f.rowid = t.id ORDER BY {order} LIMIT ?1"
+            ))?;
             let rows = stmt.query_map(params![limit], map)?.collect::<rusqlite::Result<_>>()?;
             rows
         }
@@ -319,7 +351,7 @@ pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<HistoryEntry>> {
     let entry = conn
         .query_row(
             "SELECT id, created_at, file_name, language, model_id, text, segments_json,
-                 speaker_names_json, original_text, original_segments_json
+                 speaker_names_json, original_text, original_segments_json, audio_path
              FROM transcripts WHERE id = ?1",
             params![id],
             |r| {
@@ -337,11 +369,18 @@ pub fn get_entry(conn: &Connection, id: i64) -> Result<Option<HistoryEntry>> {
                     original: original_text
                         .zip(original_json)
                         .map(|(text, json)| Original { text, segments: segments(json) }),
+                    audio_path: r.get::<_, Option<String>>(10)?.filter(|p| Path::new(p).is_file()),
                 })
             },
         )
         .optional()?;
     Ok(entry)
+}
+
+/// Wczytuje wpis do okna i zapamiętuje, kiedy (kolejność „ostatnio używane”).
+fn open_entry(conn: &Connection, id: i64, now: i64) -> Result<Option<HistoryEntry>> {
+    conn.execute("UPDATE transcripts SET opened_at = ?2 WHERE id = ?1", params![id, now])?;
+    get_entry(conn, id)
 }
 
 /// Notatka przy nagraniu.
@@ -424,14 +463,15 @@ pub async fn history_add(app: AppHandle, entry: HistoryEntryInput) -> Result<i64
 pub async fn history_list(
     app: AppHandle,
     query: Option<String>,
+    sort: Option<Sort>,
     limit: Option<u32>,
 ) -> Result<Vec<HistorySummary>, String> {
-    with_db(app, move |conn| list_entries(conn, query.as_deref(), limit.unwrap_or(DEFAULT_LIMIT))).await
+    with_db(app, move |conn| list_entries(conn, query.as_deref(), sort.unwrap_or_default(), limit.unwrap_or(DEFAULT_LIMIT))).await
 }
 
 #[tauri::command]
 pub async fn history_get(app: AppHandle, id: i64) -> Result<HistoryEntry, String> {
-    with_db(app, move |conn| get_entry(conn, id)?.ok_or_else(|| anyhow!("Nie ma takiego wpisu w historii"))).await
+    with_db(app, move |conn| open_entry(conn, id, now_ms())?.ok_or_else(|| anyhow!("Nie ma takiego wpisu w historii"))).await
 }
 
 #[tauri::command]
@@ -476,6 +516,7 @@ mod db_tests {
             model_id: "small".into(),
             text: text.into(),
             segments: vec![TranscriptSegment { start_ms: 0, end_ms: 4200, text: text.into(), words: vec![], speaker: None, track: None }],
+            audio_path: None,
         }
     }
 
@@ -484,7 +525,7 @@ mod db_tests {
         let mut c = mem();
         let a = add_entry(&mut c, &input("spotkanie.mp3", "Dzień dobry, faktura dla Kowalskiego."), 1000).unwrap();
         let b = add_entry(&mut c, &input("wykład.wav", "Zażółć gęślą jaźń."), 2000).unwrap();
-        let all = list_entries(&c, None, 50).unwrap();
+        let all = list_entries(&c, None, Sort::Newest, 50).unwrap();
         assert_eq!(all.iter().map(|s| s.id).collect::<Vec<_>>(), vec![b, a]);
         assert_eq!(all[1].duration_ms, 4200);
         let e = get_entry(&c, a).unwrap().unwrap();
@@ -494,11 +535,39 @@ mod db_tests {
     }
 
     #[test]
+    fn list_order() {
+        let mut c = mem();
+        let z = add_entry(&mut c, &input("Żaba.mp3", "tekst"), 1000).unwrap();
+        let b = add_entry(&mut c, &input("beta.mp3", "tekst"), 2000).unwrap();
+        let a = add_entry(&mut c, &input("Alfa.mp3", "tekst"), 3000).unwrap();
+        let ids = |c: &Connection, q: Option<&str>, s: Sort| list_entries(c, q, s, 50).unwrap().iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(&c, None, Sort::Used), vec![a, b, z]);
+        assert!(open_entry(&c, z, 4000).unwrap().is_some());
+        for query in [None, Some("tekst")] {
+            assert_eq!(ids(&c, query, Sort::Newest), vec![a, b, z]);
+            assert_eq!(ids(&c, query, Sort::Used), vec![z, a, b]);
+            assert_eq!(ids(&c, query, Sort::Name), vec![a, b, z]);
+        }
+        assert!(open_entry(&c, 9999, 1).unwrap().is_none());
+    }
+
+    #[test]
+    fn audio_path_only_while_the_file_exists() {
+        let mut c = mem();
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let path = file.path().to_string_lossy().into_owned();
+        let id = add_entry(&mut c, &HistoryEntryInput { audio_path: Some(path.clone()), ..input("a.wav", "tekst") }, 1).unwrap();
+        assert_eq!(get_entry(&c, id).unwrap().unwrap().audio_path, Some(path));
+        drop(file);
+        assert_eq!(get_entry(&c, id).unwrap().unwrap().audio_path, None);
+    }
+
+    #[test]
     fn search_ignores_polish_letters_and_case() {
         let mut c = mem();
         let a = add_entry(&mut c, &input("a.mp3", "Żółć, gęślą jaźń. Łódź"), 1).unwrap();
         let b = add_entry(&mut c, &input("Faktura_Łukasz.mp3", "Inny tekst"), 2).unwrap();
-        let ids = |q: &str| list_entries(&c, Some(q), 50).unwrap().iter().map(|s| s.id).collect::<Vec<_>>();
+        let ids = |q: &str| list_entries(&c, Some(q), Sort::Newest, 50).unwrap().iter().map(|s| s.id).collect::<Vec<_>>();
         assert_eq!(ids("zolc"), vec![a]);
         assert_eq!(ids("ŻÓŁĆ lodz"), vec![a]);
         assert_eq!(ids("gesl"), vec![a]); // początek słowa
@@ -515,11 +584,11 @@ mod db_tests {
         let b = add_entry(&mut c, &input("b.mp3", "drugi tekst"), 2).unwrap();
         assert!(delete_entry(&mut c, a).unwrap());
         assert!(!delete_entry(&mut c, a).unwrap());
-        assert_eq!(list_entries(&c, Some("pierwszy"), 50).unwrap().len(), 0);
-        assert_eq!(list_entries(&c, None, 50).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), vec![b]);
+        assert_eq!(list_entries(&c, Some("pierwszy"), Sort::Newest, 50).unwrap().len(), 0);
+        assert_eq!(list_entries(&c, None, Sort::Newest, 50).unwrap().iter().map(|s| s.id).collect::<Vec<_>>(), vec![b]);
         clear_all(&mut c).unwrap();
-        assert!(list_entries(&c, None, 50).unwrap().is_empty());
-        assert!(list_entries(&c, Some("drugi"), 50).unwrap().is_empty());
+        assert!(list_entries(&c, None, Sort::Newest, 50).unwrap().is_empty());
+        assert!(list_entries(&c, Some("drugi"), Sort::Newest, 50).unwrap().is_empty());
     }
 
     #[test]
@@ -564,7 +633,7 @@ mod db_tests {
         let e = get_entry(&c, 7).unwrap().unwrap();
         assert_eq!((e.text.as_str(), e.segments.len()), ("Żółć", 1));
         assert!(e.original.is_none() && e.speaker_names.is_empty());
-        assert_eq!(list_entries(&c, Some("zolc"), 5).unwrap().len(), 1);
+        assert_eq!(list_entries(&c, Some("zolc"), Sort::Newest, 5).unwrap().len(), 1);
     }
 
     /// Kopia prawdziwej bazy: `SILOWHISPER_HISTORY_COPY=plik cargo test real_copy -- --ignored`.
@@ -599,9 +668,9 @@ mod db_tests {
         let e = get_entry(&c, id).unwrap().unwrap();
         assert_eq!(e.text, "rachunek Nowaka");
         assert_eq!(e.original.unwrap().text, "faktura Kowalskiego"); // pierwszy tekst, nie przedostatni
-        assert_eq!(list_entries(&c, Some("rachunek"), 5).unwrap().len(), 1);
-        assert!(list_entries(&c, Some("kowalskiego"), 5).unwrap().is_empty());
-        assert_eq!(list_entries(&c, Some("a mp3"), 5).unwrap().len(), 1); // nazwa pliku nadal w indeksie
+        assert_eq!(list_entries(&c, Some("rachunek"), Sort::Newest, 5).unwrap().len(), 1);
+        assert!(list_entries(&c, Some("kowalskiego"), Sort::Newest, 5).unwrap().is_empty());
+        assert_eq!(list_entries(&c, Some("a mp3"), Sort::Newest, 5).unwrap().len(), 1); // nazwa pliku nadal w indeksie
     }
 
     #[test]
@@ -631,7 +700,7 @@ mod db_tests {
         let id = add_entry(&mut c, &input("a.mp3", "tekst"), 1).unwrap();
         delete_entry(&mut c, id).unwrap();
         assert!(!update_entry(&mut c, id, &update("inny")).unwrap());
-        assert!(list_entries(&c, None, 5).unwrap().is_empty());
+        assert!(list_entries(&c, None, Sort::Newest, 5).unwrap().is_empty());
     }
 
     #[test]
@@ -669,7 +738,7 @@ mod db_tests {
         add_entry(&mut c, &input("x.mp3", "tekst"), 1).unwrap();
         drop(c);
         let c = open_db(&path).unwrap();
-        assert_eq!(list_entries(&c, None, 10).unwrap().len(), 1);
+        assert_eq!(list_entries(&c, None, Sort::Newest, 10).unwrap().len(), 1);
         drop(c);
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -700,11 +769,13 @@ mod db_tests {
             "INSERT INTO transcripts (created_at, file_name, language, model_id, duration_ms, text, segments_json)
                  VALUES (1, 'a.wav', 'pl', 'small', 0, 'tekst', '[]');
              ALTER TABLE notes RENAME COLUMN content TO markdown;
+             ALTER TABLE transcripts DROP COLUMN opened_at;
+             ALTER TABLE transcripts DROP COLUMN audio_path;
              PRAGMA user_version = 2;",
         )
         .unwrap();
         migrate(&c).unwrap();
-        assert_eq!(list_entries(&c, None, 10).unwrap().len(), 1);
+        assert_eq!(list_entries(&c, None, Sort::Newest, 10).unwrap().len(), 1);
         assert!(save_note(&mut c, 1, Some(&Note { content: "{}".into(), ai_model: None }), 1).unwrap());
     }
 }

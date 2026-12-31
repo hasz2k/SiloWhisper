@@ -1,10 +1,12 @@
-import { type ReactNode, useState } from "react";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
 import type { SaveState } from "../lib/autosave";
+import { segmentAt, timeAt } from "../lib/playFrom";
 import { copyToClipboard, type TranscriptSegment } from "../lib/tauri";
 import { formatClock } from "../lib/time";
 import { useLanguage } from "../LanguageContext";
 import { Segmented } from "./controls";
 import { Icon } from "./Icon";
+import { Player } from "./Player";
 import { isUndo, TranscriptEditor } from "./TranscriptEditor";
 
 /** Poprawianie transkrypcji. */
@@ -36,6 +38,8 @@ export type TranscriptEditing = {
 type Props = {
   /** Nazwa pliku, którego tekst widać. */
   name: string;
+  /** Plik nagrania do odsłuchu; null, gdy go nie ma. */
+  audio: string | null;
   text: string;
   segments: TranscriptSegment[];
   /** Nazwa mówcy po numerze (gdy było rozpoznawanie mówców). */
@@ -53,18 +57,28 @@ const SPEAKER_COLORS = ["#7fb0ff", "#fbbf24", "#5eead4", "#f0abfc", "#fda4af", "
 export const speakerColor = (id: number) => SPEAKER_COLORS[id % SPEAKER_COLORS.length];
 
 /** Gotowy tekst: zwykły albo podzielony na fragmenty z czasem. */
-export function TranscriptionView({ name, text, segments, speakerName, editing, onError, actions, children }: Props) {
+export function TranscriptionView({ name, audio, text, segments, speakerName, editing, onError, actions, children }: Props) {
   const { t } = useLanguage();
   const [view, setView] = useState<"text" | "time">("text");
   const [copied, setCopied] = useState(false);
   const [editMode, setEditMode] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
+  const play = useRef<((ms: number) => void) | null>(null);
+  const [playing, setPlaying] = useState(-1);
   const editOpen = editMode && !editing.locked && segments.length > 0;
   const timed = (editOpen || view === "time") && segments.length > 0;
   /** Fragment wyczyszczony przez użytkownika nie pokazuje się poza edytorem. */
   const visible = segments.filter((s) => s.text.trim());
   const speakerOf = (s: TranscriptSegment) => (speakerName && typeof s.speaker === "number" ? speakerName(s.speaker) : null);
+
+  function playWord(e: MouseEvent<HTMLElement>, s: TranscriptSegment) {
+    // Zaznaczanie tekstu to nie kliknięcie w słowo.
+    if (!audio || !window.getSelection()?.isCollapsed) return;
+    const range = document.caretRangeFromPoint?.(e.clientX, e.clientY);
+    const inside = range && e.currentTarget.contains(range.startContainer);
+    play.current?.(inside ? timeAt(s, s.text.trim(), range.startOffset) : s.start_ms);
+  }
 
   async function copy() {
     const value = timed
@@ -145,6 +159,17 @@ export function TranscriptionView({ name, text, segments, speakerName, editing, 
         <EditBar open={editOpen} editing={editing} confirm={confirmRestore} onConfirm={setConfirmRestore} />
       )}
       {children}
+      {audio && segments.length > 0 && (
+        <Player
+          key={audio}
+          path={audio}
+          estimateMs={segments[segments.length - 1].end_ms}
+          locked={editing.locked}
+          playRef={play}
+          onTime={(ms) => setPlaying(ms === null ? -1 : segmentAt(visible, ms))}
+          onError={onError}
+        />
+      )}
       <div
         className="transcript__body"
         tabIndex={0}
@@ -167,16 +192,29 @@ export function TranscriptionView({ name, text, segments, speakerName, editing, 
             speakerName={speakerName}
             revision={editing.revision}
             onEdit={editing.onEdit}
+            onPlay={audio ? (ms) => play.current?.(ms) : undefined}
           />
         ) : timed
           ? visible.map((s, i) => {
               const who = speakerOf(s);
               return (
-                <p key={i} className="transcript__segment">
-                  <span className="transcript__time">{formatClock(s.start_ms)}</span>
+                <p key={i} className={`transcript__segment${i === playing ? " transcript__segment--playing" : ""}`}>
+                  {audio ? (
+                    <button
+                      type="button"
+                      className="transcript__time transcript__time--play"
+                      aria-label={t("playerFrom").replace("{time}", formatClock(s.start_ms))}
+                      disabled={editing.locked}
+                      onClick={() => play.current?.(s.start_ms)}
+                    >
+                      {formatClock(s.start_ms)}
+                    </button>
+                  ) : (
+                    <span className="transcript__time">{formatClock(s.start_ms)}</span>
+                  )}
                   <span>
                     {who && <strong style={{ color: speakerColor(s.speaker as number) }}>{who}: </strong>}
-                    {s.text.trim()}
+                    <span className={audio ? "transcript__words" : undefined} onClick={(e) => playWord(e, s)}>{s.text.trim()}</span>
                   </span>
                 </p>
               );

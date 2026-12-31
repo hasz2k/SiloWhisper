@@ -15,6 +15,7 @@ pub mod model;
 pub mod note_export;
 pub mod link;
 pub mod parakeet;
+pub mod playback;
 pub mod recordings;
 pub mod queue;
 pub mod summarize;

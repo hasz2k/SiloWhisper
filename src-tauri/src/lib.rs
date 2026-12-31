@@ -66,6 +66,7 @@ pub fn run() {
         .manage(commands::live::LiveState::default())
         .manage(SummarizeState::default())
         .manage(commands::link::LinkState::default())
+        .manage(commands::playback::PlaybackState::default())
         .setup(|app| {
             commands::recordings::init(app.handle());
             Ok(())
@@ -109,6 +110,8 @@ pub fn run() {
             commands::model::delete_model,
             commands::link::download_link,
             commands::link::cancel_link_download,
+            commands::playback::playback_play,
+            commands::playback::playback_stop,
             commands::recordings::recordings_info,
             commands::recordings::recordings_delete,
             commands::recordings::recordings_open,

@@ -127,3 +127,4 @@ docs/apple-speech-proba.md
 docs/design/
 docs/superpowers/
 docs/promo/
+!src-tauri/testdata/*

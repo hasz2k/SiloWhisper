@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HistorySummary, historyClear, historyDelete, historyList } from "../lib/tauri";
+import { type HistorySort, type HistorySummary, historyClear, historyDelete, historyList } from "../lib/tauri";
 import { useLanguage } from "../LanguageContext";
 import { languageName } from "../lib/languages";
 import { formatClock } from "../lib/time";
@@ -15,9 +15,22 @@ type Props = {
   onDeleted: (id: number | null) => void;
 };
 
+const SORT_STORAGE_KEY = "ai-transkrypt.history-sort";
+const SORTS = { newest: "historySortNewest", used: "historySortUsed", name: "historySortName" } as const;
+
+function savedSort(): HistorySort {
+  try {
+    const value = localStorage.getItem(SORT_STORAGE_KEY) ?? "";
+    return value in SORTS ? (value as HistorySort) : "newest";
+  } catch {
+    return "newest";
+  }
+}
+
 export function HistoryPanel({ enabled, onEnabledChange, onOpen, onDeleted }: Props) {
   const { t, lang } = useLanguage();
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState(savedSort);
   const [items, setItems] = useState<HistorySummary[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +44,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen, onDeleted }: Pr
     const timer = setTimeout(
       async () => {
         try {
-          const list = await historyList(query.trim() || undefined);
+          const list = await historyList(query.trim() || undefined, sort);
           if (requestId.current !== id) return;
           setItems(list);
           setError(null);
@@ -47,7 +60,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen, onDeleted }: Pr
     return () => clearTimeout(timer);
     // `loaded` celowo poza zależnościami: zmienia tylko opóźnienie pierwszego wczytania.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query]);
+  }, [query, sort]);
 
   async function handleDelete(id: number) {
     if (confirmDeleteId !== id) {
@@ -84,7 +97,7 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen, onDeleted }: Pr
       setError(e?.message ?? String(e));
       // Czyszczenie mogło się udać tylko częściowo (np. VACUUM): pokaż to, co naprawdę jest w bazie.
       try {
-        setItems(await historyList(query.trim() || undefined));
+        setItems(await historyList(query.trim() || undefined, sort));
       } catch {
         // błąd już pokazany wyżej
       }
@@ -114,6 +127,22 @@ export function HistoryPanel({ enabled, onEnabledChange, onOpen, onDeleted }: Pr
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
         />
+        <select
+          className="input"
+          aria-label={t("historySort")}
+          value={sort}
+          onChange={(e) => {
+            const value = e.target.value as HistorySort;
+            setSort(value);
+            try {
+              localStorage.setItem(SORT_STORAGE_KEY, value);
+            } catch {
+              // brak localStorage: wybór działa do zamknięcia ekranu
+            }
+          }}
+        >
+          {(Object.keys(SORTS) as HistorySort[]).map((s) => <option key={s} value={s}>{t(SORTS[s])}</option>)}
+        </select>
         <Switch label={t("historyEnabled")} checked={enabled} onChange={() => onEnabledChange(!enabled)} />
         {confirmClear && (
           <button type="button" className="btn btn--ghost" disabled={busy} onClick={() => setConfirmClear(false)}>

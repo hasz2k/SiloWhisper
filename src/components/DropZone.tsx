@@ -6,7 +6,11 @@ import { Icon } from "./Icon";
 import { LinkInput } from "./LinkInput";
 
 // Ta sama lista jest w src-tauri/src/commands/queue.rs (MEDIA_EXTENSIONS).
-const ACCEPTED = [".wav", ".mp3", ".flac", ".ogg", ".m4a", ".mp4", ".mkv"];
+const ACCEPTED = [
+  ".mp3", ".wav", ".m4a", ".ogg", ".opus", ".flac", ".aac", ".mp4", ".mov", ".mkv", ".webm", ".m4v", ".3gp", ".m4b", ".oga", ".mka",
+  ".aiff", ".aif", ".caf",
+];
+const FORMATS = ACCEPTED.map((e) => e.slice(1).toUpperCase());
 
 type Props = {
   /** Ścieżki plików lub folderów; rozwija je App (expand_media_paths). */
@@ -73,7 +77,7 @@ export function DropZone({ onPaths, disabled }: Props) {
     <section className={`card dropzone${active ? " dropzone--active" : ""}`} aria-label={t("dropzoneTitle")}>
       <Icon name="upload" size={32} className="dropzone__icon" />
       <div className="dropzone__title">{t("dropzoneTitle")}</div>
-      <div className="dropzone__formats">{ACCEPTED.map((e) => e.slice(1).toUpperCase()).join(", ")}</div>
+      <div className="dropzone__formats" title={FORMATS.join(", ")}>{FORMATS.slice(0, 11).join(", ")}…</div>
       <div className="dropzone__buttons">
         <button type="button" className="btn" disabled={disabled} onClick={handlePick}>{t("dropzonePick")}</button>
         <button type="button" className="btn btn--ghost" disabled={disabled} onClick={handlePickFolder}>

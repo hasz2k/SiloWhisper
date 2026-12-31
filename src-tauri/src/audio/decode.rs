@@ -2,7 +2,10 @@ use anyhow::{anyhow, Result};
 use rubato::{FftFixedIn, Resampler};
 use std::fs::File;
 use std::path::Path;
+use std::sync::LazyLock;
 use symphonia::core::codecs::audio::AudioDecoderOptions;
+use symphonia::core::codecs::registry::CodecRegistry;
+use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
@@ -10,10 +13,22 @@ use symphonia::core::meta::MetadataOptions;
 
 pub const TARGET_SAMPLE_RATE: u32 = 16000;
 
+/// Dekodery symphonii i Opus, którego sama nie ma (WEBM, głosówki OGG/OPUS, część MKV i MP4).
+static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
+    let mut codecs = CodecRegistry::new();
+    symphonia::default::register_enabled_codecs(&mut codecs);
+    codecs.register_audio_decoder::<symphonia_adapter_libopus::OpusDecoder>();
+    codecs
+});
+
 pub fn decode_to_16k_mono(path: &Path) -> Result<Vec<f32>> {
     let file = File::open(path)?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
 
+    let matroska = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| ["webm", "mkv", "mka"].contains(&e.to_lowercase().as_str()));
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
@@ -39,7 +54,7 @@ pub fn decode_to_16k_mono(path: &Path) -> Result<Vec<f32>> {
     .sample_rate
     .ok_or_else(|| anyhow!("Nieznana częstotliwość próbkowania"))?;
 
-    let mut decoder = symphonia::default::get_codecs()
+    let mut decoder = CODECS
     .make_audio_decoder(audio_params, &AudioDecoderOptions::default())
     .map_err(|e| anyhow!("Nie można utworzyć dekodera: {e}"))?;
 
@@ -49,6 +64,8 @@ pub fn decode_to_16k_mono(path: &Path) -> Result<Vec<f32>> {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
             Ok(None) => break,
+            // Nagranie z przeglądarki nie ma zapisanej długości, więc czytnik zgłasza koniec pliku jako błąd.
+            Err(Error::IoError(e)) if matroska && e.kind() == std::io::ErrorKind::UnexpectedEof && !all_samples.is_empty() => break,
             Err(e) => return Err(anyhow!("Błąd odczytu pakietu: {e}")),
         };
 
@@ -73,7 +90,7 @@ pub fn decode_to_16k_mono(path: &Path) -> Result<Vec<f32>> {
                     }
                 }
             }
-            Err(symphonia::core::errors::Error::DecodeError(_)) => continue,
+            Err(Error::DecodeError(_)) => continue,
             Err(e) => return Err(anyhow!("Błąd dekodowania: {e}")),
         }
     }
@@ -122,4 +139,23 @@ pub fn decode_to_16k_mono(path: &Path) -> Result<Vec<f32>> {
     }
 
     Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Dwie sekundy tonu 440 Hz w formatach, które doszły w 0.6.
+    #[test]
+    fn opens_opus_browser_recording_mov_and_alac() {
+        for name in ["glosowka.ogg", "przegladarka.webm", "iphone.mov", "dyktafon-alac.m4a", "dzwiek.aiff", "dzwiek.caf"] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join(name);
+            let audio = decode_to_16k_mono(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let seconds = audio.len() as f32 / TARGET_SAMPLE_RATE as f32;
+            assert!((1.95..2.2).contains(&seconds), "{name}: {seconds} s");
+            let middle = &audio[8000..24000];
+            let tone = middle.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+            assert!((435..=445).contains(&tone), "{name}: {tone} Hz");
+        }
+    }
 }

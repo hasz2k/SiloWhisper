@@ -254,6 +254,8 @@ export type HistoryEntry = {
   speaker_names: Record<number, string>;
   /** Wynik rozpoznawania sprzed poprawek; null, gdy nic nie poprawiono. */
   original: { text: string; segments: TranscriptSegment[] } | null;
+  /** Plik nagrania; null, gdy go nie ma. */
+  audio_path: string | null;
 };
 
 /** Pliki i foldery -> lista plików audio/wideo (foldery bez podfolderów, bez powtórzeń). */
@@ -267,12 +269,15 @@ export async function historyAdd(entry: {
   model_id: string;
   text: string;
   segments: TranscriptSegment[];
+  audio_path: string;
 }): Promise<number> {
   return invoke<number>("history_add", { entry });
 }
 
-export async function historyList(query?: string, limit?: number): Promise<HistorySummary[]> {
-  return invoke<HistorySummary[]>("history_list", { query, limit });
+export type HistorySort = "newest" | "used" | "name";
+
+export async function historyList(query?: string, sort?: HistorySort): Promise<HistorySummary[]> {
+  return invoke<HistorySummary[]>("history_list", { query, sort });
 }
 
 export async function historyGet(id: number): Promise<HistoryEntry> {
@@ -293,6 +298,16 @@ export async function historyDelete(id: number): Promise<boolean> {
 
 export async function historyClear(): Promise<void> {
   return invoke("history_clear");
+}
+
+/** Gra plik od `ms`. Zwraca długość nagrania; null, gdy przyszło nowsze polecenie. */
+export async function playbackPlay(path: string, ms: number): Promise<number | null> {
+  return invoke<number | null>("playback_play", { path, ms });
+}
+
+/** `release`: nagranie zamknięte, program zwalnia pamięć. */
+export async function playbackStop(release: boolean): Promise<void> {
+  return invoke("playback_stop", { release });
 }
 
 export async function checkModel(): Promise<boolean> {
