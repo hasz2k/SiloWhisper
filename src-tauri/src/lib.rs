@@ -40,7 +40,13 @@ pub fn run() {
     let context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
     linux_icon::setup(&context.package_info().name, &context.config().identifier);
-    let builder = tauri::Builder::default();
+    // Pierwsza wtyczka: drugie uruchomienie kończy się, zanim ruszy pliki trwającego nagrania, i pokazuje otwarte okno.
+    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
     // Wersja z Microsoft Store (MSIX, `scripts/build-windows-msix.ps1`): aktualizuje ją Sklep, własny updater jest wyłączony.
     let builder = if STORE_BUILD { builder } else { builder.plugin(tauri_plugin_updater::Builder::new().build()) };
     #[cfg(target_os = "macos")]
