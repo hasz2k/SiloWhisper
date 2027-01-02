@@ -254,6 +254,8 @@ export type HistoryEntry = {
   speaker_names: Record<number, string>;
   /** Wynik rozpoznawania sprzed poprawek; null, gdy nic nie poprawiono. */
   original: { text: string; segments: TranscriptSegment[] } | null;
+  /** Plik nagrania; null, gdy go nie ma. */
+  audio_path: string | null;
 };
 
 /** Pliki i foldery -> lista plików audio/wideo (foldery bez podfolderów, bez powtórzeń). */
@@ -267,12 +269,15 @@ export async function historyAdd(entry: {
   model_id: string;
   text: string;
   segments: TranscriptSegment[];
+  audio_path: string;
 }): Promise<number> {
   return invoke<number>("history_add", { entry });
 }
 
-export async function historyList(query?: string, limit?: number): Promise<HistorySummary[]> {
-  return invoke<HistorySummary[]>("history_list", { query, limit });
+export type HistorySort = "newest" | "used" | "name";
+
+export async function historyList(query?: string, sort?: HistorySort): Promise<HistorySummary[]> {
+  return invoke<HistorySummary[]>("history_list", { query, sort });
 }
 
 export async function historyGet(id: number): Promise<HistoryEntry> {
@@ -293,6 +298,16 @@ export async function historyDelete(id: number): Promise<boolean> {
 
 export async function historyClear(): Promise<void> {
   return invoke("history_clear");
+}
+
+/** Gra plik od `ms`. Zwraca długość nagrania; null, gdy przyszło nowsze polecenie. */
+export async function playbackPlay(path: string, ms: number): Promise<number | null> {
+  return invoke<number | null>("playback_play", { path, ms });
+}
+
+/** `release`: nagranie zamknięte, program zwalnia pamięć. */
+export async function playbackStop(release: boolean): Promise<void> {
+  return invoke("playback_stop", { release });
 }
 
 export async function checkModel(): Promise<boolean> {
@@ -319,9 +334,43 @@ export async function listAudioSources(): Promise<AudioSource[]> {
   return invoke<AudioSource[]>("list_audio_sources");
 }
 
-/** Z `micId`: nagrywanie mieszane, `sourceId` to wtedy dźwięk systemowy. */
-export async function startSystemCapture(sourceId?: string, micId?: string): Promise<void> {
-  return invoke("start_system_capture", { sourceId, micId });
+/** Pobiera plik audio lub wideo spod bezpośredniego adresu; zwraca ścieżkę w folderze nagrań. */
+export async function downloadLink(url: string): Promise<string> {
+  return invoke<string>("download_link", { url });
+}
+
+export async function cancelLinkDownload(): Promise<void> {
+  return invoke("cancel_link_download");
+}
+
+/** Postęp `downloadLink`; `percent` null, gdy serwer nie podał rozmiaru. */
+export type LinkProgress = { bytes: number; percent: number | null };
+
+export type RecordingsInfo = { count: number; bytes: number };
+
+export async function recordingsInfo(): Promise<RecordingsInfo> {
+  return invoke<RecordingsInfo>("recordings_info");
+}
+
+export async function recordingsDelete(): Promise<void> {
+  return invoke("recordings_delete");
+}
+
+export async function recordingsOpen(): Promise<void> {
+  return invoke("recordings_open");
+}
+
+/**
+ * Z `micId`: nagrywanie mieszane, `sourceId` to wtedy dźwięk systemowy.
+ * Zwraca nazwę uratowanego pliku, jeśli poprzednie nagranie przerwała awaria.
+ */
+export async function startSystemCapture(sourceId?: string, micId?: string): Promise<string | null> {
+  return invoke<string | null>("start_system_capture", { sourceId, micId });
+}
+
+/** Ratuje nagranie przerwane awarią; zwraca nazwę zachowanego pliku albo null. */
+export async function rescueInterruptedRecording(): Promise<string | null> {
+  return invoke<string | null>("rescue_interrupted_recording");
 }
 
 /** `fileStem`: nazwa pliku nagrania bez rozszerzenia (niepowtarzalna, np. z datą). */
@@ -393,6 +442,9 @@ export type SummaryMode = "summary" | "action_items" | "cleanup" | "question";
 
 /** Najdłuższe własne pytanie do asystenta (jak MAX_QUESTION_CHARS w summarize.rs). */
 export const MAX_QUESTION_CHARS = 500;
+
+/** Pytanie i odpowiedź z rozmowy o nagraniu. */
+export type Exchange = { question: string; answer: string };
 
 export type LlmBackendStatus = {
   ollama_running: boolean;
@@ -476,14 +528,18 @@ export async function summarizeTranscript(
   preferredLlmId?: string,
   device?: string,
   /** Tylko tryb „question”: pytanie użytkownika. */
-  question?: string
+  question?: string,
+  /** Tylko tryb „question”: wcześniejsze wymiany tej rozmowy. */
+  history?: Exchange[]
 ): Promise<SummaryResult> {
-  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device, question });
+  return invoke<SummaryResult>("summarize_transcript", { runId, text, mode, language, preferredLlmId, device, question, history });
 }
 
 /** Wynik asystenta; `preview`: wersja darmowa przetworzyła tylko początek tekstu. */
 export interface SummaryResult {
   text: string;
+  /** Model, który odpowiedział. */
+  model: string;
   preview: boolean;
   /** Tylko „Redakcja”: długość wyniku w % oryginału, gdy model wyraźnie skrócił (< 100) albo wydłużył (> 100) tekst. */
   cleanup_percent: number | null;

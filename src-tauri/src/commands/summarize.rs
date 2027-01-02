@@ -37,6 +37,10 @@ const CHUNK_TOKENS: usize = 5_000;
 const OUTPUT_RESERVE_TOKENS: usize = 2_048;
 /// Dodatkowy limit dla modeli z Ollamy, które przed odpowiedzią „myślą” (te tokeny też się liczą).
 const THINKING_RESERVE_TOKENS: usize = 4_096;
+/// Zapas kontekstu na polecenie dla modelu.
+const PROMPT_RESERVE_TOKENS: usize = 512;
+/// Zapas kontekstu na pytanie i najdłuższą wcześniejszą rozmowę (`HISTORY_EXCHANGES`).
+const CONVERSATION_RESERVE_TOKENS: usize = 2_816;
 /// Górny limit num_ctx dla Ollamy (VRAM na KV cache).
 const MAX_CTX_TOKENS: usize = 16_384;
 /// Kontekst sidecara llama-server — mieści jedną część + odpowiedź.
@@ -48,6 +52,8 @@ const SIDECAR_CTX_TOKENS: usize = 12_288;
 #[derive(Default)]
 pub struct SummarizeState {
     current: Mutex<Arc<AtomicBool>>,
+    /// Tekst nagrania, którego rozmowa ma pełny dostęp: dopytania o niego nie zużywają limitu.
+    conversation: Mutex<Option<String>>,
 }
 
 impl SummarizeState {
@@ -64,6 +70,23 @@ impl SummarizeState {
         let current = self.current.lock().unwrap_or_else(|e| e.into_inner());
         current.store(true, Ordering::SeqCst);
     }
+
+    /// Dopytanie w rozmowie, która już dostała pełny dostęp. Pierwsze pytanie zaczyna nową rozmowę.
+    fn continues_conversation(&self, text: &str, history: &[Exchange]) -> bool {
+        let open = self.conversation.lock().unwrap_or_else(|e| e.into_inner());
+        !history.is_empty() && open.as_deref() == Some(text)
+    }
+
+    fn open_conversation(&self, text: String) {
+        *self.conversation.lock().unwrap_or_else(|e| e.into_inner()) = Some(text);
+    }
+}
+
+/// Wcześniejsze pytanie i odpowiedź z rozmowy o nagraniu.
+#[derive(Clone, Deserialize)]
+pub struct Exchange {
+    question: String,
+    answer: String,
 }
 
 /// Kontekst jednego uruchomienia: zdarzenia niosą `run_id`, więc UI odrzuca
@@ -591,6 +614,8 @@ pub fn preview_text(text: &str, max_chars: usize) -> Option<String> {
 #[derive(Serialize)]
 pub struct SummaryResult {
     pub text: String,
+    /// Model, który odpowiedział, do oznaczenia treści z AI.
+    pub model: String,
     pub preview: bool,
     /// Tylko „Redakcja”: długość wyniku w procentach oryginału, gdy model wyraźnie skrócił (< 100) albo wydłużył (> 100) tekst.
     pub cleanup_percent: Option<usize>,
@@ -607,6 +632,7 @@ pub async fn summarize_transcript(
     preferred_llm_id: Option<String>,
     device: Option<String>,
     question: Option<String>,
+    history: Option<Vec<Exchange>>,
 ) -> Result<SummaryResult, String> {
     if text.trim().is_empty() {
         return Err("Brak tekstu transkrypcji do przetworzenia.".to_string());
@@ -616,10 +642,17 @@ pub async fn summarize_transcript(
     } else {
         None
     };
+    let history = if question.is_some() { history.unwrap_or_default() } else { Vec::new() };
 
     let pro = license::current(&app).is_some();
     let usage = Usage::open(&app).ok();
-    let granted = grant(pro, FREE_LIMITS_ENABLED, remaining_in(usage.as_ref(), Feature::Summarize));
+    let continues = state.continues_conversation(&text, &history);
+    let granted = if continues {
+        Grant::Full
+    } else {
+        grant(pro, FREE_LIMITS_ENABLED, remaining_in(usage.as_ref(), Feature::Summarize))
+    };
+    let conversation = (question.is_some() && granted == Grant::Full).then(|| text.clone());
     let long = text.chars().count() > PREVIEW_CHARS;
     let (text, preview) = match (granted, preview_text(&text, PREVIEW_CHARS)) {
         (Grant::Preview, Some(short)) => (short, true),
@@ -627,7 +660,7 @@ pub async fn summarize_transcript(
     };
     let run = Run { app, cancel_flag: state.begin_run(), run_id };
     let (started, source) = (std::time::Instant::now(), text.clone());
-    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device, question).await;
+    let result = summarize_inner(&run, text, mode.clone(), language, preferred_llm_id, device, question, &history).await;
     // Bez treści nagrania i odpowiedzi: same liczby, także w zwykłym wydaniu.
     let outcome = match &result {
         Ok((label, out, warned)) => format!(
@@ -642,14 +675,17 @@ pub async fn summarize_transcript(
         &run.app,
         &format!("asystent: {mode}, tekst {} znaków, {} s, {outcome}", source.chars().count(), started.elapsed().as_secs()),
     );
-    let (_, summary, cleanup_percent) = result.map_err(|e| e.to_string())?;
+    let (model, summary, cleanup_percent) = result.map_err(|e| e.to_string())?;
     // Użycie liczy się po udanym wyniku i tylko dla tekstu dłuższego niż podgląd.
-    if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long {
+    if !pro && FREE_LIMITS_ENABLED && granted == Grant::Full && long && !continues {
         if let Err(e) = usage.as_ref().map_or(Ok(()), |u| u.consume(Feature::Summarize)) {
             eprintln!("[usage] nie zapisano licznika: {e}");
         }
     }
-    Ok(SummaryResult { text: summary, preview, cleanup_percent })
+    if let Some(text) = conversation {
+        state.open_conversation(text);
+    }
+    Ok(SummaryResult { text: summary, model, preview, cleanup_percent })
 }
 
 /// llama-server z bibliotekami z paczki, jeszcze bez argumentów.
@@ -835,6 +871,14 @@ fn ctx_for(prompt_tokens: usize, output_tokens: usize) -> usize {
     needed.div_ceil(1024).saturating_mul(1024).clamp(4096, MAX_CTX_TOKENS)
 }
 
+/// Najmniejszy num_ctx wspólny dla wszystkich żądań jednego uruchomienia, a przy pytaniach dla całej rozmowy.
+/// Inny num_ctx każe Ollamie wczytać model i przeczytać tekst od nowa (M1, 9 tys. znaków: 21 s zamiast 2 s).
+fn run_ctx(mode: &str, chunks: &[String], question: bool) -> usize {
+    let longest = chunks.iter().max_by_key(|c| c.chars().count()).map_or("", String::as_str);
+    let talk = if question { CONVERSATION_RESERVE_TOKENS } else { 0 };
+    ctx_for(estimate_tokens(longest) + PROMPT_RESERVE_TOKENS + talk, output_reserve(mode, longest))
+}
+
 /// „Redakcja” ma zachować całą treść. Poniżej tego udziału znaków uznajemy, że model streścił część.
 const CLEANUP_MIN_KEPT_PERCENT: usize = 75;
 /// Powyżej tego udziału uznajemy, że model dopisał treść (Bielik 4.5B na krótkich tekstach: 157% i 399%, zwykle do 107%).
@@ -866,14 +910,17 @@ fn cleanup_percent(parts: &[(&str, &str)]) -> Option<usize> {
     }
 }
 
-/// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań.
+/// Dzieli tekst na części ≤ `max_chars`, preferując granice zdań. Reszta, która się mieści, zostaje w całości.
 fn split_into_chunks(text: &str, max_chars: usize) -> Vec<String> {
     let mut chunks = Vec::new();
     let mut current = String::new();
     let mut current_len = 0usize;
+    // Znaki pozostałe do końca tekstu, razem ze spacją przed każdym słowem.
+    let mut rest: usize = text.split_whitespace().map(|w| w.chars().count() + 1).sum();
 
     for word in text.split_whitespace() {
         let word_len = word.chars().count();
+        rest -= word_len + 1;
         if current_len > 0 && current_len + 1 + word_len > max_chars {
             chunks.push(std::mem::take(&mut current));
             current_len = 0;
@@ -887,7 +934,7 @@ fn split_into_chunks(text: &str, max_chars: usize) -> Vec<String> {
 
         // Koniec zdania w ostatnich 15% części — dobry moment na cięcie.
         let ends_sentence = word.ends_with(['.', '!', '?', '…']);
-        if ends_sentence && current_len >= max_chars * 85 / 100 {
+        if ends_sentence && current_len >= max_chars * 85 / 100 && current_len + rest > max_chars {
             chunks.push(std::mem::take(&mut current));
             current_len = 0;
         }
@@ -920,8 +967,8 @@ fn chunk_prompt(mode: &str, is_pl: bool, idx: usize, total: usize) -> String {
 }
 
 /// „Własne pytanie”, długi tekst: z każdej części tylko to, co dotyczy pytania.
-fn question_chunk_prompt(question: &str, is_pl: bool, idx: usize, total: usize) -> String {
-    if is_pl {
+fn question_chunk_prompt(question: &str, earlier: &str, is_pl: bool, idx: usize, total: usize) -> String {
+    let prompt = if is_pl {
         format!(
             "Poniżej fragment {idx}/{total} dłuższej transkrypcji. Wypisz w punktach Markdown wszystkie informacje \
              z tego fragmentu, które pomogą odpowiedzieć na pytanie: „{question}”. Jeśli nic go nie dotyczy, \
@@ -933,13 +980,41 @@ fn question_chunk_prompt(question: &str, is_pl: bool, idx: usize, total: usize) 
              part that helps answer the question: \"{question}\". If nothing is relevant, write only \"none\". \
              Do not answer the question yet and do not invent facts. Write in the same language as the transcript."
         )
-    }
+    };
+    if earlier.is_empty() { prompt } else { format!("{prompt}\n\n{earlier}") }
 }
 
-/// „Własne pytanie”: pytanie idzie na koniec wiadomości, po transkrypcji albo notatkach.
-fn with_question(user: &str, question: &str, is_pl: bool) -> String {
+/// Ile ostatnich wymian dostaje model i ile znaków z każdej odpowiedzi: razem z częścią transkrypcji
+/// i miejscem na odpowiedź muszą się zmieścić w `SIDECAR_CTX_TOKENS`.
+const HISTORY_EXCHANGES: usize = 3;
+const HISTORY_ANSWER_CHARS: usize = 1000;
+
+/// Ostatnie wymiany rozmowy jako tekst dla modelu; pusty, gdy to pierwsze pytanie.
+fn history_text(history: &[Exchange], is_pl: bool) -> String {
+    if history.is_empty() {
+        return String::new();
+    }
+    let (intro, q_label, a_label) = if is_pl {
+        ("Wcześniejsza rozmowa, tylko po to, żeby zrozumieć pytanie. Odpowiedzi mogą zawierać błędy: \
+          gdy różnią się od transkrypcji, ważniejsza jest transkrypcja.", "Pytanie", "Odpowiedź")
+    } else {
+        ("Earlier conversation, only to help you understand the question. The answers may contain mistakes: \
+          if they differ from the transcript, trust the transcript.", "Question", "Answer")
+    };
+    let mut out = intro.to_string();
+    for e in &history[history.len().saturating_sub(HISTORY_EXCHANGES)..] {
+        let question = clean_question(Some(&e.question)).unwrap_or_default();
+        let answer: String = e.answer.trim().chars().take(HISTORY_ANSWER_CHARS).collect();
+        out.push_str(&format!("\n{q_label}: {question}\n{a_label}: {answer}"));
+    }
+    out
+}
+
+/// „Własne pytanie”: pytanie idzie na koniec wiadomości, po transkrypcji albo notatkach i wcześniejszej rozmowie.
+fn with_question(user: &str, question: &str, earlier: &str, is_pl: bool) -> String {
     let label = if is_pl { "Pytanie" } else { "Question" };
-    format!("{user}\n\n---\n{label}: {question}")
+    let earlier = if earlier.is_empty() { String::new() } else { format!("{earlier}\n\n---\n") };
+    format!("{user}\n\n---\n{earlier}{label}: {question}")
 }
 
 /// Najdłuższe pytanie (znaki); dłuższe jest ucinane.
@@ -1010,6 +1085,7 @@ async fn summarize_inner(
     preferred_llm_id: Option<String>,
     device: Option<String>,
     question: Option<String>,
+    history: &[Exchange],
 ) -> Result<(String, String, Option<usize>)> {
     let mut sidecar_child: Option<CommandChild> = None;
 
@@ -1030,7 +1106,7 @@ async fn summarize_inner(
         None => return Err(no_backend_error(&run.app)),
     };
 
-    let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text, question.as_deref()).await;
+    let result = run_pipeline(run, &backend, &backend_label, &mode, &language, &text, question.as_deref(), history).await;
 
     if let Some(child) = sidecar_child.take() {
         let _ = child.kill();
@@ -1056,21 +1132,24 @@ async fn run_pipeline(
     language: &str,
     text: &str,
     question: Option<&str>,
+    history: &[Exchange],
 ) -> Result<(String, Option<usize>)> {
     let is_pl = language == "pl";
+    let earlier = history_text(history, is_pl);
     let system = system_prompt_for_mode(mode, language);
     // Ostatnie żądanie (cały tekst albo notatki) dostaje pytanie na końcu.
     let final_user = |user: &str| match question {
-        Some(q) => with_question(user, q, is_pl),
+        Some(q) => with_question(user, q, &earlier, is_pl),
         None => user.to_string(),
     };
 
     let chunks = split_into_chunks(text, CHUNK_TOKENS * CHARS_PER_TOKEN);
     let total = chunks.len();
+    let min_ctx = run_ctx(mode, &chunks, question.is_some());
 
     if total <= 1 {
         let reserve = output_reserve(mode, text);
-        let out = chat(run, backend, backend_label, system, &final_user(text), reserve, true).await?;
+        let out = chat(run, backend, backend_label, system, &final_user(text), reserve, min_ctx, true).await?;
         let warned = if mode == "cleanup" { cleanup_percent(&[(text, &out)]) } else { None };
         return Ok((out, warned));
     }
@@ -1086,7 +1165,7 @@ async fn run_pipeline(
                 run.emit_chunk("\n\n", false, backend_label);
             }
             let reserve = output_reserve(mode, chunk);
-            let part = chat(run, backend, backend_label, system, chunk, reserve, true).await?;
+            let part = chat(run, backend, backend_label, system, chunk, reserve, min_ctx, true).await?;
             out.push_str(part.trim());
             parts.push(part);
         }
@@ -1100,11 +1179,11 @@ async fn run_pipeline(
     for (i, chunk) in chunks.iter().enumerate() {
         run.emit_progress("chunk", i + 1, total);
         let prompt = match question {
-            Some(q) => question_chunk_prompt(q, is_pl, i + 1, total),
+            Some(q) => question_chunk_prompt(q, &earlier, is_pl, i + 1, total),
             None => chunk_prompt(mode, is_pl, i + 1, total),
         };
         let note =
-            chat(run, backend, backend_label, &prompt, chunk, OUTPUT_RESERVE_TOKENS, false).await?;
+            chat(run, backend, backend_label, &prompt, chunk, OUTPUT_RESERVE_TOKENS, min_ctx, false).await?;
         notes.push(format!("### {} {}/{}\n{}", if is_pl { "Fragment" } else { "Part" }, i + 1, total, note.trim()));
     }
 
@@ -1129,6 +1208,7 @@ async fn run_pipeline(
                 merge_prompt,
                 &group.join(NOTES_SEPARATOR),
                 OUTPUT_RESERVE_TOKENS,
+                min_ctx,
                 false,
             )
             .await?;
@@ -1145,7 +1225,7 @@ async fn run_pipeline(
 
     run.emit_progress("combine", total, total);
     let combined = format!("{}{}", combine_intro(is_pl, notes.len()), notes.join(NOTES_SEPARATOR));
-    let out = chat(run, backend, backend_label, system, &final_user(&combined), OUTPUT_RESERVE_TOKENS, true).await?;
+    let out = chat(run, backend, backend_label, system, &final_user(&combined), OUTPUT_RESERVE_TOKENS, min_ctx, true).await?;
     Ok((out, None))
 }
 
@@ -1157,6 +1237,7 @@ async fn chat(
     system: &str,
     user: &str,
     output_tokens: usize,
+    min_ctx: usize,
     emit: bool,
 ) -> Result<String> {
     if run.is_cancelled() {
@@ -1169,7 +1250,7 @@ async fn chat(
         .read_timeout(Duration::from_secs(600))
         .build()?;
 
-    let num_ctx = ctx_for(estimate_tokens(system) + estimate_tokens(user), output_tokens);
+    let num_ctx = ctx_for(estimate_tokens(system) + estimate_tokens(user), output_tokens).max(min_ctx);
     let messages = json!([
         { "role": "system", "content": system },
         { "role": "user", "content": user }
@@ -1345,12 +1426,50 @@ mod pipeline_tests {
     #[test]
     fn question_mode_puts_the_question_into_prompts() {
         let q = "Jakie terminy padły?";
-        assert!(question_chunk_prompt(q, true, 1, 3).contains(q));
-        assert!(question_chunk_prompt(q, false, 2, 3).contains("Write in the same language as the transcript."));
-        assert!(with_question("tekst", q, true).ends_with(&format!("Pytanie: {q}")));
-        assert!(with_question("text", "When?", false).ends_with("Question: When?"));
+        assert!(question_chunk_prompt(q, "", true, 1, 3).contains(q));
+        assert!(question_chunk_prompt(q, "", false, 2, 3).contains("Write in the same language as the transcript."));
+        assert!(with_question("tekst", q, "", true).ends_with(&format!("Pytanie: {q}")));
+        assert!(with_question("text", "When?", "", false).ends_with("Question: When?"));
         assert_ne!(system_prompt_for_mode("question", "pl"), system_prompt_for_mode("summary", "pl"));
         assert_ne!(system_prompt_for_mode("question", "en"), system_prompt_for_mode("summary", "en"));
+    }
+
+    fn exchange(question: &str, answer: &str) -> Exchange {
+        Exchange { question: question.into(), answer: answer.into() }
+    }
+
+    #[test]
+    fn follow_up_sees_the_last_exchanges() {
+        assert_eq!(history_text(&[], true), "");
+        let all: Vec<Exchange> = (1..=4).map(|i| exchange(&format!("pytanie{i}"), &format!("odpowiedź{i}"))).collect();
+        let earlier = history_text(&all, true);
+        assert!(!earlier.contains("pytanie1") && earlier.contains("Pytanie: pytanie2\nOdpowiedź: odpowiedź2"));
+        assert!(earlier.ends_with("Odpowiedź: odpowiedź4"));
+        let user = with_question("tekst", "A kto?", &earlier, true);
+        assert!(user.starts_with("tekst") && user.contains("odpowiedź4") && user.ends_with("Pytanie: A kto?"));
+        assert!(question_chunk_prompt("A kto?", &earlier, true, 1, 3).contains("odpowiedź4"));
+    }
+
+    #[test]
+    fn longest_conversation_fits_the_model_context() {
+        let long = exchange(&"ż".repeat(9000), &"ż".repeat(9000));
+        let earlier = history_text(&vec![long; 9], true);
+        let question = "ż".repeat(MAX_QUESTION_CHARS);
+        let chunk = "ż".repeat(CHUNK_TOKENS * CHARS_PER_TOKEN);
+        let last = estimate_tokens(system_prompt_for_mode("question", "pl")) + estimate_tokens(&with_question(&chunk, &question, &earlier, true));
+        let part = estimate_tokens(&question_chunk_prompt(&question, &earlier, true, 1, 9)) + estimate_tokens(&chunk);
+        assert!(last.max(part) + OUTPUT_RESERVE_TOKENS <= SIDECAR_CTX_TOKENS);
+    }
+
+    #[test]
+    fn only_follow_ups_about_the_same_text_continue_a_conversation() {
+        let state = SummarizeState::default();
+        let history = [exchange("Kto?", "Anna")];
+        assert!(!state.continues_conversation("nagranie", &history));
+        state.open_conversation("nagranie".into());
+        assert!(state.continues_conversation("nagranie", &history));
+        assert!(!state.continues_conversation("nagranie", &[]));
+        assert!(!state.continues_conversation("inne nagranie", &history));
     }
 
     #[test]
@@ -1462,6 +1581,59 @@ mod pipeline_tests {
     #[test]
     fn short_text_is_one_chunk() {
         assert_eq!(split_into_chunks("Ala ma kota. Kot ma Alę.", 1000).len(), 1);
+    }
+
+    #[test]
+    fn text_that_fits_is_not_cut_early() {
+        let sentence = "To jest zdanie testowe o kocie w butach. ";
+        // 85–100% limitu: wcześniej osobna część na sam koniec tekstu.
+        let nearly_full = sentence.repeat(10_000 / 41);
+        assert!(nearly_full.trim().chars().count() > 9_900);
+        assert_eq!(split_into_chunks(&nearly_full, 10_000), [nearly_full.trim()]);
+        // Ostatnia część długiego tekstu też nie jest cięta, gdy się mieści.
+        let long = sentence.repeat(18_000 / 41);
+        let chunks = split_into_chunks(&long, 10_000);
+        assert_eq!(chunks.len(), 2);
+        assert_eq!(chunks.join(" "), long.trim());
+        // Co do znaku: tyle, ile limit, jest całością, znak więcej już nie.
+        let words = |n: usize| "aaaa ".repeat(18) + &"b".repeat(n);
+        assert_eq!(split_into_chunks(&words(10), 100).len(), 1);
+        assert_eq!(split_into_chunks(&words(11), 100).len(), 2);
+    }
+
+    #[test]
+    fn context_stays_the_same_for_the_whole_conversation() {
+        let long = exchange(&"ż".repeat(9000), &"ż".repeat(9000));
+        let question = "ż".repeat(MAX_QUESTION_CHARS);
+        for text in [&"ż".repeat(900), &"słowo. ".repeat(1_290), &"słowo. ".repeat(6_000)] {
+            let chunks = split_into_chunks(text, CHUNK_TOKENS * CHARS_PER_TOKEN);
+            let ctx = run_ctx("question", &chunks, true);
+            assert!(ctx <= SIDECAR_CTX_TOKENS);
+            for lang in ["pl", "en"] {
+                let is_pl = lang == "pl";
+                for history in [vec![], vec![long.clone(); 9]] {
+                    let earlier = history_text(&history, is_pl);
+                    for chunk in &chunks {
+                        let part = estimate_tokens(&question_chunk_prompt(&question, &earlier, is_pl, 1, 99)) + estimate_tokens(chunk);
+                        let last = estimate_tokens(system_prompt_for_mode("question", lang)) + estimate_tokens(&with_question(chunk, &question, &earlier, is_pl));
+                        assert!(ctx_for(part.max(last), OUTPUT_RESERVE_TOKENS) <= ctx, "{lang}, {} znaków", text.len());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn context_covers_every_mode() {
+        let chunk = "ż".repeat(CHUNK_TOKENS * CHARS_PER_TOKEN);
+        for mode in ["summary", "action_items", "cleanup"] {
+            for lang in ["pl", "en"] {
+                let prompt = estimate_tokens(system_prompt_for_mode(mode, lang)).max(estimate_tokens(&chunk_prompt(mode, lang == "pl", 1, 99)));
+                let ctx = run_ctx(mode, &[chunk.clone(), "koniec".into()], false);
+                assert!(ctx >= ctx_for(prompt + estimate_tokens(&chunk), output_reserve(mode, &chunk)), "{mode} {lang}");
+                assert!(ctx <= SIDECAR_CTX_TOKENS);
+            }
+        }
     }
 
     #[test]

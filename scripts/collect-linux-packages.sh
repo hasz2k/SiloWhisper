@@ -31,7 +31,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 for b in "${bins[@]}"; do install -m755 "$rel/$b" "$stage/$b"; done
 mkdir -p "$stage/resources"
-for d in fonts llama-libs vad; do cp -r "$ROOT/src-tauri/resources/$d" "$stage/resources/"; done
+for d in fonts licenses llama-libs vad; do cp -r "$ROOT/src-tauri/resources/$d" "$stage/resources/"; done
 cp "$ROOT/LICENSE" "$stage/"
 # Czy programy ruszają z samymi bibliotekami z paczki i z systemu.
 if ldd "$stage/silowhisper" | grep 'not found'; then echo "BŁĄD: brak bibliotek dla silowhisper" >&2; exit 1; fi

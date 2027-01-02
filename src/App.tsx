@@ -54,6 +54,7 @@ import {
   captureMixSupported,
   listAudioSources,
   startSystemCapture,
+  rescueInterruptedRecording,
   stopSystemCapture,
   liveSupported,
   startLive,
@@ -190,6 +191,23 @@ export default function App() {
   const [numSpeakers, setNumSpeakers] = useState("");
   /** Postęp pobierania modeli diaryzacji (null = nie trwa). */
   const [diarizeDownload, setDiarizeDownload] = useState<number | null>(null);
+  // Zapamiętany przełącznik przeżywa usunięcie modeli (np. nowa beta): bez modeli wyłączamy go,
+  // żeby ponowne włączenie je pobrało, zamiast błędu przy każdej transkrypcji.
+  useEffect(() => {
+    if (!diarizeEnabled) return;
+    listDiarizationModels()
+      .then((models) => {
+        if (models.some((m) => !m.installed)) {
+          setDiarizeEnabled(false);
+          try {
+            localStorage.setItem(DIARIZE_ENABLED_STORAGE_KEY, "0");
+          } catch {
+            // brak localStorage: wystarczy stan w pamięci
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
   /** Etap pracy: transkrypcja albo rozpoznawanie mówców (do etykiety paska postępu). */
   const [stage, setStage] = useState<"transcribe" | "diarize">("transcribe");
   /** Licencja Pro (null = wersja darmowa). */
@@ -205,6 +223,8 @@ export default function App() {
   const [speakersLimitMs, setSpeakersLimitMs] = useState<number | null>(null);
   /** Nazwa pliku wpisu otwartego z historii (gdy nie ma wybranego pliku). */
   const [historyName, setHistoryName] = useState<string | null>(null);
+  /** Plik nagrania otwartego z Historii. */
+  const [historyAudio, setHistoryAudio] = useState<string | null>(null);
   /** Zmienia się przy otwarciu wpisu z historii: panel AI startuje wtedy od zera. */
   const [viewKey, setViewKey] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
@@ -241,6 +261,8 @@ export default function App() {
   const [livePath, setLivePath] = useState<string | null>(null);
   /** Błąd nagrywania: widać go na ekranie transkrypcji i napisów, w odróżnieniu od błędów transkrypcji. */
   const [captureError, setCaptureError] = useState<string | null>(null);
+  /** Nazwa nagrania uratowanego po awarii; komunikat znika po zamknięciu. */
+  const [rescuedRecording, setRescuedRecording] = useState<string | null>(null);
   const [isStartingCapture, setIsStartingCapture] = useState(false);
 
   const [models, setModels] = useState<WhisperModelInfo[]>([]);
@@ -570,16 +592,24 @@ export default function App() {
     };
   }, []);
 
+  // Nagranie przerwane awarią ratujemy od razu po starcie, żeby komunikat nie czekał do następnego nagrania.
+  useEffect(() => {
+    rescueInterruptedRecording()
+      .then((name) => {
+        if (name) setRescuedRecording(name);
+      })
+      .catch((e) => console.warn("[rescue]", e));
+  }, []);
+
   async function handleStartCapture(withLive: boolean) {
     setError(null);
     setCaptureError(null);
     setIsStartingCapture(true);
     try {
-      if (captureMode === "mix") {
-        await startSystemCapture(systemSourceId, micSourceId);
-      } else {
-        await startSystemCapture(captureMode === "mic" ? micSourceId : systemSourceId);
-      }
+      const rescued = await (captureMode === "mix"
+        ? startSystemCapture(systemSourceId, micSourceId)
+        : startSystemCapture(captureMode === "mic" ? micSourceId : systemSourceId));
+      if (rescued) setRescuedRecording(rescued);
       setIsRecording(true);
       setRecordStartedAt(Date.now());
       setLivePath(null);
@@ -796,6 +826,7 @@ export default function App() {
       currentTaskId.current++;
       setSelectedId(null);
       setHistoryName(entry.file_name);
+      setHistoryAudio(entry.audio_path);
       setViewKey((k) => k + 1);
       transcript.load({
         text: entry.text,
@@ -1026,6 +1057,7 @@ export default function App() {
             model_id: parakeetInUse ? "parakeet-v3" : appleInUse ? "macos" : activeModelId,
             text: result.text,
             segments: result.segments,
+            audio_path: item.path,
           }).then((historyId) => {
             patchQueueItem(item.id, { historyId });
             transcript.attachHistory(item.id, historyId);
@@ -1302,6 +1334,14 @@ export default function App() {
               {t(queue.length > 1 && queue.some((i) => i.status === "waiting" || i.status === "cancelled") ? "queueCancelled" : "cancelled")}
             </Notice>
           )}
+          {rescuedRecording && (
+            <Notice
+              kind="warn"
+              action={<button type="button" className="btn btn--sm" onClick={() => setRescuedRecording(null)}>{t("recordingRescuedClose")}</button>}
+            >
+              {t("recordingRescued").replace("{name}", () => rescuedRecording)}
+            </Notice>
+          )}
           {captureError && <Notice kind="error">{captureError}</Notice>}
           {error && <Notice kind="error">{error}</Notice>}
 
@@ -1323,6 +1363,7 @@ export default function App() {
           {displayText || segments.length > 0 ? (
             <TranscriptionView
               name={selectedItem?.name ?? historyName ?? t("transcriptTitle")}
+              audio={selectedItem?.path ?? (historyName === null ? null : historyAudio)}
               text={displayText}
               segments={segments}
               speakerName={speakers.length > 0 ? speakerName : undefined}
@@ -1502,6 +1543,7 @@ export default function App() {
               activeLlmId={activeLlmId}
               onSelectLlm={selectLlm}
               onRefreshLlm={() => refreshLlmBackend()}
+              busy={locked}
             />
           </div>
         )}

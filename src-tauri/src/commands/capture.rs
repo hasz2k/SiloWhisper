@@ -54,6 +54,12 @@ pub fn live_files(state: &CaptureState) -> Vec<std::path::PathBuf> {
     platform::live_files(state)
 }
 
+/// Plik, do którego trafia trwające nagranie; własną nazwę dostaje po zatrzymaniu.
+fn capture_file() -> std::path::PathBuf {
+    super::recordings::dir().join("ai_transkrypt_capture.wav")
+}
+
+/// Zwraca nazwę uratowanego nagrania, jeśli poprzednie przerwała awaria.
 /// `mic_id` podane: nagrywanie mieszane (`source_id` to wtedy dźwięk systemowy).
 /// Asynchroniczna: przełączanie słuchawek Bluetooth trwa do kilku sekund i nie może zamrozić okna.
 #[tauri::command]
@@ -61,13 +67,35 @@ pub async fn start_system_capture(
     source_id: Option<String>,
     mic_id: Option<String>,
     state: State<'_, CaptureState>,
-) -> Result<(), String> {
-    // Ścieżki po przerwanym nagraniu mieszanym nie mogą przykleić się do nowego nagrania.
-    super::capture_mix::remove_tracks(&std::env::temp_dir().join("ai_transkrypt_capture.wav"));
+) -> Result<Option<String>, String> {
+    let rescued = rescue(&state)?;
     match mic_id {
         Some(mic) => platform::start_mixed_capture(source_id, mic, &state),
         None => platform::start_system_capture(source_id, state),
+    }?;
+    Ok(rescued)
+}
+
+/// Ratuje nagranie przerwane awarią i zwraca jego nazwę. Wołane przy starcie okna,
+/// żeby użytkownik dowiedział się od razu, a nie dopiero przy następnym nagraniu.
+#[tauri::command]
+pub async fn rescue_interrupted_recording(state: State<'_, CaptureState>) -> Result<Option<String>, String> {
+    rescue(&state)
+}
+
+fn rescue(state: &CaptureState) -> Result<Option<String>, String> {
+    let recording = capture_file();
+    let mut rescued = None;
+    // Gdy nagrywanie trwa, plik jest w użyciu, a start i tak skończy się błędem.
+    if live_files(state).is_empty() {
+        if let Some(saved) = super::capture_mix::rescue_interrupted(&recording)? {
+            eprintln!("[capture] przerwane nagranie zachowane: {}", saved.display());
+            rescued = saved.file_name().map(|n| n.to_string_lossy().into_owned());
+        }
+        // Ścieżki po przerwanym nagraniu mieszanym nie mogą przykleić się do nowego nagrania.
+        super::capture_mix::remove_tracks(&recording);
     }
+    Ok(rescued)
 }
 
 /// `file_stem` podane: nagranie dostaje niepowtarzalną nazwę `<file_stem>.wav`,

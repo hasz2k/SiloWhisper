@@ -6,6 +6,7 @@ import {
   activeLlmLabel,
   cancelSummary,
   copyToClipboard,
+  Exchange,
   exportTxt,
   LlmBackendStatus,
   MAX_QUESTION_CHARS,
@@ -32,6 +33,15 @@ const STICK_THRESHOLD_PX = 40;
 function renderMarkdown(md: string): string {
   const html = marked.parse(md, { async: false, gfm: true, breaks: true }) as string;
   return DOMPurify.sanitize(html, { USE_PROFILES: { html: true } });
+}
+
+/** Wymiana w rozmowie: `model` do oznaczenia AI, `preview` = wynik tylko z początku tekstu. */
+type Answered = Exchange & { model: string | null; preview: boolean };
+
+/** Odpowiedź w rozmowie; osobno, żeby strumień nowej odpowiedzi nie przeliczał Markdownu starszych. */
+function Answer({ markdown }: { markdown: string }) {
+  const html = useMemo(() => renderMarkdown(markdown), [markdown]);
+  return <div className="ai-output__md" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 type Status = "idle" | "running" | "done" | "error" | "cancelled";
@@ -88,11 +98,13 @@ export function AiSummaryPanel({
   const [lengthPercent, setLengthPercent] = useState<number | null>(null);
   const [backendLabel, setBackendLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  // Co właśnie skopiowano: wynik albo numer odpowiedzi w rozmowie.
+  const [copied, setCopied] = useState<"output" | number | null>(null);
   const [progress, setProgress] = useState<SummaryProgressPayload | null>(null);
   const [showManager, setShowManager] = useState(false);
-  // „Własne pytanie”: treść pola i pytanie, na które odpowiada bieżący wynik.
+  // „Własne pytanie”: treść pola, zakończone wymiany i pytanie, na które model właśnie odpowiada.
   const [question, setQuestion] = useState("");
+  const [exchanges, setExchanges] = useState<Answered[]>([]);
   const [askedQuestion, setAskedQuestion] = useState<string | null>(null);
 
   // Zdarzenia przychodzą asynchronicznie — ref + run_id, żeby listener nie łapał
@@ -101,18 +113,18 @@ export function AiSummaryPanel({
   const outputRef = useRef<HTMLDivElement>(null);
   // Auto-przewijanie aktywne, dopóki użytkownik sam nie przewinie w górę.
   const stickToBottomRef = useRef(true);
-  // Wynik z pytaniem na górze: tak trafia też do notatki, schowka i pliku.
-  const questionLabel = t("aiQuestionLabel");
-  const fullOutput = useMemo(
-    () => (askedQuestion && output ? `**${questionLabel}:** ${askedQuestion}\n\n${output}` : output),
-    [askedQuestion, output, questionLabel]
-  );
-  const renderedOutput = useMemo(() => renderMarkdown(fullOutput), [fullOutput]);
+  // Pytanie nad odpowiedzią: tak trafia do notatki, schowka i pliku.
+  const withQuestion = (e: Exchange) => `**${t("aiQuestionLabel")}:** ${e.question}\n\n${e.answer}`;
+  const renderedOutput = useMemo(() => renderMarkdown(output), [output]);
   const taskIdRef = useRef(0);
 
   const isRunning = status === "running";
   const hasBackend = !!backend?.active_backend;
   const active = activeLlmLabel(backend);
+  const asking = mode === "question";
+  // Streszczenie nie miesza się z rozmową: w trybie pytania widać tylko rozmowę.
+  const showOutput = !asking && !!output;
+  const lastExchange = exchanges.length > 0 ? exchanges[exchanges.length - 1] : null;
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -151,6 +163,7 @@ export function AiSummaryPanel({
 
   // Nowa transkrypcja = stary wynik AI jest nieaktualny.
   useEffect(() => {
+    setExchanges([]);
     if (runningRef.current) return;
     setOutput("");
     setPreviewed(false);
@@ -162,11 +175,11 @@ export function AiSummaryPanel({
   }, [text]);
 
   const trimmedQuestion = question.trim();
-  const needsQuestion = mode === "question" && !trimmedQuestion;
+  const needsQuestion = asking && !trimmedQuestion;
 
   async function handleRun() {
     if (needsQuestion) return;
-    const asked = mode === "question" ? trimmedQuestion : null;
+    const asked = asking ? trimmedQuestion : null;
     const taskId = ++taskIdRef.current;
     setAskedQuestion(asked);
     runningRef.current = true;
@@ -176,18 +189,27 @@ export function AiSummaryPanel({
     setLengthPercent(null);
     setBackendLabel(null);
     setError(null);
-    setCopied(false);
+    setCopied(null);
     setProgress(null);
     stickToBottomRef.current = true;
 
     // Model mógł się zmienić (np. Ollama wyłączona) — odśwież etykietę.
     onRefreshBackend();
     try {
-      const result = await summarizeTranscript(taskId, text, mode, language, activeLlmId, llmDevice, asked ?? undefined);
+      const result = await summarizeTranscript(taskId, text, mode, language, activeLlmId, llmDevice, asked ?? undefined,
+        asked ? exchanges.map(({ question, answer }) => ({ question, answer })) : undefined);
       if (taskIdRef.current !== taskId) return;
       // Pełny wynik z backendu jest źródłem prawdy (na wypadek zgubionych zdarzeń).
-      setOutput(result.text);
-      setPreviewed(result.preview);
+      if (asked) {
+        const answered = { question: asked, answer: result.text, model: result.model, preview: result.preview };
+        setExchanges((prev) => [...prev, answered]);
+        setQuestion("");
+        setOutput("");
+        setAskedQuestion(null);
+      } else {
+        setOutput(result.text);
+        setPreviewed(result.preview);
+      }
       setLengthPercent(result.cleanup_percent);
       setStatus("done");
       onProUsed?.();
@@ -195,6 +217,7 @@ export function AiSummaryPanel({
       if (taskIdRef.current !== taskId) return;
       setStatus("error");
       setError(e?.message ?? String(e));
+      dropUnfinished(asked);
     } finally {
       if (taskIdRef.current === taskId) runningRef.current = false;
     }
@@ -207,6 +230,19 @@ export function AiSummaryPanel({
     }
   }, [renderedOutput, isRunning]);
 
+  // Gotowa odpowiedź dostaje przyciski pod spodem: pokaż je, jeśli użytkownik był na końcu.
+  useEffect(() => {
+    const el = outputRef.current;
+    if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [exchanges]);
+
+  /** Niedokończona odpowiedź nie trafia do rozmowy; pytanie zostaje w polu. */
+  function dropUnfinished(asked: string | null) {
+    if (!asked) return;
+    setOutput("");
+    setAskedQuestion(null);
+  }
+
   function handleOutputScroll() {
     const el = outputRef.current;
     if (!el) return;
@@ -218,6 +254,7 @@ export function AiSummaryPanel({
     taskIdRef.current++;
     runningRef.current = false;
     setStatus("cancelled");
+    dropUnfinished(askedQuestion);
     try {
       await cancelSummary();
     } catch (e) {
@@ -227,19 +264,23 @@ export function AiSummaryPanel({
 
   const aiTexts = { aiGenerated: t("aiGenerated") };
 
-  async function handleCopy() {
+  async function handleCopy(what: "output" | number, content: string, model: string | null) {
     try {
-      await copyToClipboard(withAiLabel(fullOutput, aiTexts, backendLabel));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      await copyToClipboard(withAiLabel(content, aiTexts, model));
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1500);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
   }
 
+  // Eksport całej rozmowy podaje wszystkie użyte modele.
+  const conversationModels = [...new Set(exchanges.map((e) => e.model).filter(Boolean))].join(", ") || null;
+
   async function handleExport() {
+    const content = asking ? exchanges.map(withQuestion).join("\n\n") : output;
     try {
-      await exportTxt(withAiLabel(fullOutput, aiTexts, backendLabel), `${baseName}-${mode}.txt`);
+      await exportTxt(withAiLabel(content, aiTexts, asking ? conversationModels : backendLabel), `${baseName}-${mode}.txt`);
     } catch (e: any) {
       setError(e?.message ?? String(e));
     }
@@ -273,17 +314,28 @@ export function AiSummaryPanel({
           ]}
         />
         <span className="toolbar__space" />
-        {output && !isRunning && (
+        {showOutput && !isRunning && (
           <>
             {onToNote && (
-              <button type="button" className="btn btn--ghost" disabled={disabled} onClick={() => onToNote(fullOutput, backendLabel)}>
+              <button type="button" className="btn btn--ghost" disabled={disabled} onClick={() => onToNote(output, backendLabel)}>
                 <Icon name="note" size={16} />
                 {t("noteFromAi")}
               </button>
             )}
-            <button type="button" className="btn btn--ghost" onClick={handleCopy}>
-              <Icon name={copied ? "check" : "copy"} size={16} />
-              {t(copied ? "aiCopied" : "aiCopy")}
+            <button type="button" className="btn btn--ghost" onClick={() => handleCopy("output", output, backendLabel)}>
+              <Icon name={copied === "output" ? "check" : "copy"} size={16} />
+              {t(copied === "output" ? "aiCopied" : "aiCopy")}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={handleExport}>
+              <Icon name="download" size={16} />
+              {t("aiExport")}
+            </button>
+          </>
+        )}
+        {asking && lastExchange && !isRunning && (
+          <>
+            <button type="button" className="btn btn--ghost" disabled={disabled} onClick={() => { setExchanges([]); setStatus("idle"); setError(null); }}>
+              {t("aiNewConversation")}
             </button>
             <button type="button" className="btn btn--ghost" onClick={handleExport}>
               <Icon name="download" size={16} />
@@ -296,7 +348,7 @@ export function AiSummaryPanel({
         </button>
         {!isRunning ? (
           <button type="button" className="btn btn--accent" disabled={disabled || !text || !hasBackend || needsQuestion} onClick={handleRun}>
-            {t("aiRun")}
+            {t(asking ? "aiAsk" : "aiRun")}
           </button>
         ) : (
           <button type="button" className="btn" onClick={handleCancel}>
@@ -305,29 +357,10 @@ export function AiSummaryPanel({
         )}
       </div>
 
-      {mode === "question" && (
-        <input
-          type="text"
-          className="input"
-          aria-label={t("aiModeQuestion")}
-          placeholder={t("aiQuestionPlaceholder")}
-          maxLength={MAX_QUESTION_CHARS}
-          value={question}
-          disabled={disabled || isRunning}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            // Enter uruchamia pytanie; podczas pisania polskich znaków przez IME nie.
-            if (e.key === "Enter" && !e.nativeEvent.isComposing && text && hasBackend && !disabled) {
-              e.preventDefault();
-              handleRun();
-            }
-          }}
-          autoFocus
-        />
-      )}
-
       {!isRunning && proStatus?.limits && !proStatus.pro && (
-        <div className="hint">{proHint(t, proStatus.summarize_left, "proPreviewSummary")}</div>
+        <div className="hint">
+          {asking && lastExchange && !lastExchange.preview ? t("aiFollowUpFree") : proHint(t, proStatus.summarize_left, "proPreviewSummary")}
+        </div>
       )}
 
       {isRunning && (
@@ -352,7 +385,38 @@ export function AiSummaryPanel({
 
       {error && <Notice kind="error">{error}</Notice>}
 
-      {(output || isRunning) && (
+      {asking && (lastExchange || askedQuestion) && (
+        <div ref={outputRef} className="ai-output" onScroll={handleOutputScroll}>
+          <ul className="conversation" aria-label={t("aiConversationLabel")}>
+            {exchanges.map((e, i) => (
+              <li key={i}>
+                <p className="conversation__question">{e.question}</p>
+                <Answer markdown={e.answer} />
+                <div className="conversation__actions">
+                  {onToNote && (
+                    <button type="button" className="btn btn--ghost btn--sm" disabled={disabled} onClick={() => onToNote(withQuestion(e), e.model)}>
+                      <Icon name="note" size={14} />
+                      {t("noteFromAi")}
+                    </button>
+                  )}
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => handleCopy(i, withQuestion(e), e.model)}>
+                    <Icon name={copied === i ? "check" : "copy"} size={14} />
+                    {t(copied === i ? "aiCopied" : "aiCopy")}
+                  </button>
+                </div>
+              </li>
+            ))}
+            {askedQuestion && (
+              <li>
+                <p className="conversation__question">{askedQuestion}</p>
+                {output ? <Answer markdown={output} /> : <div className="ai-output__placeholder">{t("aiOutputPlaceholder")}</div>}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+
+      {!asking && (output || isRunning) && (
         <div
           ref={outputRef}
           className="ai-output"
@@ -369,17 +433,41 @@ export function AiSummaryPanel({
         </div>
       )}
 
-      {lengthPercent !== null && !isRunning && output && (
+      {asking && (
+        <input
+          type="text"
+          className="input"
+          aria-label={t("aiModeQuestion")}
+          placeholder={t(lastExchange ? "aiFollowUpPlaceholder" : "aiQuestionPlaceholder")}
+          maxLength={MAX_QUESTION_CHARS}
+          value={question}
+          disabled={disabled}
+          readOnly={isRunning}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter uruchamia pytanie; podczas pisania polskich znaków przez IME nie.
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && text && hasBackend && !disabled && !isRunning) {
+              e.preventDefault();
+              handleRun();
+            }
+          }}
+          autoFocus
+        />
+      )}
+
+      {lengthPercent !== null && !isRunning && showOutput && (
         <Notice kind="warn">{t(lengthPercent < 100 ? "cleanupShortened" : "cleanupLengthened").replace("{n}", String(lengthPercent))}</Notice>
       )}
 
-      {previewed && !isRunning && output && (
+      {(asking ? lastExchange?.preview : previewed && output) && !isRunning && (
         <div className="hint">
           {t("summaryPreviewed")} {onHaveKey && <ProUpsell onHaveKey={onHaveKey} />}
         </div>
       )}
 
-      {!isRunning && output && <div className="hint">{aiNotice(aiTexts, backendLabel)}</div>}
+      {!isRunning && (asking ? lastExchange : output) && (
+        <div className="hint">{aiNotice(aiTexts, asking ? conversationModels : backendLabel)}</div>
+      )}
 
       {showManager && (
         <ModelManager

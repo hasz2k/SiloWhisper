@@ -40,7 +40,13 @@ pub fn run() {
     let context = tauri::generate_context!();
     #[cfg(target_os = "linux")]
     linux_icon::setup(&context.package_info().name, &context.config().identifier);
-    let builder = tauri::Builder::default();
+    // Pierwsza wtyczka: drugie uruchomienie kończy się, zanim ruszy pliki trwającego nagrania, i pokazuje otwarte okno.
+    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
     // Wersja z Microsoft Store (MSIX, `scripts/build-windows-msix.ps1`): aktualizuje ją Sklep, własny updater jest wyłączony.
     let builder = if STORE_BUILD { builder } else { builder.plugin(tauri_plugin_updater::Builder::new().build()) };
     #[cfg(target_os = "macos")]
@@ -65,6 +71,12 @@ pub fn run() {
         .manage(CaptureState::default())
         .manage(commands::live::LiveState::default())
         .manage(SummarizeState::default())
+        .manage(commands::link::LinkState::default())
+        .manage(commands::playback::PlaybackState::default())
+        .setup(|app| {
+            commands::recordings::init(app.handle());
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -102,9 +114,17 @@ pub fn run() {
             commands::license::license_remove,
             commands::model::download_model,
             commands::model::delete_model,
+            commands::link::download_link,
+            commands::link::cancel_link_download,
+            commands::playback::playback_play,
+            commands::playback::playback_stop,
+            commands::recordings::recordings_info,
+            commands::recordings::recordings_delete,
+            commands::recordings::recordings_open,
             commands::capture::capture_supported,
             commands::capture::list_audio_sources,
             commands::capture::start_system_capture,
+            commands::capture::rescue_interrupted_recording,
             commands::capture::stop_system_capture,
             commands::capture::capture_mix_supported,
             commands::capture::live_supported,

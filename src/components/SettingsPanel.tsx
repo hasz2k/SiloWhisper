@@ -13,6 +13,7 @@ import {
 } from "../lib/tauri";
 import { Notice, Switch } from "./controls";
 import { ModelManager } from "./ModelManager";
+import { RecordingsCard } from "./RecordingsCard";
 import { formatGb } from "./ModelFit";
 
 type Props = {
@@ -45,6 +46,8 @@ type Props = {
   activeLlmId: string | undefined;
   onSelectLlm: (id: string) => void;
   onRefreshLlm: () => void;
+  /** Trwa nagrywanie albo transkrypcja: nagrań nie wolno wtedy usuwać. */
+  busy: boolean;
 };
 
 /** Ekran ustawień: modele, karta graficzna albo procesor, słownik i język programu. */
@@ -276,6 +279,8 @@ export function SettingsPanel(p: Props) {
             {p.engine === "apple" && <Notice kind="warn">{t("engineAppleNoVocabulary")}</Notice>}
             {p.engine === "parakeet" && <Notice kind="warn">{t("parakeetNoVocabulary")}</Notice>}
           </section>
+
+          <RecordingsCard busy={p.busy} />
 
           <section className="card settings__card" aria-labelledby="set-program">
             <h2 id="set-program">{t("settingsProgram")}</h2>

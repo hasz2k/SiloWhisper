@@ -14,6 +14,8 @@ target="$PWD/src-tauri/target/release"
 rm -rf "$target"/bundle/appimage/*Beta*
 # linuxdeploy (AppImage) szuka bibliotek llama-server w systemie, a one są w resources/llama-libs.
 export LD_LIBRARY_PATH="$PWD/src-tauri/resources/llama-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Nowy shaderc odrzuca część shaderów whisper.cpp (opis w środku).
+export PATH="$PWD/scripts/glslc-fix:$PATH"
 export GGML_NATIVE=OFF APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1
 npm run tauri build -- --bundles appimage --config '{
   "productName": "SiloWhisper Beta",

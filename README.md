@@ -8,13 +8,13 @@
 
 **[silowhisper.com](https://silowhisper.com)** · [Download](https://silowhisper.com/#install) · [Pricing](https://silowhisper.com/pricing/) · [Strona po polsku](https://silowhisper.com/pl/)
 
-[![Version](https://img.shields.io/badge/version-0.5.3-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
+[![Version](https://img.shields.io/badge/version-0.6.0-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Windows%20(x64)-lightgrey.svg)](#-installation)
 
 [English](#-english) · [Polski](#-polski) · [Deutsch](#-deutsch)
 
-**🆕 0.5.3:** [Transcript editor · notes · your own question](#whats-new-in-053) · [Nowości](#nowości-w-053) · [Neuigkeiten](#neu-in-053)
+**🆕 0.6.0:** [Click a word to hear it · keep asking · more formats](#whats-new-in-060) · [Nowości](#nowości-w-060) · [Neuigkeiten](#neu-in-060)
 
 ![SiloWhisper: live captions with translation](docs/img/live-captions.webp)
 
@@ -26,7 +26,7 @@
 
 ### Table of contents
 
-- [What's new in 0.5.3](#whats-new-in-053)
+- [What's new in 0.6.0](#whats-new-in-060)
 - [Why SiloWhisper?](#why-silowhisper)
 - [Free version and Pro](#free-version-and-pro)
 - [Features](#-features)
@@ -40,23 +40,28 @@
 - [Reporting bugs](#-reporting-bugs)
 - [License](#-license)
 
-### What's new in 0.5.3
+### What's new in 0.6.0
 
-| ✏️ Transcript editor | 📝 Notes | 💬 Ask your own question |
+| 🔊 Click a word to hear it | 💬 Keep asking | 🎞️ More formats |
 |---|---|---|
-| Correct the text in the app instead of in Word. Split and join fragments, change the speaker, undo a change or restore the original. Your corrections go into the export too. | One note for each recording, with headings, lists, bold, italic and underline. You can add an answer from the AI assistant to it. Export to PDF, DOCX or TXT. | Type a question about the open recording and the AI assistant answers from the transcript. It uses the same free trial as the other assistant functions. |
+| Open a transcript in the “With time” view and click a word. The recording plays from that place, so you can check a name or a number right away. | After your own question you can ask follow-up questions about the same recording. The whole conversation counts as one free use. | Voice messages in Opus, iPhone videos in MOV and browser recordings in WEBM now open too. The app accepts 19 file extensions. |
 
 **Also in this version**
 
-- **Corrections and notes are saved in History.** Open a recording from History and continue where you stopped. The editor and notes have no limit in the free version.
-- **Less invented text in live captions** at the start, when the language is detected automatically.
-- **A warning when text cleanup made the text much longer**, not only when it shortened it.
+- **An interrupted recording is not lost.** If the app or the computer stops during a recording, the app keeps the file and tells you about it at the next start.
+- **A folder for your recordings.** Recordings made in the app stay on your computer until you delete them. Settings show how much space they take.
+- **Transcription from a file address.** Paste a direct link to an audio or video file, for example a podcast MP3. Pages such as YouTube do not work.
+- **History order:** newest, recently used or by name.
+- **Faster answers with Ollama.** In our test on a Mac with an M1 chip, an answer that took about a minute now takes 25 seconds.
+- **One running copy.** Starting the app again brings the open window to the front, so a second copy cannot disturb a recording.
 
 ### Why SiloWhisper?
 
 SiloWhisper is an open-source desktop app for **offline transcription** and **meeting notes**. It turns recordings, video files, system audio and your microphone into text with **Whisper**, and a **local LLM** writes summaries and action items. There is no cloud, no account and no upload. It is a private, offline alternative to Otter.ai, MacWhisper and Granola.
 
 Most transcription tools send your recordings to someone else's server. SiloWhisper runs **whisper.cpp** (via `whisper-rs`) directly on your machine, so interviews, meetings and lectures stay on your computer. It uses **Vulkan** (with a CPU fallback) on Linux and Windows and **Metal** on macOS for hardware acceleration. You do not need CUDA, Python, PyTorch, a subscription or API keys. An optional offline **AI assistant** turns transcripts into summaries, action items or a cleaned-up text, also without leaving your computer.
+
+**Guides:** [offline transcription](https://silowhisper.com/offline-transcription/) · [interviews](https://silowhisper.com/interview-transcription/) · [SRT subtitles](https://silowhisper.com/srt-subtitles/) · [lectures](https://silowhisper.com/lecture-transcription/) · [Parakeet](https://silowhisper.com/parakeet-transcription/) · [Otter.ai alternative](https://silowhisper.com/otter-alternative/) · [MacWhisper for Windows](https://silowhisper.com/macwhisper-for-windows/)
 
 ### Free version and Pro
 
@@ -81,7 +86,7 @@ Recordings under 3 minutes, short texts, errors and cancelled tasks do not use u
 | 🦜 **Parakeet engine (optional)** | An alternative to Whisper for computers without a strong graphics card. **NVIDIA Parakeet TDT 0.6B v3** runs on the processor and knows 25 European languages. In our tests it made fewer mistakes than Whisper Small and ran faster on the processor. One 640 MB download, chosen in Settings. The vocabulary does not work with it, and live captions stay with Whisper. |
 | 🤖 **Offline AI assistant** | **Summary**, **Decisions & action items** and **Text cleanup** for any transcript, streamed live. Runs on a bundled **llama.cpp** (`llama-server`) with GGUF models (**Qwen 2.5** 3B / 7B, Polish **Bielik** 4.5B / 11B), or on your local **Ollama** if it is running. Export the result to **Markdown/TXT** or **PDF**. |
 | 💬 **Live captions (test)** | Captions from the microphone or the computer's sound, with optional translation into Polish, English or German by a local AI model. |
-| 🎞️ **Wide format support** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, decoded and resampled to 16 kHz mono in pure Rust. |
+| 🎞️ **Wide format support** | `.mp3` `.wav` `.m4a` `.ogg` `.opus` `.flac` `.aac` `.mp4` `.mov` `.mkv` `.webm` `.m4v` `.3gp` `.m4b` `.oga` `.mka` `.aiff` `.aif` `.caf`. AVI, WMA, AMR, TS and 5.1 sound do not work. |
 | ⏱️ **Timestamps & multi-format export** | Timestamped transcript view and export to **TXT**, **SRT**, **VTT**, **DOCX** or **PDF** (full Unicode / Polish diacritics support). |
 | 🗣️ **Speaker recognition** | Labels who is speaking, fully offline. Two small models are downloaded the first time you turn it on. When you record microphone and system audio together, your voice and the other side are labeled separately. |
 | 📚 **History, queue & vocabulary** | Searchable transcript history stored on your computer, a queue for many files or a whole folder, and a vocabulary for names and terms. |
@@ -104,7 +109,7 @@ Recordings under 3 minutes, short texts, errors and cancelled tasks do not use u
 ### FAQ
 
 **Does SiloWhisper send my audio to the cloud?**
-No. Transcription (whisper.cpp) and the AI assistant (llama.cpp or your local Ollama) run on your computer. The internet is used only to download the app and the models you choose, and at startup to check GitHub for a new version (no recordings or transcripts are sent).
+No. Transcription (whisper.cpp) and the AI assistant (llama.cpp or your local Ollama) run on your computer. The internet is used only to download the app, the models you choose and a file from an address you enter, and at startup to check GitHub for a new version (no recordings or transcripts are sent).
 
 **Which languages does it support?**
 The interface is in English, Polish and German. For the recording you choose one of 17 languages or Auto: Polish, English, German, Spanish, French, Italian, Portuguese, Dutch, Czech, Slovak, Ukrainian, Romanian, Hungarian, Swedish, Danish, Norwegian and Turkish.
@@ -119,7 +124,7 @@ Transcription, recording, live captions and export are free, without a limit. Sp
 
 > Available for **Linux**, **macOS (Apple Silicon)** and, from **v0.4.0**, **Windows (x64)**.
 
-Download the latest release (**v0.5.3**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Download the latest release (**v0.6.0**) from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -138,27 +143,27 @@ Tested on CachyOS / Arch, Debian and Fedora.
 **Tarball (x86_64, any distro):**
 
 ```bash
-tar -xzf silowhisper-0.5.3-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.6.0-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.3_amd64.AppImage
-./SiloWhisper_0.5.3_amd64.AppImage
+chmod +x SiloWhisper_0.6.0_amd64.AppImage
+./SiloWhisper_0.6.0_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.3_amd64.deb
+sudo apt install ./SiloWhisper_0.6.0_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.6.0-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -166,7 +171,7 @@ sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
 **Requirements:**
 - **macOS 13.0 (Ventura)** or later on **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. The built-in AI assistant needs macOS 13.3 or later.
 
-Download `SiloWhisper_0.5.3_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
+Download `SiloWhisper_0.6.0_aarch64.dmg` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, drag **SiloWhisper.app** to `/Applications`, and run:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -193,7 +198,7 @@ Tested on Windows 10 and Windows 11 (x64) with an AMD Radeon RX 5500 XT.
 
 **Installation:**
 
-1. Download `SiloWhisper_0.5.3_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Download `SiloWhisper_0.6.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
 3. Start **SiloWhisper** from the Start menu.
 
@@ -333,6 +338,11 @@ SiloWhisper follows an **Open Core** model: the core desktop app stays free and 
   - [x] Correct the transcript in the app, with corrections saved in History
   - [x] One formatted note per recording, export to PDF, DOCX and TXT
   - [x] Your own question to the AI assistant about a recording
+- [x] **Phase 10 — v0.6.0: Playback & conversation**
+  - [x] Playback from a clicked word
+  - [x] Follow-up questions about a recording
+  - [x] Opus, WEBM, MOV and more formats
+  - [x] Rescue of interrupted recordings and a recordings folder
 
 ### 🐛 Reporting bugs
 
@@ -352,7 +362,7 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 
 ### Spis treści
 
-- [Nowości w 0.5.3](#nowości-w-053)
+- [Nowości w 0.6.0](#nowości-w-060)
 - [Dlaczego SiloWhisper?](#dlaczego-silowhisper)
 - [Wersja darmowa i Pro](#wersja-darmowa-i-pro)
 - [Funkcje](#-funkcje)
@@ -364,21 +374,26 @@ The optional Parakeet speech model is [parakeet-tdt-0.6b-v3](https://huggingface
 - [Zgłaszanie błędów](#-zgłaszanie-błędów)
 - [Licencja](#-licencja)
 
-### Nowości w 0.5.3
+### Nowości w 0.6.0
 
-| ✏️ Edytor transkrypcji | 📝 Notatki | 💬 Własne pytanie |
+| 🔊 Kliknij słowo i posłuchaj | 💬 Dopytuj dalej | 🎞️ Więcej formatów |
 |---|---|---|
-| Poprawiasz tekst w programie, a nie w Wordzie. Możesz dzielić i łączyć fragmenty, zmienić mówcę, cofnąć zmianę albo przywrócić oryginał. Poprawki trafiają też do eksportu. | Jedna notatka do każdego nagrania, z nagłówkami, listami, pogrubieniem, kursywą i podkreśleniem. Możesz do niej dodać odpowiedź asystenta AI. Eksport do PDF, DOCX i TXT. | Wpisujesz pytanie do otwartego nagrania, a asystent AI odpowiada na podstawie transkrypcji. Korzysta z tej samej darmowej próby co inne funkcje asystenta. |
+| Otwórz transkrypcję w widoku „Z czasem” i kliknij słowo. Nagranie zagra od tego miejsca, więc od razu sprawdzisz nazwisko albo liczbę. | Po własnym pytaniu możesz dopytywać o to samo nagranie. Cała rozmowa liczy się jako jedno darmowe użycie. | Program otwiera też głosówki Opus, filmy MOV z iPhone'a i nagrania WEBM z przeglądarki. Przyjmuje 19 rozszerzeń plików. |
 
 **Także w tej wersji**
 
-- **Poprawki i notatki zapisują się w Historii.** Otwórz nagranie z Historii i pracuj dalej. Edytor i notatki nie mają limitu w darmowej wersji.
-- **Mniej zmyślonego tekstu na początku napisów na żywo**, gdy program sam wykrywa język.
-- **Ostrzeżenie, gdy redakcja mocno wydłużyła tekst**, a nie tylko gdy go skróciła.
+- **Przerwane nagranie nie przepada.** Gdy program albo komputer wyłączy się w trakcie nagrywania, program zachowa plik i powie o tym przy następnym uruchomieniu.
+- **Folder na nagrania.** Nagrania zrobione w programie zostają na komputerze, dopóki ich nie usuniesz. W Ustawieniach widać, ile zajmują miejsca.
+- **Transkrypcja z adresu pliku.** Wklej bezpośredni adres pliku audio lub wideo, na przykład MP3 z podcastem. Strony takie jak YouTube nie działają.
+- **Kolejność w Historii:** najnowsze, ostatnio używane albo według nazwy.
+- **Szybsze odpowiedzi z Ollamą.** W naszym teście na Macu z układem M1 odpowiedź, która zajmowała około minuty, zajmuje teraz 25 sekund.
+- **Jedna uruchomiona kopia.** Ponowne uruchomienie pokazuje otwarte okno, więc druga kopia nie zakłóci nagrywania.
 
 ### Dlaczego SiloWhisper?
 
 Większość narzędzi do transkrypcji wysyła nagrania na cudzy serwer. SiloWhisper uruchamia **whisper.cpp** (przez `whisper-rs`) bezpośrednio na Twoim komputerze, więc wywiady, spotkania i wykłady nigdzie nie wychodzą. Akceleracja sprzętowa działa natywnie przez **Vulkan** (z awaryjnym trybem CPU) na Linuxie i Windows oraz **Metal** na macOS, więc nie potrzebujesz CUDA, Pythona, PyTorcha, subskrypcji ani kluczy API. Opcjonalny **asystent AI** działa offline i robi z transkrypcji streszczenie, listę zadań albo zredagowany tekst, też bez wysyłania czegokolwiek z komputera.
+
+**Poradniki:** [transkrypcja offline](https://silowhisper.com/pl/transkrypcja-offline/) · [wywiady](https://silowhisper.com/pl/transkrypcja-wywiadu/) · [napisy SRT](https://silowhisper.com/pl/napisy-srt/) · [wykłady](https://silowhisper.com/pl/transkrypcja-wykladow/) · [Parakeet po polsku](https://silowhisper.com/pl/parakeet-po-polsku/) · [alternatywa dla Otter.ai](https://silowhisper.com/pl/alternatywa-otter/) · [MacWhisper na Windows](https://silowhisper.com/pl/macwhisper-na-windows/)
 
 ### Wersja darmowa i Pro
 
@@ -403,7 +418,7 @@ Nagrania krótsze niż 3 minuty, krótkie teksty, błędy i przerwane zadania ni
 | 🦜 **Silnik Parakeet (opcja)** | Zamiast Whispera, dla komputerów bez mocnej karty graficznej. **NVIDIA Parakeet TDT 0.6B v3** działa na procesorze i zna 25 języków europejskich. W naszych testach mylił się mniej niż Whisper Small i działał szybciej na procesorze. Jedno pobranie (640 MB), wybór w Ustawieniach. Słownik z nim nie działa, a napisy na żywo nadal robi Whisper. |
 | 🤖 **Asystent AI offline** | **Streszczenie**, **Decyzje i zadania** oraz **Redakcja tekstu** dla każdej transkrypcji, z odpowiedzią na żywo. Działa na wbudowanym **llama.cpp** (`llama-server`) z modelami GGUF (**Qwen 2.5** 3B / 7B, polski **Bielik** 4.5B / 11B) albo na Twojej lokalnej **Ollamie**, jeśli jest uruchomiona. Wynik eksportujesz do **Markdown/TXT** lub **PDF**. |
 | 💬 **Napisy na żywo (test)** | Napisy z mikrofonu albo z dźwięku komputera, z opcjonalnym tłumaczeniem na polski, angielski lub niemiecki przez lokalny model AI. |
-| 🎞️ **Wiele formatów** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, dekodowanie i resampling do 16 kHz mono w czystym Ruście. |
+| 🎞️ **Wiele formatów** | `.mp3` `.wav` `.m4a` `.ogg` `.opus` `.flac` `.aac` `.mp4` `.mov` `.mkv` `.webm` `.m4v` `.3gp` `.m4b` `.oga` `.mka` `.aiff` `.aif` `.caf`. AVI, WMA, AMR, TS i dźwięk 5.1 nie działają. |
 | ⏱️ **Znaczniki czasu i eksport wieloformatowy** | Podgląd transkrypcji ze znacznikami czasu i eksport do **TXT**, **SRT**, **VTT**, **DOCX** lub **PDF** (z pełną obsługą polskich znaków). |
 | 🗣️ **Rozpoznawanie mówców** | Podpisuje, kto mówi, w pełni offline. Dwa małe modele pobierają się przy pierwszym włączeniu. Gdy nagrywasz mikrofon i dźwięk systemowy naraz, Twój głos i druga strona są podpisane osobno. |
 | 📚 **Historia, kolejka i słownik** | Historia transkrypcji z wyszukiwaniem, zapisana na Twoim komputerze, kolejka wielu plików lub całego folderu oraz słownik nazw i terminów. |
@@ -416,7 +431,7 @@ Nagrania krótsze niż 3 minuty, krótkie teksty, błędy i przerwane zadania ni
 
 > Dostępne dla systemów **Linux**, **macOS (Apple Silicon)** oraz, od wersji **v0.4.0**, **Windows (x64)**.
 
-Pobierz najnowsze wydanie (**v0.5.3**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+Pobierz najnowsze wydanie (**v0.6.0**) z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 
 #### 🐧 Linux
 
@@ -435,27 +450,27 @@ Testowane na CachyOS / Arch, Debianie i Fedorze.
 **Archiwum (x86_64, dowolna dystrybucja):**
 
 ```bash
-tar -xzf silowhisper-0.5.3-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.6.0-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.3_amd64.AppImage
-./SiloWhisper_0.5.3_amd64.AppImage
+chmod +x SiloWhisper_0.6.0_amd64.AppImage
+./SiloWhisper_0.6.0_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.3_amd64.deb
+sudo apt install ./SiloWhisper_0.6.0_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.6.0-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -463,7 +478,7 @@ sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
 **Wymagania:**
 - **macOS 13.0 (Ventura)** lub nowszy na **Apple Silicon (`arm64` — M1 / M2 / M3 / M4)**. Wbudowany asystent AI wymaga macOS 13.3 lub nowszego.
 
-Pobierz plik `SiloWhisper_0.5.3_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
+Pobierz plik `SiloWhisper_0.6.0_aarch64.dmg` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**, przeciągnij **SiloWhisper.app** do `/Applications`, a następnie usuń flagę kwarantanny Gatekeepera w Terminalu:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -490,7 +505,7 @@ Testowane na Windows 10 i Windows 11 (x64) z kartą AMD Radeon RX 5500 XT.
 
 **Instalacja:**
 
-1. Pobierz plik `SiloWhisper_0.5.3_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
+1. Pobierz plik `SiloWhisper_0.6.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
 3. Uruchom **SiloWhisper** z menu Start.
 
@@ -630,6 +645,11 @@ Projekt rozwijany jest w modelu **Open Core**: podstawowa wersja desktopowa pozo
   - [x] Poprawianie transkrypcji w programie, z zapisem w Historii
   - [x] Notatka z formatowaniem do każdego nagrania, eksport do PDF, DOCX i TXT
   - [x] Własne pytanie do asystenta AI o nagranie
+- [x] **Faza 10 — v0.6.0: Odsłuch i rozmowa**
+  - [x] Odsłuch od klikniętego słowa
+  - [x] Dopytywanie o nagranie
+  - [x] Opus, WEBM, MOV i więcej formatów
+  - [x] Ratowanie przerwanych nagrań i folder na nagrania
 
 ### 🐛 Zgłaszanie błędów
 
@@ -649,7 +669,7 @@ Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/
 
 ### Inhaltsverzeichnis
 
-- [Neu in 0.5.3](#neu-in-053)
+- [Neu in 0.6.0](#neu-in-060)
 - [Warum SiloWhisper?](#warum-silowhisper)
 - [Kostenlose Version und Pro](#kostenlose-version-und-pro)
 - [Funktionen](#-funktionen)
@@ -663,23 +683,28 @@ Opcjonalny model mowy Parakeet to [parakeet-tdt-0.6b-v3](https://huggingface.co/
 - [Fehler melden](#-fehler-melden)
 - [Lizenz](#-lizenz)
 
-### Neu in 0.5.3
+### Neu in 0.6.0
 
-| ✏️ Transkript-Editor | 📝 Notizen | 💬 Eigene Frage |
+| 🔊 Wort anklicken und anhören | 💬 Weiter nachfragen | 🎞️ Mehr Formate |
 |---|---|---|
-| Korrigiere den Text in der App statt in Word. Teile und verbinde Abschnitte, ändere den Sprecher, mach eine Änderung rückgängig oder stelle das Original wieder her. Deine Korrekturen sind auch im Export. | Eine Notiz pro Aufnahme, mit Überschriften, Listen, Fett, Kursiv und Unterstrichen. Du kannst eine Antwort des KI-Assistenten hinzufügen. Export als PDF, DOCX oder TXT. | Stelle eine Frage zur geöffneten Aufnahme, und der KI-Assistent antwortet anhand des Transkripts. Es gilt dieselbe kostenlose Testphase wie für die anderen Funktionen des Assistenten. |
+| Öffne ein Transkript in der Ansicht „Mit Zeit“ und klicke auf ein Wort. Die Aufnahme spielt ab dieser Stelle, so prüfst du einen Namen oder eine Zahl sofort. | Nach deiner eigenen Frage kannst du zur selben Aufnahme weiter nachfragen. Das ganze Gespräch zählt als eine kostenlose Nutzung. | Auch Sprachnachrichten in Opus, iPhone-Videos in MOV und Browser-Aufnahmen in WEBM lassen sich öffnen. Die App nimmt 19 Dateiendungen an. |
 
 **Außerdem in dieser Version**
 
-- **Korrekturen und Notizen werden im Verlauf gespeichert.** Öffne eine Aufnahme aus dem Verlauf und arbeite weiter. Editor und Notizen sind in der kostenlosen Version unbegrenzt.
-- **Weniger erfundener Text am Anfang der Live-Untertitel**, wenn die App die Sprache selbst erkennt.
-- **Eine Warnung, wenn die Textbereinigung den Text stark verlängert hat**, nicht nur bei einer Kürzung.
+- **Eine unterbrochene Aufnahme geht nicht verloren.** Wenn die App oder der Computer während der Aufnahme ausfällt, behält die App die Datei und meldet es beim nächsten Start.
+- **Ein Ordner für deine Aufnahmen.** Aufnahmen aus der App bleiben auf deinem Computer, bis du sie löschst. In den Einstellungen siehst du, wie viel Platz sie brauchen.
+- **Transkription von einer Dateiadresse.** Füge die direkte Adresse einer Audio- oder Videodatei ein, zum Beispiel einer Podcast-MP3. Seiten wie YouTube funktionieren nicht.
+- **Reihenfolge im Verlauf:** neueste, zuletzt verwendet oder nach Name.
+- **Schnellere Antworten mit Ollama.** In unserem Test auf einem Mac mit M1-Chip dauert eine Antwort, die etwa eine Minute brauchte, jetzt 25 Sekunden.
+- **Nur eine laufende Kopie.** Ein erneuter Start holt das offene Fenster nach vorn, so kann eine zweite Kopie keine Aufnahme stören.
 
 ### Warum SiloWhisper?
 
 SiloWhisper ist eine Open-Source-Desktop-App für **Offline-Transkription** und **Besprechungsnotizen**. Sie wandelt Aufnahmen, Videodateien, Systemton und Mikrofon mit **Whisper** in Text um, und ein **lokales Sprachmodell** schreibt Zusammenfassungen und Aufgabenlisten: **ohne Cloud**, ohne Konto, ohne Upload. Eine private Offline-Alternative zu Otter.ai, MacWhisper und Granola.
 
 Die meisten Transkriptionsprogramme schicken deine Aufnahmen auf fremde Server. SiloWhisper führt **whisper.cpp** (über `whisper-rs`) direkt auf deinem Rechner aus, sodass Interviews, Besprechungen und Vorlesungen auf deinem Computer bleiben. Die Hardwarebeschleunigung läuft nativ über **Vulkan** (mit CPU als Ausweichlösung) unter Linux und Windows und über **Metal** unter macOS. CUDA, Python, PyTorch, Abos oder API-Schlüssel sind nicht nötig. Ein optionaler **KI-Assistent** macht aus Transkripten Zusammenfassungen, Aufgabenlisten oder einen bereinigten Text, ebenfalls ohne dass etwas deinen Computer verlässt.
+
+**Anleitungen:** [Offline-Transkription](https://silowhisper.com/de/offline-transkription/) · [Interviews](https://silowhisper.com/de/interview-transkribieren/) · [SRT-Untertitel](https://silowhisper.com/de/srt-untertitel/) · [Vorlesungen](https://silowhisper.com/de/vorlesung-transkribieren/) · [Parakeet](https://silowhisper.com/de/parakeet-transkription/)
 
 ### Kostenlose Version und Pro
 
@@ -704,7 +729,7 @@ Aufnahmen unter 3 Minuten, kurze Texte, Fehler und abgebrochene Aufgaben zählen
 | 🦜 **Parakeet-Engine (optional)** | Statt Whisper, für Computer ohne starke Grafikkarte. **NVIDIA Parakeet TDT 0.6B v3** läuft auf dem Prozessor und kennt 25 europäische Sprachen. In unseren Tests machte es weniger Fehler als Whisper Small und war auf dem Prozessor schneller. Ein Download (640 MB), Auswahl in den Einstellungen. Das Wörterbuch funktioniert damit nicht, Live-Untertitel macht weiterhin Whisper. |
 | 🤖 **Offline-KI-Assistent** | **Zusammenfassung**, **Entscheidungen und Aufgaben** sowie **Textbereinigung** für jedes Transkript, mit Live-Ausgabe. Läuft mit dem mitgelieferten **llama.cpp** (`llama-server`) und GGUF-Modellen (**Qwen 2.5** 3B / 7B, das polnische **Bielik** 4.5B / 11B) oder über dein lokales **Ollama**, falls es läuft. Das Ergebnis lässt sich als **Markdown/TXT** oder **PDF** exportieren. |
 | 💬 **Live-Untertitel (Test)** | Untertitel vom Mikrofon oder vom Ton des Computers, auf Wunsch mit Übersetzung ins Polnische, Englische oder Deutsche durch ein lokales KI-Modell. |
-| 🎞️ **Viele Formate** | `.wav` `.mp3` `.flac` `.ogg` `.m4a` `.mp4` `.mkv` `.webm`, in reinem Rust dekodiert und auf 16 kHz mono umgerechnet. |
+| 🎞️ **Viele Formate** | `.mp3` `.wav` `.m4a` `.ogg` `.opus` `.flac` `.aac` `.mp4` `.mov` `.mkv` `.webm` `.m4v` `.3gp` `.m4b` `.oga` `.mka` `.aiff` `.aif` `.caf`. AVI, WMA, AMR, TS und 5.1-Ton funktionieren nicht. |
 | ⏱️ **Zeitstempel und Export in mehrere Formate** | Transkriptansicht mit Zeitstempeln und Export als **TXT**, **SRT**, **VTT**, **DOCX** oder **PDF** (volle Unicode-Unterstützung). |
 | 🗣️ **Sprechererkennung** | Kennzeichnet vollständig offline, wer spricht. Zwei kleine Modelle werden beim ersten Einschalten heruntergeladen. Wenn du Mikrofon und Systemton zusammen aufnimmst, werden deine Stimme und die Gegenseite getrennt gekennzeichnet. |
 | 📚 **Verlauf, Warteschlange und Wörterbuch** | Durchsuchbarer Transkriptverlauf auf deinem Computer, eine Warteschlange für viele Dateien oder einen ganzen Ordner und ein Wörterbuch für Namen und Fachbegriffe. |
@@ -727,7 +752,7 @@ Aufnahmen unter 3 Minuten, kurze Texte, Fehler und abgebrochene Aufgaben zählen
 ### Häufige Fragen
 
 **Schickt SiloWhisper meine Aufnahmen in die Cloud?**
-Nein. Die Transkription (whisper.cpp) und der KI-Assistent (llama.cpp oder dein lokales Ollama) laufen auf deinem Computer. Das Internet wird nur benötigt, um die App und die gewählten Modelle herunterzuladen und beim Start auf GitHub nach einer neuen Version zu suchen (Aufnahmen und Transkripte werden nicht gesendet).
+Nein. Die Transkription (whisper.cpp) und der KI-Assistent (llama.cpp oder dein lokales Ollama) laufen auf deinem Computer. Das Internet wird nur benötigt, um die App, die gewählten Modelle und eine Datei von einer eingegebenen Adresse herunterzuladen und beim Start auf GitHub nach einer neuen Version zu suchen (Aufnahmen und Transkripte werden nicht gesendet).
 
 **Welche Sprachen werden unterstützt?**
 Die Oberfläche gibt es auf Deutsch, Englisch und Polnisch. Für die Aufnahme wählst du eine von 17 Sprachen oder die automatische Erkennung: Deutsch, Englisch, Polnisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Tschechisch, Slowakisch, Ukrainisch, Rumänisch, Ungarisch, Schwedisch, Dänisch, Norwegisch und Türkisch.
@@ -742,7 +767,7 @@ Transkription, Aufnahme, Live-Untertitel und Export sind kostenlos und unbegrenz
 
 > Verfügbar für **Linux**, **macOS (Apple Silicon)** und seit **v0.4.0** für **Windows (x64)**.
 
-Lade die neueste Version (**v0.5.3**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+Lade die neueste Version (**v0.6.0**) unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 
 #### 🐧 Linux
 
@@ -761,27 +786,27 @@ Getestet unter CachyOS / Arch, Debian und Fedora.
 **Archiv (x86_64, jede Distribution):**
 
 ```bash
-tar -xzf silowhisper-0.5.3-linux-x86_64.tar.gz
+tar -xzf silowhisper-0.6.0-linux-x86_64.tar.gz
 ./silowhisper
 ```
 
 **AppImage:**
 
 ```bash
-chmod +x SiloWhisper_0.5.3_amd64.AppImage
-./SiloWhisper_0.5.3_amd64.AppImage
+chmod +x SiloWhisper_0.6.0_amd64.AppImage
+./SiloWhisper_0.6.0_amd64.AppImage
 ```
 
 **Debian / Ubuntu:**
 
 ```bash
-sudo apt install ./SiloWhisper_0.5.3_amd64.deb
+sudo apt install ./SiloWhisper_0.6.0_amd64.deb
 ```
 
 **Fedora:**
 
 ```bash
-sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
+sudo dnf install ./SiloWhisper-0.6.0-1.x86_64.rpm
 ```
 
 #### 🍎 macOS (Apple Silicon)
@@ -789,7 +814,7 @@ sudo dnf install ./SiloWhisper-0.5.3-1.x86_64.rpm
 **Voraussetzungen:**
 - **macOS 13.0 (Ventura)** oder neuer auf **Apple Silicon (`arm64`: M1 / M2 / M3 / M4)**. Der integrierte KI-Assistent benötigt macOS 13.3 oder neuer.
 
-Lade `SiloWhisper_0.5.3_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
+Lade `SiloWhisper_0.6.0_aarch64.dmg` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter, ziehe **SiloWhisper.app** nach `/Applications` und führe aus:
 
 ```bash
 xattr -cr /Applications/SiloWhisper.app
@@ -816,7 +841,7 @@ Getestet unter Windows 10 und Windows 11 (x64) mit einer AMD Radeon RX 5500 XT.
 
 **Installation:**
 
-1. Lade `SiloWhisper_0.5.3_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
+1. Lade `SiloWhisper_0.6.0_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 2. Starte die Datei. Windows zeigt **„Der Computer wurde durch Windows geschützt“** (SmartScreen), weil das Installationsprogramm nicht mit einem Zertifikat signiert ist. Klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
 3. Starte **SiloWhisper** über das Startmenü.
 
@@ -956,6 +981,11 @@ SiloWhisper folgt einem **Open-Core**-Modell: Die eigentliche Desktop-App bleibt
   - [x] Transkript in der App korrigieren, gespeichert im Verlauf
   - [x] Formatierte Notiz pro Aufnahme, Export als PDF, DOCX und TXT
   - [x] Eigene Frage an den KI-Assistenten zur Aufnahme
+- [x] **Phase 10 (v0.6.0): Wiedergabe und Gespräch**
+  - [x] Wiedergabe ab einem angeklickten Wort
+  - [x] Nachfragen zur Aufnahme
+  - [x] Opus, WEBM, MOV und weitere Formate
+  - [x] Rettung unterbrochener Aufnahmen und ein Ordner für Aufnahmen
 
 ### 🐛 Fehler melden
 
