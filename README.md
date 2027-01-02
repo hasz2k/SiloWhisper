@@ -6,7 +6,7 @@
 
 *(formerly AI-transkrypt)*
 
-**[silowhisper.com](https://silowhisper.com)** · [Download](https://silowhisper.com/#install) · [Pricing](https://silowhisper.com/pricing/) · [Strona po polsku](https://silowhisper.com/pl/)
+**[silowhisper.com](https://silowhisper.com)** · [Download](https://silowhisper.com/#install) · [Microsoft Store](https://apps.microsoft.com/detail/9NW2HPJ9DC8S) · [Pricing](https://silowhisper.com/pricing/) · [Strona po polsku](https://silowhisper.com/pl/)
 
 [![Version](https://img.shields.io/badge/version-0.6.0-orange.svg)](https://github.com/hasz2k/SiloWhisper/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
@@ -196,7 +196,9 @@ Tested on Windows 10 and Windows 11 (x64) with an AMD Radeon RX 5500 XT.
 - **No Visual C++ Redistributable.** The required Microsoft runtime files (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) are installed next to the app.
 - **No CUDA, Python or extra audio drivers.**
 
-**Installation:**
+**Microsoft Store (easiest):** install **[Silowhisper](https://apps.microsoft.com/detail/9NW2HPJ9DC8S)** or run `winget install 9NW2HPJ9DC8S -s msstore`. Microsoft signs this version, so there is no SmartScreen warning, and the Store installs the updates.
+
+**Installer from GitHub:**
 
 1. Download `SiloWhisper_0.6.0_x64-setup.exe` from **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Run it. Windows shows **"Windows protected your PC"** (SmartScreen) because the installer is not code-signed. Click **More info**, then **Run anyway**.
@@ -503,7 +505,9 @@ Testowane na Windows 10 i Windows 11 (x64) z kartą AMD Radeon RX 5500 XT.
 - **Pakietu Visual C++ Redistributable.** Potrzebne pliki Microsoftu (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) instalują się razem z aplikacją.
 - **CUDA, Pythona ani dodatkowych sterowników audio.**
 
-**Instalacja:**
+**Microsoft Store (najprościej):** zainstaluj **[Silowhisper](https://apps.microsoft.com/detail/9NW2HPJ9DC8S)** albo wpisz `winget install 9NW2HPJ9DC8S -s msstore`. Tę wersję podpisuje Microsoft, więc nie ma ostrzeżenia SmartScreen, a aktualizacje instaluje Sklep.
+
+**Instalator z GitHuba:**
 
 1. Pobierz plik `SiloWhisper_0.6.0_x64-setup.exe` z zakładki **[Releases](https://github.com/hasz2k/SiloWhisper/releases)**.
 2. Uruchom go. Windows pokaże komunikat **„System Windows ochronił ten komputer”** (SmartScreen), bo instalator nie jest podpisany certyfikatem. Kliknij **Więcej informacji**, a potem **Uruchom mimo to**.
@@ -839,7 +843,9 @@ Getestet unter Windows 10 und Windows 11 (x64) mit einer AMD Radeon RX 5500 XT.
 - **Kein Visual C++ Redistributable.** Die nötigen Microsoft-Laufzeitdateien (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) werden neben der App installiert.
 - **Kein CUDA, kein Python, keine zusätzlichen Audiotreiber.**
 
-**Installation:**
+**Microsoft Store (am einfachsten):** Installiere **[Silowhisper](https://apps.microsoft.com/detail/9NW2HPJ9DC8S)** oder gib `winget install 9NW2HPJ9DC8S -s msstore` ein. Diese Version signiert Microsoft, deshalb gibt es keine SmartScreen-Warnung, und Updates installiert der Store.
+
+**Installationsdatei von GitHub:**
 
 1. Lade `SiloWhisper_0.6.0_x64-setup.exe` unter **[Releases](https://github.com/hasz2k/SiloWhisper/releases)** herunter.
 2. Starte die Datei. Windows zeigt **„Der Computer wurde durch Windows geschützt“** (SmartScreen), weil das Installationsprogramm nicht mit einem Zertifikat signiert ist. Klicke auf **Weitere Informationen** und dann auf **Trotzdem ausführen**.
